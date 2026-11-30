@@ -13,6 +13,9 @@ internal class DbCaseConfiguration : IEntityTypeConfiguration<DbCase>
         builder
             .HasKey(p => p.Id);
         builder
+            .Property(p => p.Draft)
+            .IsConcurrencyToken();
+        builder
             .OwnsOneAudit(p => p.CreatedBy, required: true)
             .OwnsOneAudit(p => p.CompletedBy)
             .OwnsOneAudit(p => p.AssignedTo);

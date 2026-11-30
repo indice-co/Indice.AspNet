@@ -50,15 +50,12 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
         string? relationKey = null) {
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(caseTypeCode);
+        // A customer always creates a case for themselves: the request describes the owner, it does not choose who it is.
+        customer ??= new ContactMeta();
+        customer.UserId = user.Id;
 
         var caseType = await DbContext.CaseTypes.Where(x => x.Code == caseTypeCode).SingleAsync();
-        var entity = await CreateDraftInternal(
-            _caseMessageService,
-            user,
-            caseType,
-            groupId,
-            customer,
-            metadata,
+        var entity = await CreateDraftInternal(_caseMessageService, user, caseType, groupId, customer, metadata,
             string.IsNullOrEmpty(channel) ? CasesCoreConstants.Channels.External : channel,
             referenceNumber: referenceNumber,
             relationKey: relationKey);

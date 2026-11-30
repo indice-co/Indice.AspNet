@@ -88,8 +88,8 @@ public class CasesAccessOwnerHandler : AuthorizationHandler<CasesOwnerAccessRequ
         // when the user is added to or removed from the co-owners, or when the permission of the user changes.
         var caseQuery = dbContext.Cases.Where(c => c.Id == caseId);
         isOwner = await caseQuery.AnyAsync(DbCase.ContactAccessPredicate(actor.Id, requirement.MinimumPermission));
-        // Add to cache.
-        var cacheEntryOptions = new DistributedCacheEntryOptions().SetSlidingExpiration(TimeSpan.FromMinutes(60));
+        // Add to cache. The expiration is absolute, so an answer that was cached after its removal cannot outlive it by being used.
+        var cacheEntryOptions = new DistributedCacheEntryOptions().SetAbsoluteExpiration(TimeSpan.FromMinutes(5));
         await _cache.SetStringAsync(cacheKey, $"{isOwner}", cacheEntryOptions);
         return isOwner;
     }

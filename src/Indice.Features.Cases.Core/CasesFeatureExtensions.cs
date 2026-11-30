@@ -43,7 +43,6 @@ public static class CasesFeatureExtensions
             options.RequiredScope = casesOptions.RequiredScope;
             options.ByPassAccessRulesForElevatedUsers = casesOptions.ByPassAccessRulesForElevatedUsers;
             options.ConfigureDbSeed = casesOptions.ConfigureDbSeed;
-            options.CoOwnerLimit = casesOptions.CoOwnerLimit;
         });
 
         var seedOptions = new CasesDbIntialDataOptions();

@@ -53,20 +53,15 @@ COMMIT;
   - `GET /manage/cases/{caseId}` now returns the `coOwners` of the case and the `ownerPermission`.
 - New endpoint in the My cases API: `GET /my/cases/{caseId}/co-owners` lists the co-owners with their names and permission.
 - A co-owner cannot be the owner of the case.
-- `CasesOptions.CoOwnerLimit` sets how many co-owners a case can have. It defaults to `1`; `0` allows none.
-```csharp
-builder.AddCaseServer(options => {
-    options.CoOwnerLimit = 2;
-});
-```
 - The `CaseCoOwnerAddedEvent` and `CaseCoOwnerRemovedEvent` are published when a co-owner is added and removed, and the
   `CaseContactPermissionChangedEvent` when the back-office sets the permission of the owner or updates a co-owner. They carry the case id,
   the user id of the customer and who made the change. Handle them with `AddCaseEventHandler`.
-- `CasesAccessOwnerHandler` caches whether a customer may call an endpoint of a case, in the registered `IDistributedCache`, for sixty
-  minutes since the last use. The case server handles the three events above to remove what is cached for that customer, so a change
-  of the back-office takes effect on the next request. That holds while the events are handled as part of the request, which the default
-  `IPlatformEventService` does, and while the instances of the host share the cache. With the in-memory cache and more than one instance,
-  the other instances keep their answer until it expires. Register a shared distributed cache to avoid that.
+- `CasesAccessOwnerHandler` caches whether a customer may call an endpoint of a case, in the registered `IDistributedCache`, for five
+  minutes. Using the answer does not extend it. The case server handles the three events above to remove what is cached for that customer,
+  so a change of the back-office takes effect on the next request. That holds while the events are handled as part of the request, which
+  the default `IPlatformEventService` does, and while the instances of the host share the cache. With the in-memory cache and more than
+  one instance, the other instances keep their answer until it expires. Register a shared distributed cache to avoid that. A request that
+  is being authorized at the moment of the change can still cache the previous answer, for five minutes at most.
 - Changes that can affect existing code:
   - The owner permission is now enforced. A case created through `IMyCaseService.CreateDraft` or `IAdminCaseService.CreateDraft` always gets a full owner.
     Code that inserts a `DbCase` itself must set `Owner.Permission` to `ContactPermission.Owner`, because a new `ContactMeta` starts as `Reader`.

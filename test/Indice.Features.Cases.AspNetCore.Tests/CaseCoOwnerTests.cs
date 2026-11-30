@@ -67,11 +67,11 @@ public class CaseCoOwnerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Assign_adds_then_updates_a_co_owner_and_enforces_the_limit() {
+    public async Task Assign_adds_then_updates_a_co_owner() {
         await using var db = await CreateSqlServerContext();
         await Seed(db);
         var events = Substitute.For<IPlatformEventService>();
-        var service = CreateAdminService(db, events, coOwnerLimit: 1);
+        var service = CreateAdminService(db, events);
 
         var added = await service.AssignCoOwner(BackOfficeUser, _submittedId, new ContactMeta {
             UserId = "co-1", Reference = "REF-1", FirstName = "Maria", LastName = "Doe", Tin = "123456789", Permission = ContactPermission.Reader
@@ -87,34 +87,27 @@ public class CaseCoOwnerTests : IAsyncDisposable
         Assert.NotNull(row.AddedBy.When);
         await events.Received(1).Publish(Arg.Is<IPlatformEvent>(e => IsAddedEvent(e, _submittedId, "co-1", ContactPermission.Reader)));
 
-        // the same user again is an update: it does not count against the limit, and publishes the permission instead of a second addition
+        // the same user again is an update: it publishes the permission instead of a second addition
         Assert.True(await service.AssignCoOwner(BackOfficeUser, _submittedId, new ContactMeta { UserId = "co-1", FirstName = "Maria", LastName = "Smith", Permission = ContactPermission.Contributor }));
         row = await db.CaseCoOwners.AsNoTracking().SingleAsync(x => x.CaseId == _submittedId, TestContext.Current.CancellationToken);
         Assert.Equal(ContactPermission.Contributor, row.CoOwner.Permission);
         Assert.Equal("Smith", row.CoOwner.LastName);
         await events.Received(1).Publish(Arg.Any<CaseCoOwnerAddedEvent>());
         await events.Received(1).Publish(Arg.Is<IPlatformEvent>(e => IsPermissionChangedEvent(e, _submittedId, "co-1", ContactPermission.Contributor)));
-
-        // a second co-owner exceeds the limit of one
-        await Assert.ThrowsAsync<BusinessException>(() => service.AssignCoOwner(BackOfficeUser, _submittedId, new ContactMeta { UserId = "co-2" }));
-        Assert.Equal(1, await db.CaseCoOwners.CountAsync(x => x.CaseId == _submittedId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task Assign_rejects_the_owner_a_zero_limit_and_an_unknown_case() {
+    public async Task Assign_rejects_the_owner_and_an_unknown_case() {
         await using var db = CreateInMemoryContext();
         await Seed(db);
         var events = Substitute.For<IPlatformEventService>();
-        var service = CreateAdminService(db, events, coOwnerLimit: 5);
+        var service = CreateAdminService(db, events);
 
         await Assert.ThrowsAsync<BusinessException>(() => service.AssignCoOwner(BackOfficeUser, _submittedId, new ContactMeta { UserId = Owner }));
         Assert.False(await service.AssignCoOwner(BackOfficeUser, Guid.NewGuid(), new ContactMeta { UserId = "co-1" }));
         // a draft and a finished case take co-owners like any other case
         Assert.True(await service.AssignCoOwner(BackOfficeUser, _draftId, new ContactMeta { UserId = "co-1" }));
         Assert.True(await service.AssignCoOwner(BackOfficeUser, _completedId, new ContactMeta { UserId = "co-1" }));
-
-        var noCoOwners = CreateAdminService(db, events, coOwnerLimit: 0);
-        await Assert.ThrowsAsync<BusinessException>(() => noCoOwners.AssignCoOwner(BackOfficeUser, _submittedId, new ContactMeta { UserId = "co-1" }));
 
         Assert.Empty(await db.CaseCoOwners.Where(x => x.CaseId == _submittedId).ToListAsync(TestContext.Current.CancellationToken));
     }
@@ -246,7 +239,7 @@ public class CaseCoOwnerTests : IAsyncDisposable
 
     [Fact]
     public async Task Back_office_changes_take_effect_on_the_next_request() {
-        using var host = await CreateHost(useSqlServer: true, coOwnerLimit: 1);
+        using var host = await CreateHost(useSqlServer: true);
         using (var scope = host.Services.CreateScope()) {
             var db = scope.ServiceProvider.GetRequiredService<CasesDbContext>();
             await db.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
@@ -300,7 +293,6 @@ public class CaseCoOwnerTests : IAsyncDisposable
 
         // requests that break the rules are refused
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, Administrator, HttpMethod.Put, $"{manage}/co-owners", new { coOwner = new { userId = Owner } }, BasicRoleNames.CasesAdministrator)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, Administrator, HttpMethod.Put, $"{manage}/co-owners", new { coOwner = new { userId = "another" } }, BasicRoleNames.CasesAdministrator)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, Administrator, HttpMethod.Put, $"{manage}/co-owners", new { coOwner = new { firstName = "No id" } }, BasicRoleNames.CasesAdministrator)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, Administrator, HttpMethod.Put, $"{manage}/co-owners", new { coOwner = new { userId = Stranger, permission = 7 } }, BasicRoleNames.CasesAdministrator)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, Administrator, HttpMethod.Put, $"{manage}/owner/permission", new { permission = 7 }, BasicRoleNames.CasesAdministrator)).StatusCode);
@@ -351,9 +343,9 @@ public class CaseCoOwnerTests : IAsyncDisposable
     private string SqlServerConnectionString(string database) =>
         $"Server=(localdb)\\MSSQLLocalDB;Database=Indice.Features.Cases.CoOwners_{database};Trusted_Connection=True;MultipleActiveResultSets=true";
 
-    private AdminCaseService CreateAdminService(CasesDbContext db, IPlatformEventService events, int coOwnerLimit = 1) => new(
+    private AdminCaseService CreateAdminService(CasesDbContext db, IPlatformEventService events) => new(
         db,
-        Options.Create(new CasesOptions { CoOwnerLimit = coOwnerLimit }),
+        Options.Create(new CasesOptions()),
         Substitute.For<ICaseAuthorizationProvider>(),
         Substitute.For<IAdminCaseMessageService>(),
         events);
@@ -405,7 +397,7 @@ public class CaseCoOwnerTests : IAsyncDisposable
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
-    private async Task<IHost> CreateHost(bool useSqlServer, int coOwnerLimit = 1) {
+    private async Task<IHost> CreateHost(bool useSqlServer) {
         var database = Guid.NewGuid().ToString();
         var connectionString = SqlServerConnectionString(database);
         if (useSqlServer) {
@@ -417,7 +409,6 @@ public class CaseCoOwnerTests : IAsyncDisposable
                 services.AddRouting();
                 services.Configure<CaseServerOptions>(_ => { });
                 services.Configure<CasesOptions>(options => {
-                    options.CoOwnerLimit = coOwnerLimit;
                     options.ReferenceNumberEnabled = false;
                 });
                 services.AddLogging();

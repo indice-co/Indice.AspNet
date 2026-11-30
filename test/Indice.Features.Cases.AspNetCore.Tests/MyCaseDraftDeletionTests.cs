@@ -34,17 +34,13 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
 {
     private DbContextOptions<CasesDbContext>? _sqlServerOptions;
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Delete_discards_owned_draft_and_children_and_returns_expected_statuses(bool useSqlServer) {
+    [Fact]
+    public async Task Delete_discards_owned_draft_and_children_and_returns_expected_statuses() {
         var database = Guid.NewGuid().ToString();
         var connectionString = $"Server=(localdb)\\MSSQLLocalDB;Database=Indice.Features.Cases.DraftDeletion_{database};Trusted_Connection=True;MultipleActiveResultSets=true";
-        if (useSqlServer) {
-            _sqlServerOptions = new DbContextOptionsBuilder<CasesDbContext>()
-                .UseSqlServer(connectionString)
-                .Options;
-        }
+        _sqlServerOptions = new DbContextOptionsBuilder<CasesDbContext>()
+            .UseSqlServer(connectionString)
+            .Options;
         var draftId = Guid.NewGuid();
         var submittedId = Guid.NewGuid();
         var attachmentContent = new byte[] { 1, 2, 3, 4 };
@@ -57,13 +53,7 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
                 services.AddLogging();
                 services.AddHttpContextAccessor();
                 services.AddDistributedMemoryCache();
-                services.AddDbContext<CasesDbContext>(o => {
-                    if (useSqlServer) {
-                        o.UseSqlServer(connectionString);
-                    } else {
-                        o.UseInMemoryDatabase(database);
-                    }
-                });
+                services.AddDbContext<CasesDbContext>(o => o.UseSqlServer(connectionString));
                 services.AddAuthentication("Bearer").AddScheme<AuthenticationSchemeOptions, TestAuthHandler>("Bearer", _ => { });
                 services.AddAuthorization();
                 services.AddTransient<IAuthorizationHandler, CasesAccessOwnerHandler>();

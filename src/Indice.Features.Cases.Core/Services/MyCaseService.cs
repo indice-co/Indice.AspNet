@@ -91,7 +91,7 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
         if (@case is { DataId: not null, PublicDataId: null }) {
             @case.PublicDataId = @case.DataId;
         }
-        await DbContext.SaveChangesAsync();
+        await SaveDraftSubmission();
         // TODO: check mapping for event payload
         await _platformEventService.Publish(new CaseSubmittedEvent(
             new Case { Id = @case.Id },

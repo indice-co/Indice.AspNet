@@ -113,7 +113,7 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
         }
 
         @case.Draft = false;
-        await DbContext.SaveChangesAsync();
+        await SaveDraftSubmission();
 
         await _platformEventService.Publish(new CaseSubmittedEvent(new Case {
             Id = @case.Id,

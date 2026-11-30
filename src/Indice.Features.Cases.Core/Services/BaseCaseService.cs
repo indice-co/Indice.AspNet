@@ -43,23 +43,12 @@ internal abstract class BaseCaseService
 
     protected async Task<bool> DeleteDraftInternal(Guid caseId, UserActor user, bool requireCaseOwner) {
         ArgumentNullException.ThrowIfNull(user);
-        var @case = await DbContext.Cases.SingleOrDefaultAsync(x => x.Id == caseId);
-        if (@case is null) {
-            return false;
-        }
-        var coOwners = await DbContext.CaseCoOwners.Where(x => x.CaseId == caseId).ToListAsync();
+        var cases = DbContext.Cases.Where(x => x.Id == caseId);
         // A customer discards a draft as its owner, or as a co-owner that was given the owner permission.
-        var canDelete = !string.IsNullOrEmpty(user.Id) && (requireCaseOwner
-            ? (@case.Owner.UserId == user.Id
-                ? @case.Owner.Permission >= ContactPermission.Owner
-                : coOwners.Any(x => x.CoOwner.UserId == user.Id && x.CoOwner.Permission >= ContactPermission.Owner))
-            : @case.CreatedBy.Id == user.Id);
-        if (!canDelete) {
-            throw new ResourceUnauthorizedException();
-        }
-        if (!@case.Draft) {
-            throw new BusinessException("Cannot delete a submitted case.");
-        }
+        var authorizedCases = requireCaseOwner
+            ? cases.Where(DbCase.ContactAccessPredicate(user.Id, ContactPermission.Owner))
+            : cases.Where(x => !string.IsNullOrEmpty(user.Id) && x.CreatedBy.Id == user.Id);
+        var deletableDrafts = authorizedCases.Where(x => x.Draft);
 
         var attachmentPaths = FileService is null
             ? []
@@ -67,43 +56,59 @@ internal abstract class BaseCaseService
                 .Where(x => x.CaseId == caseId && x.Data == null)
                 .Select(x => DbAttachment.GetPath(x.Guid, x.FileExtension))
                 .ToListAsync();
-        var checkpoints = await DbContext.Checkpoints.Where(x => x.CaseId == caseId).ToListAsync();
-        var comments = await DbContext.Comments.Where(x => x.CaseId == caseId).ToListAsync();
-        var attachments = await DbContext.Attachments.Where(x => x.CaseId == caseId).ToListAsync();
-        var versions = await DbContext.CaseData.Where(x => x.CaseId == caseId).ToListAsync();
-        var approvals = await DbContext.CaseApprovals.Where(x => x.CaseId == caseId).ToListAsync();
-        var accessRules = await DbContext.CaseAccessRules.Where(x => x.RuleCaseId == caseId).ToListAsync();
 
-        await using var transaction = DbContext.Database.IsRelational() && DbContext.Database.CurrentTransaction is null
+        await using var transaction = DbContext.Database.CurrentTransaction is null
             ? await DbContext.Database.BeginTransactionAsync()
             : null;
-        @case.CheckpointId = null;
-        @case.PublicCheckpointId = null;
-        @case.DataId = null;
-        @case.PublicDataId = null;
-        // Persist the cleared references before deletion so EF can order the circular relationships.
-        await DbContext.SaveChangesAsync();
+        // Access rules do not cascade, so they are removed first, and only for a deletable draft.
+        await DbContext.CaseAccessRules.Where(x => x.RuleCaseId == caseId && deletableDrafts.Any()).ExecuteDeleteAsync();
 
         if (FileService is not null) {
-            foreach (var path in attachmentPaths) {
-                await DeleteAttachmentFile(path);
+            var attachmentPaths = DbContext.Attachments.AsNoTracking()
+                .Where(x => x.CaseId == caseId && x.Data == null)
+                .Select(x => new { x.Guid, x.FileExtension })
+                .AsAsyncEnumerable();
+            await foreach (var attachment in attachmentPaths) {
+                await DeleteAttachmentFile(DbAttachment.GetPath(attachment.Guid, attachment.FileExtension));
             }
         }
 
-        DbContext.RemoveRange(approvals);
-        DbContext.RemoveRange(coOwners);
-        DbContext.RemoveRange(accessRules);
-        DbContext.RemoveRange(comments);
-        DbContext.RemoveRange(attachments);
-        DbContext.RemoveRange(versions);
-        DbContext.RemoveRange(checkpoints);
-        DbContext.Cases.Remove(@case);
-        await DbContext.SaveChangesAsync();
+        //Access Rules not cascaded, but maybe we should delete them too, as they are not needed anymore. The same applies for co-owners, approvals, comments, checkpoints, attachments and data.
+        //await DbContext.CaseApprovals.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
+        //await DbContext.CaseCoOwners.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
+        //await DbContext.CaseAccessRules.Where(x => x.RuleCaseId == caseId).ExecuteDeleteAsync();
+        //await DbContext.Comments.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
+        //await DbContext.Attachments.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
+        //await DbContext.CaseData.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
+        //await DbContext.Checkpoints.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
+
+        // One statement checks and deletes, so a concurrent submission cannot slip in between.
+        // The database cascades the delete to the remaining related rows.
+        var deleted = await deletableDrafts.ExecuteDeleteAsync();
+        if (deleted == 0) {
+            if (transaction is not null) {
+                await transaction.RollbackAsync();
+            }
+            return false;
+            //Do I need to specify the reason
+            //if (!await cases.AnyAsync()) return false;
+            //if (!await authorizedCases.AnyAsync()) throw new ResourceUnauthorizedException();
+            //throw new BusinessException("Cannot delete a submitted case.");
+        }
         if (transaction is not null) {
             await transaction.CommitAsync();
         }
 
         return true;
+    }
+
+    /// <summary>Saves a draft submission, reporting a draft that was discarded or submitted concurrently as a business error.</summary>
+    protected async Task SaveDraftSubmission() {
+        try {
+            await DbContext.SaveChangesAsync();
+        } catch (DbUpdateConcurrencyException) {
+            throw new BusinessException("The draft was changed or discarded before it could be submitted.");
+        }
     }
 
     private async Task DeleteAttachmentFile(string path) {

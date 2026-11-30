@@ -31,7 +31,8 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
         ICaseAuthorizationProvider memberAuthorizationProvider,
         IAdminCaseMessageService adminCaseMessageService,
         IPlatformEventService platformEventService,
-        [FromKeyedServices(CasesCoreConstants.FileServiceKey)] IFileService? fileService = null) : base(dbContext, options, fileService) {
+        [FromKeyedServices(CasesCoreConstants.FileServiceKey)] IFileService? fileService = null,
+        Microsoft.Extensions.Logging.ILogger<AdminCaseService>? logger = null) : base(dbContext, options, fileService, logger) {
         _memberAuthorizationProvider = memberAuthorizationProvider ?? throw new ArgumentNullException(nameof(memberAuthorizationProvider));
         _adminCaseMessageService = adminCaseMessageService ?? throw new ArgumentNullException(nameof(adminCaseMessageService));
         _platformEventService = platformEventService ?? throw new ArgumentNullException(nameof(platformEventService));

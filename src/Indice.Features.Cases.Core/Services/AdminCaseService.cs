@@ -816,8 +816,7 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
             .Where(c => c.Id == caseId)
             .Select(c => new {
                 IsOwner = c.Owner.UserId == coOwner.UserId,
-                IsCoOwner = c.CoOwners.Any(x => x.CoOwner.UserId == coOwner.UserId),
-                CoOwners = c.CoOwners.Count()
+                IsCoOwner = c.CoOwners.Any(x => x.CoOwner.UserId == coOwner.UserId)
             })
             .FirstOrDefaultAsync();
         if (@case is null) {
@@ -837,9 +836,6 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
                     .SetProperty(x => x.CoOwner.Permission, coOwner.Permission));
             await _platformEventService.Publish(new CaseContactPermissionChangedEvent { CaseId = caseId, UserId = coOwner.UserId, Permission = coOwner.Permission, ChangedBy = AuditMeta.Create(user) });
             return true;
-        }
-        if (@case.CoOwners >= Options.CoOwnerLimit) {
-            throw new BusinessException($"The case cannot have more than {Options.CoOwnerLimit} co-owner(s).");
         }
         var addedBy = AuditMeta.Create(user);
         DbContext.CaseCoOwners.Add(new DbCoownsCase { Id = Guid.NewGuid(), CaseId = caseId, CoOwner = coOwner, AddedBy = addedBy });

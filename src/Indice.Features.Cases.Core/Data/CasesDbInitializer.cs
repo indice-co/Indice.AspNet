@@ -2,6 +2,10 @@
 using Indice.Features.Cases.Core.Data.Models;
 using Indice.Features.Cases.Core.Models;
 using Indice.Security;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 
 namespace Indice.Features.Cases.Core.Data;
@@ -17,8 +21,28 @@ public static class CasesDbInitalizerExtesnions
     /// <returns>The Task</returns>
     public async static Task InitializeAsync(this CasesDbContext dbContext, IOptions<CasesDbIntialDataOptions> options) {
         if (await dbContext.Database.EnsureCreatedAsync()) {
+            await dbContext.AddCoOwnerUniqueIndexAsync();
             await dbContext.SeedAsync(options);
         }
+    }
+
+    /// <summary>
+    /// Adds the unique index that allows a customer only once among the co-owners of a case.
+    /// The model cannot hold it, so a database created from the model does not have it. Works on a relational database only.
+    /// </summary>
+    /// <param name="dbContext">The database context</param>
+    /// <returns>The Task</returns>
+    public async static Task AddCoOwnerUniqueIndexAsync(this CasesDbContext dbContext) {
+        var commands = dbContext.GetService<IMigrationsSqlGenerator>().Generate([
+            new CreateIndexOperation {
+                Schema = CasesCoreConstants.DatabaseSchema,
+                Table = "CaseCoOwner",
+                Name = "IX_CaseCoOwner_CaseId_CoOwnerUserId",
+                Columns = ["CaseId", "CoOwnerUserId"],
+                IsUnique = true
+            }
+        ]);
+        await dbContext.GetService<IMigrationCommandExecutor>().ExecuteNonQueryAsync(commands, dbContext.GetService<IRelationalConnection>());
     }
 
     /// <summary>

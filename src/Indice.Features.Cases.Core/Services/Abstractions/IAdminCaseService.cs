@@ -191,7 +191,7 @@ public interface IAdminCaseService
 
     /// <summary>
     /// Adds a co-owner to a case, or updates the permission and contact details of that user when already a co-owner.
-    /// The co-owner cannot be the owner of the case, and adding must not exceed <see cref="CasesOptions.CoOwnerLimit"/>.
+    /// The co-owner cannot be the owner of the case.
     /// Publishes a <c>CaseCoOwnerAddedEvent</c> when the co-owner is added, and a <c>CaseContactPermissionChangedEvent</c> when an existing co-owner is updated.
     /// </summary>
     /// <param name="user">The back-office user that makes the change.</param>

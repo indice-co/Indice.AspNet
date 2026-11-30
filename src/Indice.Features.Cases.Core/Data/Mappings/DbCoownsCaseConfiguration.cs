@@ -52,7 +52,8 @@ internal class DbCoownsCaseConfiguration : IEntityTypeConfiguration<DbCoownsCase
                         .Property(p => p.Permission)
                         .HasColumnName($"{prefix}{nameof(DbCoownsCase.CoOwner.Permission)}");
                     // Serves the "cases where I am a co-owner" lookup.
-                    // The unique index on (CaseId, CoOwnerUserId) spans the entity and its owned type, which the model cannot express. It ships with the database scripts.
+                    // The unique index on (CaseId, CoOwnerUserId) spans the entity and its owned type, which the model cannot express.
+                    // It ships with the database scripts for an existing database, and CasesDbInitalizerExtesnions.InitializeAsync creates it on a new one.
                     actionBuilder
                         .HasIndex(p => p.UserId);
                 });

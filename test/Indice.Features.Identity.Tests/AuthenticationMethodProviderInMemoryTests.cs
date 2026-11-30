@@ -195,6 +195,44 @@ public class AuthenticationMethodProviderInMemoryTests : IAsyncLifetime
         Assert.Equal(TotpDeliveryChannel.Viber, selectedMethod?.GetDeliveryChannel());
     }
 
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(1, false)]
+    [InlineData(null, false)]
+    public async Task GetAllMethodsForUser_Treats_Untrusted_Device_As_Trusted_Only_When_TrustActivationDate_Has_Passed(int? activationOffsetInDays, bool treatedAsTrusted) {
+        var authenticationMethodProvider = new AuthenticationMethodProviderInMemory(
+            Enumerable.Empty<IHubContext<MultiFactorAuthenticationHub>>(),
+            ServiceProvider.GetRequiredService<IConfiguration>(),
+            ServiceProvider.GetRequiredService<ExtendedUserManager<User>>(),
+            [new TrustedDeviceAuthenticationMethod(new IdentityMessageDescriber())],
+            [new AuthenticationMethodConfiguration() { MethodType = typeof(TrustedDeviceAuthenticationMethod), SupportsMfa = true }]
+        );
+        var userManager = ServiceProvider.GetRequiredService<ExtendedUserManager<User>>();
+        var user = new User {
+            Email = "someone@somewhere.com",
+            UserName = "someone@somewhere.com",
+        };
+        var userResult = await userManager.CreateAsync(user);
+        Assert.True(userResult.Succeeded);
+        var deviceResult = await userManager.CreateDeviceAsync(user, new UserDevice {
+            DeviceId = Guid.NewGuid().ToString(),
+            Name = "Test device",
+            ClientType = DeviceClientType.Native,
+            IsTrusted = false,
+            TrustActivationDate = activationOffsetInDays.HasValue ? DateTimeOffset.UtcNow.AddDays(activationOffsetInDays.Value) : null,
+        }, TestContext.Current.CancellationToken);
+        Assert.True(deviceResult.Succeeded);
+
+        var device = Assert.Single(await userManager.GetDevicesAsync(user, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.False(device.IsTrusted);
+
+        var trustedDevices = await userManager.GetDevicesAsync(user, UserDeviceListFilter.TrustedNativeDevices(), TestContext.Current.CancellationToken);
+        Assert.Equal(treatedAsTrusted, trustedDevices.Any(x => x.Id == device.Id));
+
+        var methods = await authenticationMethodProvider.GetAllMethodsForUserAsync(user);
+        Assert.Equal(treatedAsTrusted, methods.Any(x => x.Type == AuthenticationMethodType.TrustedDevice));
+    }
+
     public ValueTask InitializeAsync() {
         return ValueTask.CompletedTask;
     }

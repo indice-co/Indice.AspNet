@@ -116,14 +116,13 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
 
         using (var scope = host.Services.CreateScope()) {
             var service = scope.ServiceProvider.GetRequiredService<IMyCaseService>();
-            await Assert.ThrowsAsync<Indice.Features.Cases.Core.Exceptions.ResourceUnauthorizedException>(
-                () => service.DeleteDraft(new UserActor { Id = "creator" }, draftId));
+            Assert.False(await service.DeleteDraft(new UserActor { Id = "creator" }, draftId));
         }
 
         using var client = host.GetTestClient();
         client.DefaultRequestHeaders.Add("X-Test-User", "owner");
         Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/my/cases/{Guid.NewGuid()}", TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync($"/my/cases/{submittedId}", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/my/cases/{submittedId}", TestContext.Current.CancellationToken)).StatusCode);
         client.DefaultRequestHeaders.Remove("X-Test-User");
         client.DefaultRequestHeaders.Add("X-Test-User", "unauthorized");
         Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync($"/my/cases/{draftId}", TestContext.Current.CancellationToken)).StatusCode);
@@ -153,7 +152,7 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Blob_cleanup_failure_keeps_draft_for_retry() {
+    public async Task Blob_cleanup_failure_does_not_restore_deleted_draft() {
         var connectionString = $"Server=(localdb)\\MSSQLLocalDB;Database=Indice.Features.Cases.DraftDeletionFailure_{Guid.NewGuid()};Trusted_Connection=True;MultipleActiveResultSets=true";
         _sqlServerOptions = new DbContextOptionsBuilder<CasesDbContext>()
             .UseSqlServer(connectionString)
@@ -205,16 +204,14 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
                 Substitute.For<IJsonTranslationService>(),
                 new CaseSharedResourceService(Substitute.For<IStringLocalizerFactory>()),
                 fileService);
-            var exception = await Assert.ThrowsAsync<FileServiceException>(() => service.DeleteDraft(new UserActor { Id = "owner" }, caseId));
-            Assert.Equal("Blob deletion failed.", exception.Message);
+            Assert.True(await service.DeleteDraft(new UserActor { Id = "owner" }, caseId));
         }
+        await fileService.Received(1).DeleteAsync(attachmentPath, false);
 
         await using (var db = new CasesDbContext(_sqlServerOptions)) {
-            var draft = await db.Cases.SingleAsync(c => c.Id == caseId, TestContext.Current.CancellationToken);
-            Assert.True(draft.Draft);
-            Assert.Equal(dataId, draft.DataId);
-            Assert.True(await db.Attachments.AnyAsync(a => a.Id == attachmentId, TestContext.Current.CancellationToken));
-            Assert.True(await db.CaseData.AnyAsync(d => d.Id == dataId, TestContext.Current.CancellationToken));
+            Assert.False(await db.Cases.AnyAsync(c => c.Id == caseId, TestContext.Current.CancellationToken));
+            Assert.False(await db.Attachments.AnyAsync(a => a.Id == attachmentId, TestContext.Current.CancellationToken));
+            Assert.False(await db.CaseData.AnyAsync(d => d.Id == dataId, TestContext.Current.CancellationToken));
         }
     }
 

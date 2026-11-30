@@ -9,6 +9,8 @@ using Indice.Features.Cases.Core.Services.Abstractions;
 using Indice.Services;
 using Indice.Types;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace Indice.Features.Cases.Core.Services;
@@ -19,11 +21,13 @@ internal abstract class BaseCaseService
     protected CasesOptions Options { get; }
     /// <summary>The optional file service used to store the attachment binary data. When null the data are stored in the database.</summary>
     protected IFileService? FileService { get; }
+    protected ILogger Logger { get; }
 
-    protected BaseCaseService(CasesDbContext dbContext, IOptions<CasesOptions> options, IFileService? fileService = null) {
+    protected BaseCaseService(CasesDbContext dbContext, IOptions<CasesOptions> options, IFileService? fileService = null, ILogger? logger = null) {
         DbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
         Options = options.Value;
         FileService = fileService;
+        Logger = logger ?? NullLogger.Instance;
     }
 
     /// <summary>Gets the binary data of an attachment either from the database or from the configured file service.</summary>
@@ -50,10 +54,11 @@ internal abstract class BaseCaseService
             : cases.Where(x => !string.IsNullOrEmpty(user.Id) && x.CreatedBy.Id == user.Id);
         var deletableDrafts = authorizedCases.Where(x => x.Draft);
 
+        // Read before the cascade removes the attachment rows; the files are deleted only after the commit.
         var attachmentPaths = FileService is null
             ? []
             : await DbContext.Attachments.AsNoTracking()
-                .Where(x => x.CaseId == caseId && x.Data == null)
+                .Where(x => x.CaseId == caseId && x.Data == null && deletableDrafts.Any())
                 .Select(x => DbAttachment.GetPath(x.Guid, x.FileExtension))
                 .ToListAsync();
 
@@ -63,16 +68,6 @@ internal abstract class BaseCaseService
         // Access rules do not cascade, so they are removed first, and only for a deletable draft.
         await DbContext.CaseAccessRules.Where(x => x.RuleCaseId == caseId && deletableDrafts.Any()).ExecuteDeleteAsync();
 
-        if (FileService is not null) {
-            var attachmentPaths = DbContext.Attachments.AsNoTracking()
-                .Where(x => x.CaseId == caseId && x.Data == null)
-                .Select(x => new { x.Guid, x.FileExtension })
-                .AsAsyncEnumerable();
-            await foreach (var attachment in attachmentPaths) {
-                await DeleteAttachmentFile(DbAttachment.GetPath(attachment.Guid, attachment.FileExtension));
-            }
-        }
-
         //Access Rules not cascaded, but maybe we should delete them too, as they are not needed anymore. The same applies for co-owners, approvals, comments, checkpoints, attachments and data.
         //await DbContext.CaseApprovals.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
         //await DbContext.CaseCoOwners.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
@@ -81,7 +76,6 @@ internal abstract class BaseCaseService
         //await DbContext.Attachments.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
         //await DbContext.CaseData.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
         //await DbContext.Checkpoints.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
-
         // One statement checks and deletes, so a concurrent submission cannot slip in between.
         // The database cascades the delete to the remaining related rows.
         var deleted = await deletableDrafts.ExecuteDeleteAsync();
@@ -89,7 +83,7 @@ internal abstract class BaseCaseService
             if (transaction is not null) {
                 await transaction.RollbackAsync();
             }
-            return false;
+                return false;
             //Do I need to specify the reason
             //if (!await cases.AnyAsync()) return false;
             //if (!await authorizedCases.AnyAsync()) throw new ResourceUnauthorizedException();
@@ -97,6 +91,12 @@ internal abstract class BaseCaseService
         }
         if (transaction is not null) {
             await transaction.CommitAsync();
+        }
+
+        // Blobs cannot be rolled back, so they are deleted only after the commit.
+        // A failure leaves an orphaned blob, never a draft with missing files.
+        foreach (var path in attachmentPaths) {
+            await DeleteAttachmentFile(caseId, path);
         }
 
         return true;
@@ -111,10 +111,12 @@ internal abstract class BaseCaseService
         }
     }
 
-    private async Task DeleteAttachmentFile(string path) {
+    private async Task DeleteAttachmentFile(Guid caseId, string path) {
         try {
             await FileService!.DeleteAsync(path);
         } catch (FileNotFoundServiceException) {
+        } catch (Exception exception) {
+            Logger.LogWarning(exception, "Could not delete the file '{Path}' of the discarded draft '{CaseId}'. The file is orphaned.", path, caseId);
         }
     }
 

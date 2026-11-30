@@ -32,7 +32,8 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
         IMyCaseMessageService caseMessageService,
         IJsonTranslationService jsonTranslationService,
         CaseSharedResourceService caseSharedResourceService,
-        [FromKeyedServices(CasesCoreConstants.FileServiceKey)] IFileService? fileService = null) : base(dbContext, options, fileService) {
+        [FromKeyedServices(CasesCoreConstants.FileServiceKey)] IFileService? fileService = null,
+        Microsoft.Extensions.Logging.ILogger<MyCaseService>? logger = null) : base(dbContext, options, fileService, logger) {
         _platformEventService = platformEventService ?? throw new ArgumentNullException(nameof(platformEventService));
         _caseMessageService = caseMessageService ?? throw new ArgumentNullException(nameof(caseMessageService));
         _jsonTranslationService = jsonTranslationService ?? throw new ArgumentNullException(nameof(jsonTranslationService));

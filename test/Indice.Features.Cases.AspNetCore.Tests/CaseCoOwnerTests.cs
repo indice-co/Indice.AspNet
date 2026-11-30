@@ -233,9 +233,11 @@ public class CaseCoOwnerTests : IAsyncDisposable
             Assert.Empty(await ListCases(client, Stranger));
         }
 
-        // a co-owner that was given the owner permission can discard the draft
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(client, FullCoOwner, HttpMethod.Delete, $"/my/cases/{_draftId}")).StatusCode);
-        using (var scope = host.Services.CreateScope()) {
+        // Draft deletion uses a transaction and ExecuteDelete, so exercise it with the relational provider.
+        if (useSqlServer) {
+            // A co-owner that was given the owner permission can discard the draft.
+            Assert.Equal(HttpStatusCode.NoContent, (await Send(client, FullCoOwner, HttpMethod.Delete, $"/my/cases/{_draftId}")).StatusCode);
+            using var scope = host.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<CasesDbContext>();
             Assert.False(await db.Cases.AnyAsync(c => c.Id == _draftId, TestContext.Current.CancellationToken));
             Assert.False(await db.CaseCoOwners.AnyAsync(c => c.CaseId == _draftId, TestContext.Current.CancellationToken));

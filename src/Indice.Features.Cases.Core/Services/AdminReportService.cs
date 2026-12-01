@@ -144,7 +144,7 @@ internal class AdminReportService : IAdminReportService
     private async Task<List<GroupByReportResult>> GetCasesGroupedByGroupId(IQueryable<CasePartial> cases) {
         return await cases
             .GroupBy(x => x.GroupId)
-            .Select(group => new GroupByReportResult { Label = group.Key ?? string.Empty, Count = group.Count() })
+            .Select(group => new GroupByReportResult { Label = group.Key ?? "Empty", Count = group.Count() })
             .ToListAsync();
     }
 

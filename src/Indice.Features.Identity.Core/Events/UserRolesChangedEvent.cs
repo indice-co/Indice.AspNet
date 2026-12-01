@@ -25,7 +25,7 @@ public class UserRolesChangedEvent(UserEventContext user, UserRoleChangeType cha
     public UserEventContext User { get; } = user;
     /// <summary>Whether the role was added or removed.</summary>
     public UserRoleChangeType ChangeType { get; } = changeType;
-    /// <summary>The name of the affected role.</summary>
+    /// <summary>The role name supplied to the operation, or <see cref="GlobalAdminRole"/> for a global administrator flag change.</summary>
     public string Role { get; } = role;
     /// <summary>Whether the global administrator flag, rather than a role membership, changed.</summary>
     public bool IsGlobalAdmin { get; } = isGlobalAdmin;

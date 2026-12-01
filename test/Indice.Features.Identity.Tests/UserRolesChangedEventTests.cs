@@ -42,7 +42,7 @@ public class UserRolesChangedEventTests : IDisposable
     }
 
     [Fact]
-    public async Task SingleRoleChanges_PublishActualNames_OnlyOnSuccess() {
+    public async Task SingleRoleChanges_PublishRequestedNames_OnlyOnSuccess() {
         var manager = _services.GetRequiredService<ExtendedUserManager<User>>();
         await CreateRoleAsync("Developer");
         var user = new User("single@example.com");
@@ -54,7 +54,7 @@ public class UserRolesChangedEventTests : IDisposable
         var added = Assert.Single(_events.OfType<UserRolesChangedEvent>());
         Assert.Equal(user.Id, added.User.Id);
         Assert.Equal(UserRoleChangeType.Added, added.ChangeType);
-        Assert.Equal("Developer", added.Role);
+        Assert.Equal("developer", added.Role);
         Assert.False(added.IsGlobalAdmin);
 
         _events.Clear();
@@ -65,7 +65,7 @@ public class UserRolesChangedEventTests : IDisposable
         var removed = Assert.Single(_events.OfType<UserRolesChangedEvent>());
         Assert.Equal(user.Id, removed.User.Id);
         Assert.Equal(UserRoleChangeType.Removed, removed.ChangeType);
-        Assert.Equal("Developer", removed.Role);
+        Assert.Equal("developer", removed.Role);
 
         _events.Clear();
         Assert.False((await manager.RemoveFromRoleAsync(user, "developer")).Succeeded);
@@ -85,7 +85,7 @@ public class UserRolesChangedEventTests : IDisposable
         var added = _events.OfType<UserRolesChangedEvent>().ToArray();
         Assert.Equal(2, added.Length);
         Assert.All(added, e => { Assert.Equal(user.Id, e.User.Id); Assert.Equal(UserRoleChangeType.Added, e.ChangeType); });
-        Assert.Equal(new[] { "Developer", "Reviewer" }, added.Select(e => e.Role).OrderBy(x => x));
+        Assert.Equal(new[] { "developer", "reviewer" }, added.Select(e => e.Role).OrderBy(x => x));
 
         _events.Clear();
         Assert.True((await manager.AddToRolesAsync(user, [])).Succeeded);
@@ -97,7 +97,61 @@ public class UserRolesChangedEventTests : IDisposable
         var removed = _events.OfType<UserRolesChangedEvent>().ToArray();
         Assert.Equal(2, removed.Length);
         Assert.All(removed, e => { Assert.Equal(user.Id, e.User.Id); Assert.Equal(UserRoleChangeType.Removed, e.ChangeType); });
-        Assert.Equal(new[] { "Developer", "Reviewer" }, removed.Select(e => e.Role).OrderBy(x => x));
+        Assert.Equal(new[] { "DEVELOPER", "REVIEWER" }, removed.Select(e => e.Role).OrderBy(x => x));
+    }
+
+    [Fact]
+    public async Task DuplicateRequestedRole_PublishesOneEvent() {
+        var manager = _services.GetRequiredService<ExtendedUserManager<User>>();
+        await CreateRoleAsync("Developer");
+        var user = new User("duplicate-role@example.com");
+        Assert.True((await manager.CreateAsync(user)).Succeeded);
+        _events.Clear();
+
+        Assert.True((await manager.AddToRolesAsync(user, ["developer", "developer"])).Succeeded);
+
+        var changed = Assert.Single(_events.OfType<UserRolesChangedEvent>());
+        Assert.Equal(UserRoleChangeType.Added, changed.ChangeType);
+        Assert.Equal("developer", changed.Role);
+    }
+
+    [Fact]
+    public async Task RoleChanges_WorkWithStandardIdentityStore() {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var events = new Mock<IPlatformEventService>();
+        events.Setup(x => x.Publish(It.IsAny<IPlatformEvent>()))
+              .Callback<IPlatformEvent>(e => _events.Add(e))
+              .Returns(Task.CompletedTask);
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton(events.Object);
+        services.AddLogging();
+        services.AddLocalization();
+        services.AddDbContext<ExtendedIdentityDbContext<User, Role>>(options => options.UseInMemoryDatabase(Guid.NewGuid().ToString()));
+        services.AddIdentity<User, Role>()
+                .AddExtendedUserManager()
+                .AddEntityFrameworkStores<ExtendedIdentityDbContext<User, Role>>()
+                .AddUserStore<Microsoft.AspNetCore.Identity.EntityFrameworkCore.UserStore<User, Role, ExtendedIdentityDbContext<User, Role>>>()
+                .AddIdentityMessageDescriber();
+        using var provider = services.BuildServiceProvider();
+        var roleManager = provider.GetRequiredService<RoleManager<Role>>();
+        var manager = provider.GetRequiredService<ExtendedUserManager<User>>();
+        Assert.True((await roleManager.CreateAsync(new Role("Developer"))).Succeeded);
+        var user = new User("standard-store@example.com");
+        Assert.True((await manager.CreateAsync(user)).Succeeded);
+        _events.Clear();
+
+        Assert.True((await manager.AddToRoleAsync(user, "developer")).Succeeded);
+        var added = Assert.Single(_events.OfType<UserRolesChangedEvent>());
+        Assert.Equal(user.Id, added.User.Id);
+        Assert.Equal(UserRoleChangeType.Added, added.ChangeType);
+        Assert.Equal("developer", added.Role);
+
+        _events.Clear();
+        Assert.True((await manager.RemoveFromRoleAsync(user, "DEVELOPER")).Succeeded);
+        var removed = Assert.Single(_events.OfType<UserRolesChangedEvent>());
+        Assert.Equal(UserRoleChangeType.Removed, removed.ChangeType);
+        Assert.Equal("DEVELOPER", removed.Role);
     }
 
     [Fact]
@@ -108,7 +162,7 @@ public class UserRolesChangedEventTests : IDisposable
         Assert.True((await manager.CreateAsync(user)).Succeeded);
         _events.Clear();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => manager.AddToRolesAsync(user, ["Developer", "missing"]));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => manager.AddToRoleAsync(user, "missing"));
         Assert.False((await manager.RemoveFromRoleAsync(user, "missing")).Succeeded);
         Assert.Empty(_events.OfType<UserRolesChangedEvent>());
         Assert.Empty(await manager.GetRolesAsync(user));
@@ -143,7 +197,7 @@ public class UserRolesChangedEventTests : IDisposable
         var changed = Assert.Single(_events.OfType<UserRolesChangedEvent>());
         Assert.Equal(user.Id, changed.User.Id);
         Assert.Equal(UserRoleChangeType.Added, changed.ChangeType);
-        Assert.Equal("Developer", changed.Role);
+        Assert.Equal("developer", changed.Role);
         using var verificationScope = _services.CreateScope();
         var verification = verificationScope.ServiceProvider.GetRequiredService<ExtendedIdentityDbContext<User, Role>>();
         Assert.Equal(!removeOriginalRole, await verification.UserRoles.AnyAsync(x => x.UserId == user.Id && x.RoleId == developer.Id));

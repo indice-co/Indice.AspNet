@@ -143,31 +143,10 @@ public partial class ExtendedUserManager<TUser> : UserManager<TUser> where TUser
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(roles);
         var requestedRoles = roles.ToArray();
-        if (requestedRoles.Length == 0) {
-            return await changeRoles(requestedRoles);
-        }
-        if (Store is not IRoleNameLookup roleLookup) {
-            throw new NotSupportedException($"The user store must implement {nameof(IRoleNameLookup)} to publish role change events.");
-        }
-        var roleNames = new Dictionary<string, string>();
-        foreach (var role in requestedRoles) {
-            ArgumentException.ThrowIfNullOrWhiteSpace(role);
-            var normalizedRole = NormalizeName(role);
-            if (!roleNames.ContainsKey(normalizedRole)) {
-                var roleName = await roleLookup.FindRoleNameAsync(normalizedRole, CancellationToken);
-                if (roleName is null) {
-                    if (changeType == UserRoleChangeType.Removed) {
-                        return IdentityResult.Failed(base.ErrorDescriber.UserNotInRole(role));
-                    }
-                    throw new InvalidOperationException($"Role '{normalizedRole}' does not exist.");
-                }
-                roleNames.Add(normalizedRole, roleName);
-            }
-        }
         var result = await changeRoles(requestedRoles);
-        if (result.Succeeded) {
+        if (result.Succeeded && requestedRoles.Length > 0) {
             var userContext = UserEventContext.InitializeFromUser(user);
-            foreach (var roleName in roleNames.Values) {
+            foreach (var roleName in requestedRoles.Distinct()) {
                 await _eventService.Publish(new UserRolesChangedEvent(userContext, changeType, roleName));
             }
         }

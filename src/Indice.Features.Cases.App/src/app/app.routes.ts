@@ -2,7 +2,7 @@ import { Routes } from '@angular/router';
 import { AuthGuardService } from '@indice/ng-auth';
 import { adminGuard } from './core/guards/admin-guard';
 import { ShellComponent } from './layout/shell.component';
-import { AuthCallbackComponent, AuthRenewComponent, HomeComponent, LogoutComponent } from './pages/auth-pages';
+import { AuthCallbackComponent, AuthRenewComponent, HomeComponent, LoggedOutComponent, LogoutComponent } from './pages/auth-pages';
 import { StatusPageComponent } from './pages/status-page.component';
 import { SIDE_PANE_OUTLET } from './ui/side-pane/side-pane';
 
@@ -12,6 +12,7 @@ export const routes: Routes = [
   { path: '', redirectTo: 'home', pathMatch: 'full' },
   { path: 'home', component: HomeComponent, data: { breadcrumb: { title: 'breadcrumb.home' } } },
   { path: 'logout', component: LogoutComponent, data: { breadcrumb: { title: 'breadcrumb.logout' } } },
+  { path: 'logged-out', component: LoggedOutComponent },
   {
     path: 'forbidden', component: StatusPageComponent,
     data: { code: '403', title: 'status.forbidden.title', message: 'status.forbidden.message', breadcrumb: { title: 'breadcrumb.forbidden' } }

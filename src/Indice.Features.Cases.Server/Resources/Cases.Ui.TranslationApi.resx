@@ -1230,6 +1230,15 @@
   <data name="home.signingOut" xml:space="preserve">
     <value>Signing you out…</value>
   </data>
+  <data name="loggedOut.title" xml:space="preserve">
+    <value>Signed out</value>
+  </data>
+  <data name="loggedOut.message" xml:space="preserve">
+    <value>You have been signed out.</value>
+  </data>
+  <data name="loggedOut.signIn" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
   <data name="status.backToDashboard" xml:space="preserve">
     <value>Go to dashboard</value>
   </data>

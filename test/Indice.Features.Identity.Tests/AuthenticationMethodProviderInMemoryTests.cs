@@ -196,10 +196,10 @@ public class AuthenticationMethodProviderInMemoryTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(-1, true)]
+    [InlineData(-1, false)]
     [InlineData(1, false)]
     [InlineData(null, false)]
-    public async Task GetAllMethodsForUser_Treats_Untrusted_Device_As_Trusted_Only_When_TrustActivationDate_Has_Passed(int? activationOffsetInDays, bool treatedAsTrusted) {
+    public async Task GetAllMethodsForUser_Does_Not_Treat_Untrusted_Device_As_Trusted_Regardless_Of_TrustActivationDate(int? activationOffsetInDays, bool treatedAsTrusted) {
         var authenticationMethodProvider = new AuthenticationMethodProviderInMemory(
             Enumerable.Empty<IHubContext<MultiFactorAuthenticationHub>>(),
             ServiceProvider.GetRequiredService<IConfiguration>(),

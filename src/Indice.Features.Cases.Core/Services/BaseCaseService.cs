@@ -45,7 +45,7 @@ internal abstract class BaseCaseService
         }
     }
 
-    protected async Task<bool> DeleteDraftInternal(Guid caseId, UserActor user, bool requireCaseOwner) {
+protected async Task<bool> DeleteDraftInternal(Guid caseId, UserActor user, bool requireCaseOwner) {
         ArgumentNullException.ThrowIfNull(user);
         var cases = DbContext.Cases.Where(x => x.Id == caseId);
         // A customer discards a draft as its owner, or as a co-owner that was given the owner permission.
@@ -54,7 +54,7 @@ internal abstract class BaseCaseService
             : cases.Where(x => !string.IsNullOrEmpty(user.Id) && x.CreatedBy.Id == user.Id);
         var deletableDrafts = authorizedCases.Where(x => x.Draft);
 
-        // Read before the cascade removes the attachment rows; the files are deleted only after the commit.
+        // Read before the cascade removes the attachment rows.
         var attachmentPaths = FileService is null
             ? []
             : await DbContext.Attachments.AsNoTracking()
@@ -62,44 +62,22 @@ internal abstract class BaseCaseService
                 .Select(x => DbAttachment.GetPath(x.Guid, x.FileExtension))
                 .ToListAsync();
 
-        await using var transaction = DbContext.Database.CurrentTransaction is null
-            ? await DbContext.Database.BeginTransactionAsync()
-            : null;
-        // Access rules do not cascade, so they are removed first, and only for a deletable draft.
-        await DbContext.CaseAccessRules.Where(x => x.RuleCaseId == caseId && deletableDrafts.Any()).ExecuteDeleteAsync();
-
-        //Access Rules not cascaded, but maybe we should delete them too, as they are not needed anymore. The same applies for co-owners, approvals, comments, checkpoints, attachments and data.
-        //await DbContext.CaseApprovals.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
-        //await DbContext.CaseCoOwners.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
-        //await DbContext.CaseAccessRules.Where(x => x.RuleCaseId == caseId).ExecuteDeleteAsync();
-        //await DbContext.Comments.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
-        //await DbContext.Attachments.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
-        //await DbContext.CaseData.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
-        //await DbContext.Checkpoints.Where(x => x.CaseId == caseId).ExecuteDeleteAsync();
-        // One statement checks and deletes, so a concurrent submission cannot slip in between.
-        // The database cascades the delete to the remaining related rows.
-        var deleted = await deletableDrafts.ExecuteDeleteAsync();
-        if (deleted == 0) {
-            if (transaction is not null) {
-                await transaction.RollbackAsync();
-            }
+        var deleted = await DbContext.Database.CreateExecutionStrategy().ExecuteAsync(async () => {
+            await using var transaction = await DbContext.Database.BeginTransactionAsync();
+            await DbContext.CaseAccessRules.Where(x => x.RuleCaseId == caseId && deletableDrafts.Any()).ExecuteDeleteAsync();
+            if (await deletableDrafts.ExecuteDeleteAsync() == 0) {
                 return false;
-            //Do I need to specify the reason
-            //if (!await cases.AnyAsync()) return false;
-            //if (!await authorizedCases.AnyAsync()) throw new ResourceUnauthorizedException();
-            //throw new BusinessException("Cannot delete a submitted case.");
-        }
-        if (transaction is not null) {
+            }
             await transaction.CommitAsync();
-        }
+            return true;
+        });
 
-        // Blobs cannot be rolled back, so they are deleted only after the commit.
-        // A failure leaves an orphaned blob, never a draft with missing files.
-        foreach (var path in attachmentPaths) {
-            await DeleteAttachmentFile(caseId, path);
+        if (deleted) {
+            foreach (var path in attachmentPaths) {
+                await DeleteAttachmentFile(caseId, path);
+            }
         }
-
-        return true;
+        return deleted;
     }
 
     /// <summary>Saves a draft submission, reporting a draft that was discarded or submitted concurrently as a business error.</summary>

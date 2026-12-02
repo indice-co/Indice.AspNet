@@ -16,6 +16,7 @@ public class IdentityEventsActivityLogConverter : IActivityLogFromEventConverter
         UserDeletedEvent e => CreateUserEntry(e.User, nameof(UserDeletedEvent), ActivityLogCategories.User, "User deleted"),
         UserBlockedEvent e => CreateUserEntry(e.User, nameof(UserBlockedEvent), ActivityLogCategories.User, "User blocked"),
         UserUnBlockedEvent e => CreateUserEntry(e.User, nameof(UserUnBlockedEvent), ActivityLogCategories.User, "User unblocked"),
+        UserUpdatedEvent e when e.PreviousUser.Admin != e.User.Admin => null,
         UserUpdatedEvent e => CreateUserEntry(e.User, nameof(UserUpdatedEvent), ActivityLogCategories.User, "User updated"),
         UserRolesChangedEvent e => CreateUserEntry(e.User, nameof(UserRolesChangedEvent), ActivityLogCategories.User,
             e.IsGlobalAdmin ? $"Global administrator access {e.ChangeType.ToString().ToLowerInvariant()}" : $"Role '{e.Role}' {e.ChangeType.ToString().ToLowerInvariant()}"),

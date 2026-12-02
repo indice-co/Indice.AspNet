@@ -54,10 +54,10 @@ export class ChatClientFunctionComponent {
       const element = this.target()?.nativeElement;
       const pageFunction = this.pageFunction();
       const args = parseClientFunctionArguments(this.value());
+      element?.replaceChildren();
       if (!element || !pageFunction || !args) {
         return;
       }
-      element.replaceChildren();
       try {
         pageFunction(args, element);
       } catch (error) {

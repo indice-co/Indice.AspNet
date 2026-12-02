@@ -20,7 +20,7 @@ public class WeatherToolTests
 
     [Fact]
     public async Task KnownCity_IsReadFromTheService() {
-        var service = new StubService(HttpStatusCode.OK, London);
+        using var service = new StubService(HttpStatusCode.OK, London);
 
         var report = await Create(service).GetWeatherAsync(" London ", TestContext.Current.CancellationToken);
 
@@ -57,14 +57,15 @@ public class WeatherToolTests
     public async Task ConditionCode_PicksTheIcon(int code, int isDay, string icon) {
         var body = London.Replace("\"code\": 1183", $"\"code\": {code}").Replace("\"is_day\": 1", $"\"is_day\": {isDay}");
 
-        var report = await Create(new StubService(HttpStatusCode.OK, body)).GetWeatherAsync("London", TestContext.Current.CancellationToken);
+        using var service = new StubService(HttpStatusCode.OK, body);
+        var report = await Create(service).GetWeatherAsync("London", TestContext.Current.CancellationToken);
 
         Assert.Equal(icon, report!.Icon);
     }
 
     [Fact]
     public async Task UnknownCity_IsNothing() {
-        var service = new StubService(HttpStatusCode.BadRequest, """{"error":{"code":1006,"message":"No matching location found."}}""");
+        using var service = new StubService(HttpStatusCode.BadRequest, """{"error":{"code":1006,"message":"No matching location found."}}""");
 
         Assert.Null(await Create(service).GetWeatherAsync("Xyzzyville", TestContext.Current.CancellationToken));
     }
@@ -74,7 +75,7 @@ public class WeatherToolTests
     [InlineData(HttpStatusCode.Forbidden, """{"error":{"code":2007,"message":"API key has exceeded calls per month quota."}}""")]
     [InlineData(HttpStatusCode.BadRequest, """{"error":{"code":9999,"message":"Internal application error."}}""")]
     public async Task ServiceError_IsAFailureNotAnUnknownCity(HttpStatusCode status, string body) {
-        var service = new StubService(status, body);
+        using var service = new StubService(status, body);
 
         await Assert.ThrowsAsync<HttpRequestException>(() => Create(service).GetWeatherAsync("London", TestContext.Current.CancellationToken));
     }
@@ -89,7 +90,7 @@ public class WeatherToolTests
     [InlineData("London&key=other")]
     [InlineData("Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch and then some more text after it")]
     public async Task TextThatIsNotACityName_NeverLeavesTheHost(string city) {
-        var service = new StubService(HttpStatusCode.OK, London);
+        using var service = new StubService(HttpStatusCode.OK, London);
 
         Assert.Null(await Create(service).GetWeatherAsync(city, TestContext.Current.CancellationToken));
         Assert.Empty(service.Requests);
@@ -102,7 +103,7 @@ public class WeatherToolTests
     [InlineData("St. John's")]
     [InlineData("Paris, France")]
     public async Task CityNames_AreSent(string city) {
-        var service = new StubService(HttpStatusCode.OK, London);
+        using var service = new StubService(HttpStatusCode.OK, London);
 
         Assert.NotNull(await Create(service).GetWeatherAsync(city, TestContext.Current.CancellationToken));
         Assert.Single(service.Requests);
@@ -114,13 +115,27 @@ public class WeatherToolTests
     /// <summary>Stands in for the weather service: answers every request the same way and keeps what was asked.</summary>
     private sealed class StubService(HttpStatusCode status, string body) : HttpMessageHandler, IHttpClientFactory
     {
+        private readonly List<HttpResponseMessage> _responses = [];
+
         public List<Uri> Requests { get; } = [];
 
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false) { BaseAddress = new Uri("https://weather.test/v1/") };
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
             Requests.Add(request.RequestUri!);
-            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+            var response = new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+            _responses.Add(response);
+            return Task.FromResult(response);
+        }
+
+        protected override void Dispose(bool disposing) {
+            if (disposing) {
+                foreach (var response in _responses) {
+                    response.Dispose();
+                }
+                _responses.Clear();
+            }
+            base.Dispose(disposing);
         }
     }
 }

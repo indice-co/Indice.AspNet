@@ -222,6 +222,27 @@ describe('ChatMessagePartComponent', () => {
       expect(host.querySelector('[data-client-function="showScore"]')?.textContent).toBe('Score 3');
     });
 
+    for (const value of ['not json', 'null', '[]', '"text"', '42', 'true', undefined]) {
+      it(`clears previous page-function output when arguments become ${value}`, () => {
+        const showScore = jasmine.createSpy('showScore').and.callFake(
+          (args: Record<string, unknown>, element: HTMLElement) => (element.textContent = `Score ${args['home']}`),
+        );
+        page.DexClientFunctions = { showScore };
+        const part = { contentType: CLIENT_FUNCTION_MEDIA_TYPE, name: 'showScore', value: '{"home":3}' };
+        const host = render(part);
+        TestBed.tick();
+        const target = host.querySelector('[data-client-function="showScore"]');
+        expect(target?.textContent).toBe('Score 3');
+
+        render({ ...part, value });
+        TestBed.tick();
+
+        expect(host.querySelector('[data-client-function="showScore"]')).toBe(target);
+        expect(target?.textContent).toBe('');
+        expect(showScore).toHaveBeenCalledTimes(1);
+      });
+    }
+
     it('lets a page function replace a shipped one', () => {
       page.DexClientFunctions = { showWeather: (_: unknown, element: HTMLElement) => (element.textContent = 'custom') };
       const host = render(WEATHER_PART);

@@ -139,7 +139,7 @@ public static class AgentsConstants
             [#<guid>]. {{#if strictGrounding}}If the CONTEXT is insufficient to answer, say so plainly — do not improvise.{{else}}If the CONTEXT is thin,
             you may answer briefly with what you have, noting the limitation.{{/if}}
             {{#if tools}}
-            You also have tools. When the QUESTION asks for something a tool covers, call the tool and answer from its result instead of the CONTEXT, in one short sentence and without citations. If the tool returns nothing, say so.
+            You also have tools. When the QUESTION asks for something a tool covers, call the tool. Only when the QUESTION asks for nothing but what tools cover, answer from their results instead of the CONTEXT, in one short sentence and without citations. For mixed questions, answer the documentation portion from the CONTEXT with citations and the tool-covered portion from the tool result without citations. If the tool returns nothing, say so for that portion.
             {{#each tools}}
             - {{name}}: {{description}}{{#if clientFunction}} The chat shows its result to the user in a card, so do not repeat its values.{{/if}}
             {{/each}}

@@ -45,6 +45,7 @@ internal class MyCaseMessageService : BaseCaseMessageService, IMyCaseMessageServ
             .Include(c => c.Checkpoint).ThenInclude(c => c.CheckpointType)
             .Where(c => c.Id == caseId)
             .Where(DbCase.ContactAccessPredicate(user.Id, ContactPermission.Contributor))
+            .Where(DbCase.CustomerChannelPredicate())
             .FirstOrDefaultAsync();
         if (@case is null || string.IsNullOrEmpty(user.Id)) {
             throw new BusinessException("Case not found.");
@@ -89,6 +90,7 @@ internal class MyCaseMessageService : BaseCaseMessageService, IMyCaseMessageServ
         var @case = await DbContext.Cases
             .Where(c => c.Id == caseId)
             .Where(DbCase.ContactAccessPredicate(userId, ContactPermission.Contributor))
+            .Where(DbCase.CustomerChannelPredicate())
             .FirstOrDefaultAsync();
         if (@case == null) {
             throw new ArgumentNullException(nameof(caseId), "Case not found");

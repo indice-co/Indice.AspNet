@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿using System.Linq.Expressions;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Indice.Features.Cases.Core.Data;
 using Indice.Features.Cases.Core.Data.Models;
@@ -48,9 +49,9 @@ internal abstract class BaseCaseService
 protected async Task<bool> DeleteDraftInternal(Guid caseId, UserActor user, bool requireCaseOwner) {
         ArgumentNullException.ThrowIfNull(user);
         var cases = DbContext.Cases.Where(x => x.Id == caseId);
-        // A customer discards a draft as its owner, or as a co-owner that was given the owner permission.
+        // A customer discards a draft as its owner, or as a co-owner that was given the owner permission. A case of the Managed channel is out of reach.
         var authorizedCases = requireCaseOwner
-            ? cases.Where(DbCase.ContactAccessPredicate(user.Id, ContactPermission.Owner))
+            ? cases.Where(DbCase.ContactAccessPredicate(user.Id, ContactPermission.Owner)).Where(DbCase.CustomerChannelPredicate())
             : cases.Where(x => !string.IsNullOrEmpty(user.Id) && x.CreatedBy.Id == user.Id);
         var deletableDrafts = authorizedCases.Where(x => x.Draft);
 
@@ -98,9 +99,14 @@ protected async Task<bool> DeleteDraftInternal(Guid caseId, UserActor user, bool
         }
     }
 
-    protected async Task<CaseAttachment?> GetAttachmentInternal(Guid caseId, Guid attachmentId) {
-        var attachment = await DbContext.Attachments.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.CaseId == caseId && x.Id == attachmentId);
+    protected async Task<CaseAttachment?> GetAttachmentInternal(Guid caseId, Guid attachmentId, Expression<Func<DbCase, bool>>? casePredicate = null) {
+        var attachments = DbContext.Attachments.AsNoTracking().Where(x => x.CaseId == caseId && x.Id == attachmentId);
+        if (casePredicate is not null) {
+            // The case must match too, in the same query.
+            var cases = DbContext.Cases.Where(casePredicate);
+            attachments = attachments.Where(x => cases.Any(c => c.Id == x.CaseId));
+        }
+        var attachment = await attachments.SingleOrDefaultAsync();
         if (attachment is null) {
             return null;
         }
@@ -249,6 +255,7 @@ protected async Task<bool> DeleteDraftInternal(Guid caseId, UserActor user, bool
             .Include(c => c.CaseType)
             .Where(p => p.Id == caseId)
             .Where(DbCase.ContactAccessPredicate(customer.Id, minimumPermission))
+            .Where(DbCase.CustomerChannelPredicate())
             .FirstOrDefaultAsync();
         if (@case == null) {
             throw new BusinessException("Case not found."); // todo  proper exception & handle from problemConfig (NotFound)

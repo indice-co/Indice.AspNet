@@ -124,33 +124,45 @@ public partial class ExtendedUserManager<TUser> : UserManager<TUser> where TUser
     }
 
     /// <inheritdoc />
-    public override Task<IdentityResult> AddToRoleAsync(TUser user, string role) =>
-        ChangeRolesAsync(user, [role], UserRoleChangeType.Added, roles => base.AddToRoleAsync(user, roles[0]));
-
-    /// <inheritdoc />
-    public override Task<IdentityResult> AddToRolesAsync(TUser user, IEnumerable<string> roles) =>
-        ChangeRolesAsync(user, roles, UserRoleChangeType.Added, names => base.AddToRolesAsync(user, names));
-
-    /// <inheritdoc />
-    public override Task<IdentityResult> RemoveFromRoleAsync(TUser user, string role) =>
-        ChangeRolesAsync(user, [role], UserRoleChangeType.Removed, roles => base.RemoveFromRoleAsync(user, roles[0]));
-
-    /// <inheritdoc />
-    public override Task<IdentityResult> RemoveFromRolesAsync(TUser user, IEnumerable<string> roles) =>
-        ChangeRolesAsync(user, roles, UserRoleChangeType.Removed, names => base.RemoveFromRolesAsync(user, names));
-
-    private async Task<IdentityResult> ChangeRolesAsync(TUser user, IEnumerable<string> roles, UserRoleChangeType changeType, Func<string[], Task<IdentityResult>> changeRoles) {
-        ArgumentNullException.ThrowIfNull(user);
-        ArgumentNullException.ThrowIfNull(roles);
-        var requestedRoles = roles.ToArray();
-        var result = await changeRoles(requestedRoles);
-        if (result.Succeeded && requestedRoles.Length > 0) {
-            var userContext = UserEventContext.InitializeFromUser(user);
-            foreach (var roleName in requestedRoles.Distinct()) {
-                await _eventService.Publish(new UserRolesChangedEvent(userContext, changeType, roleName));
-            }
-        }
+    public override async Task<IdentityResult> AddToRoleAsync(TUser user, string role) {
+        var result = await base.AddToRoleAsync(user, role);
+        await PublishRolesChangedEvents(result, user, UserRoleChangeType.Added, [role]);
         return result;
+    }
+
+    /// <inheritdoc />
+    public override async Task<IdentityResult> AddToRolesAsync(TUser user, IEnumerable<string> roles) {
+        ArgumentNullException.ThrowIfNull(roles);
+        var roleNames = roles.ToArray();
+        var result = await base.AddToRolesAsync(user, roleNames);
+        await PublishRolesChangedEvents(result, user, UserRoleChangeType.Added, roleNames);
+        return result;
+    }
+
+    /// <inheritdoc />
+    public override async Task<IdentityResult> RemoveFromRoleAsync(TUser user, string role) {
+        var result = await base.RemoveFromRoleAsync(user, role);
+        await PublishRolesChangedEvents(result, user, UserRoleChangeType.Removed, [role]);
+        return result;
+    }
+
+    /// <inheritdoc />
+    public override async Task<IdentityResult> RemoveFromRolesAsync(TUser user, IEnumerable<string> roles) {
+        ArgumentNullException.ThrowIfNull(roles);
+        var roleNames = roles.ToArray();
+        var result = await base.RemoveFromRolesAsync(user, roleNames);
+        await PublishRolesChangedEvents(result, user, UserRoleChangeType.Removed, roleNames);
+        return result;
+    }
+
+    private async Task PublishRolesChangedEvents(IdentityResult result, TUser user, UserRoleChangeType changeType, IEnumerable<string> roles) {
+        if (!result.Succeeded) {
+            return;
+        }
+        var userContext = UserEventContext.InitializeFromUser(user);
+        foreach (var role in roles.Distinct()) {
+            await _eventService.Publish(new UserRolesChangedEvent(userContext, changeType, role));
+        }
     }
 
     /// <inheritdoc />

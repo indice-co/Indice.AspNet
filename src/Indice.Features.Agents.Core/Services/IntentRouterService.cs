@@ -48,9 +48,15 @@ public class IntentRouterService
         _systemOneEnabled = agentsOptions.Value.SystemOne.Enabled && !string.IsNullOrWhiteSpace(agentsOptions.Value.AzureOpenAI.Deployments.SystemOne);
         _minConfidence = agentsOptions.Value.SystemOne.MinConfidence;
         var routerModel = new {
-            agents = registry.RoutableTargets().Select(agent => new { name = agent.Name, description = agent.Description }),
+            agents = registry.RoutableTargets().Select(agent => new {
+                name = agent.Name,
+                description = agent.Description,
+                tools = registry.ToolsOf(agent.Name).Select(tool => new { name = tool.Name, description = tool.Description.TrimEnd('.') }).ToList()
+            }),
         };
-        _systemOneContext = prompts.Render(nameof(AgentsConstants.PromptDefaults.IntentRouterSystemOne));
+        _systemOneContext = prompts.Render(nameof(AgentsConstants.PromptDefaults.IntentRouterSystemOne), new {
+            tools = registry.RoutableTargets().SelectMany(agent => registry.ToolsOf(agent.Name)).Select(tool => new { name = tool.Name, description = tool.Description.TrimEnd('.') }).ToList()
+        });
         var chatOptions = models.Value.BaseReasoningModelOptions.Clone();
         chatOptions.Instructions = prompts.Render("IntentRouter", routerModel);
         _agent = chatClient.AsAIAgent(

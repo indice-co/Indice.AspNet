@@ -5,6 +5,7 @@ import { provideMarkdown } from 'ngx-markdown';
 import { ChatMessagePartComponent } from './chat-message-part.component';
 import {
   CALLOUT_MEDIA_TYPE,
+  CLIENT_FUNCTION_MEDIA_TYPE,
   CONFIRM_MEDIA_TYPE,
   HITL_REQUEST_MEDIA_TYPE,
   IMAGE_MEDIA_TYPE,
@@ -177,6 +178,70 @@ describe('ChatMessagePartComponent', () => {
     it('renders nothing when the callout has no body', () => {
       const host = render({ contentType: CALLOUT_MEDIA_TYPE, value: '{"severity":"info"}' });
       expect(host.querySelector('.alert')).toBeNull();
+    });
+  });
+
+  describe('client function', () => {
+    const WEATHER_PART = {
+      contentType: CLIENT_FUNCTION_MEDIA_TYPE,
+      name: 'showWeather',
+      value:
+        '{"city":"Thessaloniki","country":"Greece","condition":"Overcast","icon":"cloud","temperature":24.5,"feelsLike":25.9,"humidity":48,"windSpeed":9.4}',
+    };
+    const page = globalThis as { DexClientFunctions?: Record<string, unknown> };
+
+    afterEach(() => delete page.DexClientFunctions);
+
+    it('draws the weather card the app ships for showWeather', () => {
+      const card = render(WEATHER_PART).querySelector('app-chat-weather');
+      expect(card?.textContent).toContain('Thessaloniki, Greece');
+      expect(card?.textContent).toContain('25°C');
+      expect(card?.textContent).toContain('Overcast');
+      expect(card?.textContent).toContain('48%');
+      expect(card?.textContent).toContain('9 km/h');
+    });
+
+    it('credits the weather service on the card and shows its disclaimer', () => {
+      const card = render(WEATHER_PART).querySelector('app-chat-weather');
+      expect(card?.querySelector('a')?.getAttribute('href')).toBe('https://www.weatherapi.com/');
+      expect(card?.querySelector('a')?.textContent).toBe('WeatherAPI.com');
+      expect(card?.textContent).toContain('general informational purposes only');
+    });
+
+    it('renders nothing for a weather report without a temperature', () => {
+      const host = render({ ...WEATHER_PART, value: '{"city":"Thessaloniki"}' });
+      expect(host.querySelector('[role="figure"]')).toBeNull();
+    });
+
+    it('calls the function the page registered, with the arguments and an element to draw in', () => {
+      page.DexClientFunctions = {
+        showScore: (args: Record<string, unknown>, element: HTMLElement) => (element.textContent = `Score ${args['home']}`),
+      };
+      const host = render({ contentType: CLIENT_FUNCTION_MEDIA_TYPE, name: 'showScore', value: '{"home":3}' });
+      TestBed.tick();
+      expect(host.querySelector('[data-client-function="showScore"]')?.textContent).toBe('Score 3');
+    });
+
+    it('lets a page function replace a shipped one', () => {
+      page.DexClientFunctions = { showWeather: (_: unknown, element: HTMLElement) => (element.textContent = 'custom') };
+      const host = render(WEATHER_PART);
+      TestBed.tick();
+      expect(host.querySelector('app-chat-weather')).toBeNull();
+      expect(host.textContent).toContain('custom');
+    });
+
+    it('renders nothing for a function nobody knows, or one that throws', () => {
+      page.DexClientFunctions = {
+        broken: () => {
+          throw new Error('no');
+        },
+      };
+      spyOn(console, 'error');
+      const unknown = render({ contentType: CLIENT_FUNCTION_MEDIA_TYPE, name: 'nope', value: '{}' });
+      expect(unknown.textContent?.trim()).toBe('');
+      const broken = render({ contentType: CLIENT_FUNCTION_MEDIA_TYPE, name: 'broken', value: '{}' });
+      TestBed.tick();
+      expect(broken.textContent?.trim()).toBe('');
     });
   });
 

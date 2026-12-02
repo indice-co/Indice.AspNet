@@ -1,4 +1,6 @@
 using Indice.Features.Agents.Core.Models;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Indice.Features.Agents.Core.Services;
 
@@ -10,12 +12,33 @@ namespace Indice.Features.Agents.Core.Services;
 public class AgentInfoRegistry
 {
     private readonly IReadOnlyList<AgentInfo> _agents;
+    private readonly Dictionary<string, List<AgentCapability>> _tools = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Creates a new <see cref="AgentInfoRegistry"/>.</summary>
     /// <param name="agents">The agent metadata registered in DI — one <see cref="AgentInfo"/> per registered agent.</param>
     public AgentInfoRegistry(IEnumerable<AgentInfo> agents) {
         ArgumentNullException.ThrowIfNull(agents);
         _agents = agents.ToList();
+    }
+
+    /// <summary>
+    /// Creates a new <see cref="AgentInfoRegistry"/> that also advertises the tools given to each agent: every
+    /// <see cref="AITool"/> registered under an agent's name as its service key is added to that agent's
+    /// capabilities, so the router and the discovery endpoint know about it without the agent's metadata changing.
+    /// </summary>
+    /// <param name="agents">The agent metadata registered in DI — one <see cref="AgentInfo"/> per registered agent.</param>
+    /// <param name="serviceProvider">The service provider the keyed tools are resolved from.</param>
+    public AgentInfoRegistry(IEnumerable<AgentInfo> agents, IServiceProvider serviceProvider) {
+        ArgumentNullException.ThrowIfNull(agents);
+        ArgumentNullException.ThrowIfNull(serviceProvider);
+        _agents = agents.Select(agent => {
+            var tools = serviceProvider.GetKeyedServices<AITool>(agent.Name).Select(tool => new AgentCapability(tool.Name, tool.Description)).ToList();
+            if (tools.Count == 0) {
+                return agent;
+            }
+            _tools[agent.Name] = tools;
+            return agent with { Capabilities = [.. agent.Capabilities ?? [], .. tools] };
+        }).ToList();
     }
 
     /// <summary>All registered agents, including the meta <c>auto</c> router entry. Used by the discovery endpoint.</summary>
@@ -32,4 +55,9 @@ public class AgentInfoRegistry
     /// <param name="name">The agent name to look up.</param>
     public AgentInfo? Find(string name) =>
         _agents.FirstOrDefault(agent => string.Equals(agent.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The tools given to an agent (case-insensitive), as name and description; empty when it has none.</summary>
+    /// <param name="name">The agent name to look up.</param>
+    public IReadOnlyList<AgentCapability> ToolsOf(string name) =>
+        _tools.TryGetValue(name, out var tools) ? tools : [];
 }

@@ -1,6 +1,8 @@
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using Indice.Features.Agents.Core.Extensions;
 using Indice.Features.Agents.Core.Models;
 using Indice.Features.Agents.Core.Workflows.Events;
 using Indice.Features.Agents.Core.Workflows.Prompts;
@@ -23,20 +25,35 @@ public sealed class AnswerComposer : Executor<RerankOutput, GroundedAnswerOutput
     private readonly AIAgent _agent;
     private readonly AgentsOptions _options;
     private readonly string _model;
+    private readonly List<AITool> _tools;
+    private readonly Dictionary<string, string> _clientFunctions;
 
     /// <summary>Creates a new <see cref="AnswerComposer"/>.</summary>
+    /// <remarks>
+    /// The tools are the <see cref="AITool"/>s registered under the <see cref="AgentsConstants.AgentNames.Knowledge"/>
+    /// service key; the model may call them while composing the answer.
+    /// </remarks>
     public AnswerComposer([FromKeyedServices(nameof(AgentsOptions.AzureOpenAIDeployments.Reasoning))] IChatClient chatClient, 
         IOptions<AgentsOptions> options,
         IOptions<ModelsOptions> models, IPromptTemplateRenderer prompts,
         AgentIdentityAIContextProvider identityProvider,
         UserClaimsAIContextProvider userClaimsProvider,
-        ConversationStoreChatHistoryProvider historyProvider) : base("AnswerComposer") {
+        ConversationStoreChatHistoryProvider historyProvider,
+        [FromKeyedServices(AgentsConstants.AgentNames.Knowledge)] IEnumerable<AITool> tools) : base("AnswerComposer") {
         _options = options.Value;
         _model = _options.AzureOpenAI.Deployments.Reasoning!;
+        _tools = [.. tools];
+        _clientFunctions = _tools
+            .Where(tool => tool.AdditionalProperties.TryGetValue(AgentsConstants.ToolProperties.ClientFunction, out var name) && name is string)
+            .ToDictionary(tool => tool.Name, tool => (string)tool.AdditionalProperties[AgentsConstants.ToolProperties.ClientFunction]!);
 
         var chatOptions = models.Value.BaseReasoningModelOptions.Clone();
+        if (_tools.Count > 0) {
+            chatOptions.Tools = [.. _tools];
+        }
         chatOptions.Instructions = prompts.Render("AnswerComposer", new {
             strictGrounding = _options.Pipeline.StrictGrounding,
+            tools = _tools.Select(tool => new { name = tool.Name, description = tool.Description, clientFunction = _clientFunctions.ContainsKey(tool.Name) }).ToList(),
         });
         _agent = chatClient.AsAIAgent(
                 options: new ChatClientAgentOptions() {
@@ -63,11 +80,40 @@ public sealed class AnswerComposer : Executor<RerankOutput, GroundedAnswerOutput
         // streaming runner; ignored by the non-streaming runner) while accumulating the full text. Token
         // usage arrives as trailing UsageContent on the final update(s); fold it and report it once.
         var answer = new StringBuilder();
+        var toolCalls = new Dictionary<string, string>();
         await foreach (var update in _agent.RunStreamingAsync(prompt, agentSession, cancellationToken: cancellationToken)) {
             if (!string.IsNullOrEmpty(update.Text)) {
                 answer.Append(update.Text);
             }
-            await context.AddEventAsync(new AgentResponseUpdateEvent(Id, update), cancellationToken);
+            if (_tools.Count == 0) {
+                await context.AddEventAsync(new AgentResponseUpdateEvent(Id, update), cancellationToken);
+                continue;
+            }
+            // With tools the run spans several model calls. The tool calls and their results stay inside this step: on
+            // the wire a function call means a question the workflow waits on. What goes out is the text, the usage and,
+            // for a tool that names a client function, its result as a one-way call of that function.
+            var contents = new List<AIContent>();
+            foreach (var content in update.Contents) {
+                switch (content) {
+                    case FunctionCallContent call:
+                        toolCalls[call.CallId] = call.Name;
+                        break;
+                    case FunctionResultContent result:
+                        // A tool that found nothing returns null, which arrives here as a JSON null: there is nothing to show.
+                        if (result.Exception is null && result.Result is not (null or JsonElement { ValueKind: JsonValueKind.Null })
+                            && toolCalls.TryGetValue(result.CallId, out var toolName)
+                            && _clientFunctions.TryGetValue(toolName, out var clientFunction)) {
+                            contents.Add(DataContentExtensions.JsonPart(result.Result, AgentsConstants.MediaTypes.ClientFunction, clientFunction));
+                        }
+                        break;
+                    default:
+                        contents.Add(content);
+                        break;
+                }
+            }
+            if (contents.Count > 0) {
+                await context.AddEventAsync(new AgentResponseUpdateEvent(Id, new AgentResponseUpdate(ChatRole.Assistant, contents)), cancellationToken);
+            }
         }
 
         var citations = candidates

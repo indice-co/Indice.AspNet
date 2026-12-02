@@ -20,11 +20,13 @@ using Indice.AspNetCore.Filters;
 using Indice.Features.Identity.Core;
 using Indice.Features.Identity.Core.Data.Models;
 using Indice.Features.Identity.Core.Events;
+using Indice.Features.Identity.Core.Guards;
 using Indice.Features.Identity.Core.Localization;
 using Indice.Features.Identity.UI.Models;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -164,6 +166,12 @@ public abstract class BaseLoginModel : BasePageModel
         // Validate username/password against database.
         var result = await SignInManager.PasswordSignInAsync(Input.UserName!, Input.Password!, IdentityUIOptions.AllowRememberLogin && Input.RememberLogin, lockoutOnFailure: true);
         var user = await UserManager.FindByNameAsync(Input.UserName!);
+        if (user is null) {
+            var actionRateLimiter = ServiceProvider.GetRequiredService<IActionRateLimiter>();
+            if (!await actionRateLimiter.CheckAndAdvanceAsync(null, ActionRateLimiterActionNames.ForIdentifier(ActionRateLimiterActionNames.Login, Input.UserName!))) {
+                result = Microsoft.AspNetCore.Identity.SignInResult.LockedOut;
+            }
+        }
         if (result.Succeeded) {
             if (user is null) {
                 throw new InvalidOperationException($"User '{Input.UserName}' signed in successfully but could not be found.");

@@ -161,6 +161,44 @@ public class UserActionGuardTests
         Assert.True(await guard.CheckAndAdvanceAsync(user.Id, actionName, TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task CheckAndAdvanceAsync_Without_User_Counts_Per_Identifier() {
+        var services = CreateServiceCollection(new Dictionary<string, string?> {
+            [$"{ActionRateLimiterOptions.Name}:{nameof(ActionRateLimiterOptions.MaxAttempts)}"] = "2",
+            [$"{ActionRateLimiterOptions.Name}:{nameof(ActionRateLimiterOptions.Window)}"] = "1.00:00:00",
+            [$"{ActionRateLimiterOptions.Name}:{nameof(ActionRateLimiterOptions.Enabled)}"] = "true"
+        });
+
+        await using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExtendedIdentityDbContext<User, Role>>();
+        var guard = scope.ServiceProvider.GetRequiredService<IActionRateLimiter>();
+
+        var dave = ActionRateLimiterActionNames.ForIdentifier(ActionRateLimiterActionNames.ForgotPassword, "Dave@Example.com ");
+        var daveOtherCase = ActionRateLimiterActionNames.ForIdentifier(ActionRateLimiterActionNames.ForgotPassword, "dave@example.com");
+        var erin = ActionRateLimiterActionNames.ForIdentifier(ActionRateLimiterActionNames.ForgotPassword, "erin@example.com");
+
+        Assert.True(await guard.CheckAndAdvanceAsync(null, dave, TestContext.Current.CancellationToken));
+        Assert.True(await guard.CheckAndAdvanceAsync(null, daveOtherCase, TestContext.Current.CancellationToken));
+        Assert.False(await guard.CheckAndAdvanceAsync(null, dave, TestContext.Current.CancellationToken));
+        Assert.True(await guard.CheckAndAdvanceAsync(null, erin, TestContext.Current.CancellationToken));
+
+        var row = await db.UserRateCounters.AsNoTracking().SingleAsync(x => x.UserId == null && x.ActionName == dave, TestContext.Current.CancellationToken);
+        Assert.NotEqual(Guid.Empty, row.Id);
+        Assert.Equal(2, await db.UserRateCounters.CountAsync(x => x.UserId == null, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void ForIdentifier_Fits_Column_And_Does_Not_Contain_Identifier() {
+        var identifier = new string('a', 500) + "@example.com";
+
+        var actionName = ActionRateLimiterActionNames.ForIdentifier(ActionRateLimiterActionNames.Login, identifier);
+
+        Assert.StartsWith($"{ActionRateLimiterActionNames.Login}:", actionName);
+        Assert.DoesNotContain("example.com", actionName);
+        Assert.True(actionName.Length <= 256);
+    }
+
     private static ServiceCollection CreateServiceCollection(Dictionary<string, string?> settings) {
         var services = new ServiceCollection();
         var configuration = new ConfigurationBuilder()

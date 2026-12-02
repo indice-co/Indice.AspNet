@@ -28,6 +28,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Before the cutoff, the password grant still issues a token, as it does for any expired password. The client reads `password_expired`
   (userinfo or the token) and runs its change password flow. No new claim is issued. The existing `password_expiration_date` claim carries the cutoff.
 - `ExtendedUserManager.MarkPasswordAsTemporaryAsync(user)` marks the current password of a user as temporary.
+- `IActionRateLimiter` can now count actions that do not belong to a known user. Pass a `null` user id and build the action name
+  with the new `ActionRateLimiterActionNames.ForIdentifier(actionName, identifier)`, which keys the counter on the email, user name
+  or phone number that was entered. The identifier is trimmed, compared case insensitively and stored only as a SHA-256 hash.
+  The forgot password page and API use it for emails that have no account, and the login page uses it for unknown user names
+  (new action name `ActionRateLimiterActionNames.Login`). When the limit of an unknown user name is reached, the login page
+  answers as if the account was locked out.
 - `ExtendedUserManager.CreateAsync(user, password, validatePassword, temporaryPassword)` and
   `ExtendedUserManager.ResetPasswordAsync(user, newPassword, validatePassword, suppressNotification, selfServicePasswordReset, temporaryPassword)`
   store a temporary password in the same write as its hash, so the password is never stored or announced (`UserCreatedEvent`,
@@ -58,6 +64,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `changePasswordAfterFirstSignIn` now also gives the password a hard cutoff. If a password expiration policy is set and the
   user does not sign in before the policy date, the password is refused instead of just forcing a change. Set
   `IdentityOptions:Password:TemporaryPasswordLifetime` to choose the cutoff explicitly.
+- `UserRateCounter.UserId` is now nullable, so the table can hold counters without a user. A column that allows `NULL` cannot be
+  part of a primary key, so the table gets a new `Id` (`Guid`) primary key. `(UserId, ActionName)` stays unique through the new
+  unique index `IX_UserRateCounter_UserId_ActionName`, in which `NULL` user ids are treated as equal. On SQL Server this index is
+  clustered, like the old primary key. See the database scripts below.
 ### Fixed
 - The default password reset email body (`ForgotPasswordMessageBody`, used when no email template is configured) closed its
   link with `<a>` instead of `</a>` in the English, French, German, Greek and Portuguese texts.
@@ -117,6 +127,60 @@ FROM (VALUES
 WHERE NOT EXISTS (SELECT 1 FROM config."ClaimType" AS c WHERE c."Name" = s."Name");
 ```
 > `ValueType` values: `0` = Boolean, `1` = DateTime, `3` = String. `gen_random_uuid()` is built in from PostgreSQL 13.
+
+#### Allow rate counters without a user
+
+> [!WARNING]
+> **Database update required.** Run the script for your database **before** you deploy this version. `UserRateCounter` gets a
+> new `Id` (`uniqueidentifier`/`uuid`) primary key, `UserId` becomes nullable and `(UserId, ActionName)` becomes a unique index.
+> Existing counters are kept and get a new `Id`. The scripts check whether `Id` already exists, so they are safe to run again.
+
+SQL Server: run this migration script to update the database
+```tsql
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+IF COL_LENGTH(N'[auth].[UserRateCounter]', N'Id') IS NULL
+BEGIN
+    ALTER TABLE [auth].[UserRateCounter] DROP CONSTRAINT [FK_UserRateCounter_User_UserId];
+    ALTER TABLE [auth].[UserRateCounter] DROP CONSTRAINT [PK_UserRateCounter];
+    ALTER TABLE [auth].[UserRateCounter] ALTER COLUMN [UserId] NVARCHAR (450) NULL;
+    CREATE UNIQUE CLUSTERED INDEX [IX_UserRateCounter_UserId_ActionName]
+        ON [auth].[UserRateCounter]([UserId] ASC, [ActionName] ASC);
+    ALTER TABLE [auth].[UserRateCounter] ADD [Id] UNIQUEIDENTIFIER NOT NULL
+        CONSTRAINT [DF_UserRateCounter_Id] DEFAULT (NEWSEQUENTIALID())
+        CONSTRAINT [PK_UserRateCounter] PRIMARY KEY NONCLUSTERED;
+    ALTER TABLE [auth].[UserRateCounter] DROP CONSTRAINT [DF_UserRateCounter_Id];
+    ALTER TABLE [auth].[UserRateCounter] ADD CONSTRAINT [FK_UserRateCounter_User_UserId]
+        FOREIGN KEY ([UserId]) REFERENCES [auth].[User] ([Id]) ON DELETE CASCADE;
+END
+COMMIT TRANSACTION;
+GO
+```
+
+PostgreSQL (15 or later): run this migration script to update the database
+```sql
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = 'auth' AND table_name = 'UserRateCounter' AND column_name = 'Id') THEN
+        ALTER TABLE auth."UserRateCounter" DROP CONSTRAINT "PK_UserRateCounter";
+        ALTER TABLE auth."UserRateCounter" ALTER COLUMN "UserId" DROP NOT NULL;
+        ALTER TABLE auth."UserRateCounter" ADD COLUMN "Id" uuid NOT NULL DEFAULT gen_random_uuid();
+        ALTER TABLE auth."UserRateCounter" ALTER COLUMN "Id" DROP DEFAULT;
+        ALTER TABLE auth."UserRateCounter" ADD CONSTRAINT "PK_UserRateCounter" PRIMARY KEY ("Id");
+        CREATE UNIQUE INDEX "IX_UserRateCounter_UserId_ActionName"
+            ON auth."UserRateCounter" ("UserId", "ActionName") NULLS NOT DISTINCT;
+    END IF;
+END $$;
+```
+> `NULLS NOT DISTINCT` needs PostgreSQL 15 or later, and so does `EnsureCreated()` for new databases. On older versions, replace
+> the last statement with two partial unique indexes, so counters without a user are still unique per action name:
+> `CREATE UNIQUE INDEX "IX_UserRateCounter_UserId_ActionName" ON auth."UserRateCounter" ("UserId", "ActionName") WHERE "UserId" IS NOT NULL;`
+> and `CREATE UNIQUE INDEX "IX_UserRateCounter_ActionName_NoUser" ON auth."UserRateCounter" ("ActionName") WHERE "UserId" IS NULL;`
+
+Counters of unknown identifiers are never deleted by a user delete. Rows with a `ResetDate` in the past are no longer used, so
+they can be removed at any time, for example with a scheduled
+`DELETE FROM [auth].[UserRateCounter] WHERE [ResetDate] < SYSDATETIMEOFFSET();`.
 
 ## [8.62.0]
 ### Changed

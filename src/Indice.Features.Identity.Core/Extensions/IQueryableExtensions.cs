@@ -14,11 +14,9 @@ public static class IQueryableExtensions
             query = query.Where(device =>
                 (filter.IsPushNotificationEnabled == null || device.IsPushNotificationsEnabled == filter.IsPushNotificationEnabled) &&
                 (
-                    filter.IsTrusted == null || 
+                    filter.IsTrusted == null ||
                     device.IsTrusted == filter.IsTrusted ||
-                    filter.IsPendingTrustActivation == null ||
-                    (filter.IsPendingTrustActivation.Value && device.TrustActivationDate.HasValue && device.TrustActivationDate.Value > DateTimeOffset.UtcNow) ||
-                    (!filter.IsPendingTrustActivation.Value && device.TrustActivationDate.HasValue && device.TrustActivationDate.Value < DateTimeOffset.UtcNow)
+                    (filter.IsPendingTrustActivation == true && device.TrustActivationDate.HasValue && device.TrustActivationDate.Value > DateTimeOffset.UtcNow)
                 ) &&
                 (filter.Blocked == null || device.Blocked == filter.Blocked) &&
                 (filter.ClientType == null || device.ClientType == filter.ClientType) &&

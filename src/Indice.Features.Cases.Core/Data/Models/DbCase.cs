@@ -53,5 +53,12 @@ public class DbCase
             (@case.Owner.UserId == userId && @case.Owner.Permission >= minimumPermission) ||
             @case.CoOwners.Any(x => x.CoOwner.UserId == userId && x.CoOwner.Permission >= minimumPermission);
     }
+
+    /// <summary>
+    /// Matches the cases a customer can reach through the My cases API: every case except the ones of the Managed channel,
+    /// under its current or its legacy name. Managed is the default channel of the cases created through the Manage API.
+    /// </summary>
+    public static Expression<Func<DbCase, bool>> CustomerChannelPredicate() =>
+        @case => @case.Channel != CasesCoreConstants.Channels.Managed && @case.Channel != CasesCoreConstants.Channels.Agent;
 }
 #pragma warning restore 1591

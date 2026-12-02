@@ -133,7 +133,7 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
     }
 
     public Task<CaseAttachment?> GetAttachment(Guid caseId, Guid attachmentId) =>
-        GetAttachmentInternal(caseId, attachmentId);
+        GetAttachmentInternal(caseId, attachmentId, DbCase.CustomerChannelPredicate());
 
     public async Task<List<MyTimelineEntry>?> GetTimeline(Guid caseId, UserActor user, TimelineFilter filter = TimelineFilter.All) {
         ArgumentNullException.ThrowIfNull(user);
@@ -142,6 +142,8 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
         }
         var draft = await DbContext.Cases.AsNoTracking()
             .Where(c => c.Id == caseId)
+            // the customer does not reach a case of the Managed channel, as in GetCaseById
+            .Where(DbCase.CustomerChannelPredicate())
             .Select(c => (bool?)c.Draft)
             .FirstOrDefaultAsync();
         if (draft is null) {
@@ -237,6 +239,8 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
             .AsQueryable()
             // the cases the user owns, co-owns at any permission, or created
             .Where(DbCase.ContactAccessPredicate(user.Id, ContactPermission.Reader))
+            // the customer does not reach a case of the Managed channel, as in GetCaseById
+            .Where(DbCase.CustomerChannelPredicate())
             .Where(p => p.PublicCheckpoint.CheckpointType.Status != CaseStatus.Deleted);
         dbCaseQueryable = WhereMetadata(dbCaseQueryable, filter?.Metadata);
 
@@ -437,9 +441,10 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
 
     /// <inheritdoc/>
     public async Task<ResultSet<MyCaseCoOwner>> GetCoOwners(Guid caseId) {
+        var cases = DbContext.Cases.Where(DbCase.CustomerChannelPredicate());
         var coOwners = await DbContext.CaseCoOwners
             .AsNoTracking()
-            .Where(x => x.CaseId == caseId)
+            .Where(x => x.CaseId == caseId && cases.Any(c => c.Id == x.CaseId))
             .OrderBy(x => x.AddedBy.When)
             .Select(x => new MyCaseCoOwner {
                 UserId = x.CoOwner.UserId,

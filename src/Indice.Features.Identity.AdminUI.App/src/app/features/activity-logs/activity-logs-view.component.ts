@@ -46,8 +46,8 @@ const ADVANCED = ['subject', 'action', 'category', 'resourceType', 'resourceId',
         <input type="date" [value]="dateValue('to')" (change)="list.setParams({ to: $any($event.target).value })" />
       </label>
       @if (subject() || list.params()['subject']) {
-        <select class="select select-sm w-44" [attr.aria-label]="'ActivityLogs.Filters.SubjectMode' | translate" [value]="list.params()['subjectMode'] ?? 'Actor'"
-          (change)="list.setParams({ subjectMode: $any($event.target).value === 'Actor' ? null : $any($event.target).value })">
+        <select class="select select-sm w-44" [attr.aria-label]="'ActivityLogs.Filters.SubjectMode' | translate" [value]="list.params()['subjectMode'] ?? defaultSubjectMode()"
+          (change)="list.setParams({ subjectMode: $any($event.target).value === defaultSubjectMode() ? null : $any($event.target).value })">
           <option value="Actor">{{ 'ActivityLogs.SubjectModes.Actor' | translate }}</option>
           <option value="Resource">{{ 'ActivityLogs.SubjectModes.Resource' | translate }}</option>
           <option value="Any">{{ 'ActivityLogs.SubjectModes.Any' | translate }}</option>
@@ -198,7 +198,7 @@ export class ActivityLogsViewComponent implements OnInit {
         query.params['resourceId'] || undefined,
         query.params['resourceType'] || undefined,
         query.params['category'] || undefined,
-        subject ? (query.params['subjectMode'] as SubjectFilterMode) || SubjectFilterMode.Actor : undefined,
+        subject ? (query.params['subjectMode'] as SubjectFilterMode) || this.defaultSubjectMode() : undefined,
         toDate(query.params['from']),
         toDate(query.params['to']),
         query.params['application'] || undefined
@@ -210,6 +210,10 @@ export class ActivityLogsViewComponent implements OnInit {
   public readonly total = computed(() => this.list.total());
 
   protected readonly showAdvanced = signal(false);
+
+  protected defaultSubjectMode(): SubjectFilterMode {
+    return this.subject() ? SubjectFilterMode.Any : SubjectFilterMode.Actor;
+  }
 
   protected advancedCount(): number {
     const params = this.list.params();

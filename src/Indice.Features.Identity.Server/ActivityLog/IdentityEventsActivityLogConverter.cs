@@ -22,7 +22,7 @@ public class IdentityEventsActivityLogConverter : IActivityLogFromEventConverter
             e.IsGlobalAdmin ? $"Global administrator access {e.ChangeType.ToString().ToLowerInvariant()}" : $"Role '{e.Role}' {e.ChangeType.ToString().ToLowerInvariant()}"),
         UserNameChangedEvent e => CreateUserEntry(e.User, nameof(UserNameChangedEvent), ActivityLogCategories.User, $"Username changed from '{e.PreviousValue}' to '{e.User.UserName}'"),
         UserEmailChangedEvent e => CreateUserEntry(e.User, nameof(UserEmailChangedEvent), ActivityLogCategories.User, $"Email changed from '{e.PreviousValue}' to '{e.User.Email}'", attributeSubject: true),
-        AccountLockedEvent e => CreateUserEntry(e.User, nameof(AccountLockedEvent), ActivityLogCategories.User, "Account locked", attributeSubject: true),
+        AccountLockedEvent e => CreateUserEntry(e.User, nameof(AccountLockedEvent), ActivityLogCategories.User, "Account locked", attributeSubject: true, severity: ActivityLogSeverity.Medium),
         ResetActionCounterEvent e => CreateUserEntry(e.User, nameof(ResetActionCounterEvent), ActivityLogCategories.User, "Action counter reset"),
         ResetMfaEvent e => CreateUserEntry(e.User, nameof(ResetMfaEvent), ActivityLogCategories.User, "MFA Reset"),
 
@@ -33,17 +33,19 @@ public class IdentityEventsActivityLogConverter : IActivityLogFromEventConverter
             ActivityLogCategories.User,
             string.IsNullOrWhiteSpace(e.User.Id)
                 ? $"Registration attempt with blacklisted phone number '{e.User.PhoneNumber}' was blocked"
-                : $"User attempted to change their phone number to blacklisted phone '{e.User.PhoneNumber}'"),
+                : $"User attempted to change their phone number to blacklisted phone '{e.User.PhoneNumber}'",
+            severity: ActivityLogSeverity.Medium),
         EmailBlacklistedBlockedEvent e => CreateUserEntry(
             e.User,
             nameof(EmailBlacklistedBlockedEvent),
             ActivityLogCategories.User,
             string.IsNullOrWhiteSpace(e.User.Id)
                 ? $"Registration attempt with blacklisted email address '{e.User.Email}' was blocked"
-                : $"User attempted to change their email address to blacklisted email address '{e.User.Email}'"),
+                : $"User attempted to change their email address to blacklisted email address '{e.User.Email}'",
+            severity: ActivityLogSeverity.Medium),
 
         // Authentication events
-        PasswordSetEvent e => CreateUserEntry(e.User, nameof(PasswordSetEvent), ActivityLogCategories.Authentication, "Password set for user"),
+        PasswordSetEvent e => CreateUserEntry(e.User, nameof(PasswordSetEvent), ActivityLogCategories.Authentication, "Password set for user", severity: ActivityLogSeverity.Medium),
         PasswordChangedEvent e => CreateUserEntry(e.User, nameof(PasswordChangedEvent), ActivityLogCategories.Authentication, "Password changed"),
         PasswordResetRequestEvent e => CreatePasswordResetRequestEntry(e),
         EmailConfirmedEvent e => CreateUserEntry(e.User, nameof(EmailConfirmedEvent), ActivityLogCategories.Authentication, "Email confirmed", attributeSubject: true),
@@ -67,8 +69,9 @@ public class IdentityEventsActivityLogConverter : IActivityLogFromEventConverter
     // For events whose actor is always the affected user (always-anonymous or always-self-service),
     // set the subject from the event context. This is safe only because the converter runs before
     // UserInfoEnricher (which uses ??=), so it must NOT be used for admin-capable events.
-    private static ActivityLogEntry CreateUserEntry(UserEventContext user, string eventType, string category, string description, bool attributeSubject = false) => new() {
+    private static ActivityLogEntry CreateUserEntry(UserEventContext user, string eventType, string category, string description, bool attributeSubject = false, ActivityLogSeverity severity = ActivityLogSeverity.Low) => new() {
         EventType = eventType,
+        Severity = severity,
         Category = category,
         ResourceId = user.Id,
         ResourceType = "User",
@@ -93,6 +96,7 @@ public class IdentityEventsActivityLogConverter : IActivityLogFromEventConverter
             _ => $"Password reset requested for unknown email '{Indice.Extensions.StringExtensions.Truncate(e.Email, 512)}'"
         },
         Succeeded = e.Succeeded,
+        Severity = e.Succeeded ? ActivityLogSeverity.Low : ActivityLogSeverity.Medium,
         SubjectId = e.InitiatedByAdmin ? null : e.User?.Id,
         SubjectName = e.InitiatedByAdmin ? null : e.User?.UserName ?? Indice.Extensions.StringExtensions.Truncate(e.Email, 512)
     };

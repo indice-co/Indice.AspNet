@@ -91,6 +91,7 @@ public class MyService
             ResourceId = "profile-456",
             ResourceType = "UserProfile",
             Description = "User updated their profile information",
+            Severity = ActivityLogSeverity.Low,
             Succeeded = true
         };
 
@@ -167,6 +168,7 @@ public class ActivityLogEntry
     public DateTimeOffset CreatedAt { get; set; }
     public string? ActionName { get; set; }
     public string EventType { get; set; } = "Base";
+    public ActivityLogSeverity Severity { get; set; } = ActivityLogSeverity.Low;
     public string? Category { get; set; }
     public string? ApplicationId { get; set; }
     public string? ApplicationName { get; set; }
@@ -189,6 +191,36 @@ public class ActivityLogEntry
     public ActivityLogEntryExtraData? ExtraData { get; set; }
 }
 ```
+
+## Severity
+
+`Severity` is independent of `Succeeded`: a successful security action (such as locking an account) can still warrant a warning.
+
+| Value | Stored integer | Admin UI color |
+|-------|----------------|----------------|
+| `Information` (default) | 0 | Blue (info) |
+| `Warning` | 1 | Amber (warning) |
+| `Error` | 2 | Red (error) |
+| `Critical` | 3 | Red (error), labeled Critical |
+
+Publishers and custom event converters can set `ActivityLogEntry.Severity`. Identity events default to Information; account lockouts, administrator-set passwords, blocked blacklist attempts, and unsuccessful password-reset requests are Warning. Existing outcome semantics are unchanged.
+
+Both `GET /api/activity-logs` and `GET /api/my/activity-logs` accept an optional `Severity` query parameter (for example `?Severity=Warning`). This is an exact match, not a minimum threshold. Omit it to return all severities. The shared Admin UI activity log table (including the user tab) supports this filter, sorting, and severity badges; entry details also show severity.
+
+### Updating an existing database
+
+The EF model adds a required integer `Severity` column to `ActivityLog`, with default `0` (Information), and an `IX_ActivityLog_Severity` index. Migrations belong to the consuming application, not this library. Generate and apply a migration for its `ActivityLogDbContext` before deploying this version. `ActivityStoreSetup()` uses `EnsureCreated()` and **does not update existing tables**.
+
+For an existing SQL Server deployment using the default `auth` schema, the equivalent schema update is:
+
+```sql
+ALTER TABLE [auth].[ActivityLog]
+ADD [Severity] int NOT NULL CONSTRAINT [DF_ActivityLog_Severity] DEFAULT (0);
+
+CREATE INDEX [IX_ActivityLog_Severity] ON [auth].[ActivityLog] ([Severity]);
+```
+
+Adjust the schema/provider for your deployment. Existing rows become Information; historical severities are not inferred from outcome or event type. If a historical backfill is required, apply an explicitly reviewed event-classification policy separately.
 
 ## Enrichers
 

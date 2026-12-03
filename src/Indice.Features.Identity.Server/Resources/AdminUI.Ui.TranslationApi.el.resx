@@ -77,8 +77,26 @@
   <data name="ActivityLogs.Fields.ResourceId" xml:space="preserve">
     <value>Αναγνωριστικό πόρου</value>
   </data>
+  <data name="ActivityLogs.Fields.Severity" xml:space="preserve">
+    <value>Σοβαρότητα</value>
+  </data>
   <data name="ActivityLogs.Fields.Source" xml:space="preserve">
     <value>Πηγή</value>
+  </data>
+  <data name="ActivityLogs.Filters.AllSeverities" xml:space="preserve">
+    <value>Όλες οι σοβαρότητες</value>
+  </data>
+  <data name="ActivityLogs.Severities.Information" xml:space="preserve">
+    <value>Πληροφορία</value>
+  </data>
+  <data name="ActivityLogs.Severities.Warning" xml:space="preserve">
+    <value>Προειδοποίηση</value>
+  </data>
+  <data name="ActivityLogs.Severities.Error" xml:space="preserve">
+    <value>Σφάλμα</value>
+  </data>
+  <data name="ActivityLogs.Severities.Critical" xml:space="preserve">
+    <value>Κρίσιμο</value>
   </data>
   <data name="ActivityLogs.Filters.MoreFilters" xml:space="preserve">
     <value>Περισσότερα φίλτρα</value>

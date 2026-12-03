@@ -9,6 +9,7 @@ import { CopyButtonComponent } from 'src/app/ui/copy/copy-button.component';
 import { DIALOG_DATA, DialogRef } from 'src/app/ui/dialog/dialog.service';
 import { ToastService } from 'src/app/ui/toast/toast.service';
 import { LogDeviceComponent, LogFieldComponent, LogIpComponent, relativeTime } from '../sign-in-logs/log-parts';
+import { ACTIVITY_LOG_SEVERITY_TONES } from './activity-log-severity';
 
 /** Dialog with every field of an activity log entry. Closes with `true` when the review flag changed. */
 @Component({
@@ -88,6 +89,11 @@ import { LogDeviceComponent, LogFieldComponent, LogIpComponent, relativeTime } f
         <h4 class="mb-1 text-xs font-semibold tracking-wider text-base-content/50 uppercase">{{ 'ActivityLogs.Details.Event' | translate }}</h4>
         <dl class="divide-y divide-base-200">
           <app-log-field [label]="'Logs.Fields.EventType' | translate">{{ entry.eventType || '—' }}</app-log-field>
+          <app-log-field [label]="'ActivityLogs.Fields.Severity' | translate">
+            @if (entry.severity) {
+              <app-status-badge [tone]="severityTones[entry.severity]">{{ ('ActivityLogs.Severities.' + entry.severity) | translate }}</app-status-badge>
+            } @else { — }
+          </app-log-field>
           <app-log-field [label]="'ActivityLogs.Fields.Category' | translate">{{ entry.category || '—' }}</app-log-field>
           <app-log-field [label]="'Logs.Fields.ResourceType' | translate">{{ entry.resourceType || '—' }}</app-log-field>
           <app-log-field [label]="'ActivityLogs.Fields.ResourceId' | translate">
@@ -125,6 +131,7 @@ export class ActivityLogDetailsComponent {
   private readonly _translate = inject(TranslateService);
   protected readonly entry = inject<ActivityLogEntry>(DIALOG_DATA);
   protected readonly ref = inject<DialogRef<boolean>>(DialogRef);
+  protected readonly severityTones = ACTIVITY_LOG_SEVERITY_TONES;
   // matches the server's BeLogsWriter policy
   protected readonly canReview = inject(AuthService).isAdminUIUsersWriter();
   protected readonly review = signal(!!this.entry.review);

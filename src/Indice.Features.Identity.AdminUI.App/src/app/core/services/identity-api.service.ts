@@ -18841,6 +18841,7 @@ export interface ISingleClientInfo {
 export class SingleUserInfo implements ISingleUserInfo {
     roles?: string[];
     claims?: ClaimInfo[];
+    isPasswordExpired?: boolean;
     id?: string | undefined;
     emailConfirmed?: boolean;
     lockoutEnabled?: boolean;
@@ -18882,6 +18883,7 @@ export class SingleUserInfo implements ISingleUserInfo {
                 for (let item of _data["claims"])
                     this.claims!.push(ClaimInfo.fromJS(item));
             }
+            this.isPasswordExpired = _data["isPasswordExpired"];
             this.id = _data["id"];
             this.emailConfirmed = _data["emailConfirmed"];
             this.lockoutEnabled = _data["lockoutEnabled"];
@@ -18918,6 +18920,7 @@ export class SingleUserInfo implements ISingleUserInfo {
             for (let item of this.roles)
                 data["roles"].push(item);
         }
+        data["isPasswordExpired"] = this.isPasswordExpired;
         if (Array.isArray(this.claims)) {
             data["claims"] = [];
             for (let item of this.claims)
@@ -18949,6 +18952,7 @@ export class SingleUserInfo implements ISingleUserInfo {
 export interface ISingleUserInfo {
     roles?: string[];
     claims?: ClaimInfo[];
+    isPasswordExpired?: boolean;
     id?: string | undefined;
     emailConfirmed?: boolean;
     lockoutEnabled?: boolean;
@@ -20437,6 +20441,7 @@ export class UserInfo implements IUserInfo {
     firstName?: string | undefined;
     lastName?: string | undefined;
     claims?: BasicClaimInfo[];
+    isPasswordExpired?: boolean;
     id?: string | undefined;
     emailConfirmed?: boolean;
     lockoutEnabled?: boolean;
@@ -20475,6 +20480,7 @@ export class UserInfo implements IUserInfo {
                 for (let item of _data["claims"])
                     this.claims!.push(BasicClaimInfo.fromJS(item));
             }
+            this.isPasswordExpired = _data["isPasswordExpired"];
             this.id = _data["id"];
             this.emailConfirmed = _data["emailConfirmed"];
             this.lockoutEnabled = _data["lockoutEnabled"];
@@ -20513,6 +20519,7 @@ export class UserInfo implements IUserInfo {
             for (let item of this.claims)
                 data["claims"].push(item ? item.toJSON() : undefined as any);
         }
+        data["isPasswordExpired"] = this.isPasswordExpired;
         data["id"] = this.id;
         data["emailConfirmed"] = this.emailConfirmed;
         data["lockoutEnabled"] = this.lockoutEnabled;
@@ -20540,6 +20547,7 @@ export interface IUserInfo {
     firstName?: string | undefined;
     lastName?: string | undefined;
     claims?: BasicClaimInfo[];
+    isPasswordExpired?: boolean;
     id?: string | undefined;
     emailConfirmed?: boolean;
     lockoutEnabled?: boolean;

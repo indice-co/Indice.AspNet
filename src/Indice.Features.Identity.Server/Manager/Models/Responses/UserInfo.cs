@@ -22,6 +22,7 @@ public class SingleUserInfo : BasicUserInfo
         Email = user.Email,
         PhoneNumber = user.PhoneNumber,
         PasswordExpirationPolicy = user.PasswordExpirationPolicy,
+        IsPasswordExpired = user.HasExpiredPassword(),
         IsAdmin = user.Admin,
         TwoFactorEnabled = user.TwoFactorEnabled,
         EmailConfirmed = user.EmailConfirmed,
@@ -75,6 +76,8 @@ public class BasicUserInfo
     public DateTimeOffset? LastSignInDate { get; set; }
     /// <summary>If set, it represents the date when the current password will expire.</summary>
     public DateTimeOffset? PasswordExpirationDate { get; set; }
+    /// <summary>Indicates whether the password has expired or must be changed.</summary>
+    public bool IsPasswordExpired { get; set; }
     /// <summary>
     /// Indicates that the current password was issued by an administrator and must be changed at the next sign-in.
     /// In that case <see cref="PasswordExpirationDate"/> is the date after which the password is no longer accepted.
@@ -125,6 +128,7 @@ public static class UserExtensions
         EmailConfirmed = user.EmailConfirmed,
         Id = user.Id,
         IsAdmin = user.Admin,
+        IsPasswordExpired = user.HasExpiredPassword(),
         LastSignInDate = user.LastSignInDate,
         LockoutEnabled = user.LockoutEnabled,
         LockoutEnd = user.LockoutEnd,
@@ -143,6 +147,7 @@ public static class UserExtensions
     public static SingleUserInfo ToSingleUserInfo(this User user) => new() {
         AccessFailedCount = user.AccessFailedCount,
         Blocked = user.Blocked,
+        IsPasswordExpired = user.HasExpiredPassword(),
         Claims = user.Claims.Select(x => new ClaimInfo {
             Id = x.Id,
             Type = x.ClaimType,

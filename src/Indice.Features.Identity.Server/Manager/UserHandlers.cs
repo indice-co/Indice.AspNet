@@ -50,6 +50,7 @@ internal static class UserHandlers
         string[]? expandClaims
     ) {
         var query = dbContext.Users.AsNoTracking();
+        var passwordStatusTime = DateTimeOffset.UtcNow;
         if (filter != null) {
             query = query.Where(x => filter.ClaimType == null || x.Claims.Any(x => x.ClaimType == filter.ClaimType && x.ClaimValue == filter.ClaimValue));
             if (filter.Blocked is bool blocked) {
@@ -74,10 +75,9 @@ internal static class UserHandlers
                 query = query.Where(x => x.Admin == admin);
             }
             if (filter.PasswordExpired is bool passwordExpired) {
-                var now = DateTimeOffset.UtcNow;
                 query = passwordExpired
-                    ? query.Where(x => x.PasswordExpired || x.PasswordExpirationDate < now)
-                    : query.Where(x => !x.PasswordExpired && (x.PasswordExpirationDate == null || x.PasswordExpirationDate >= now));
+                    ? query.Where(x => x.PasswordExpired || x.PasswordExpirationDate <= passwordStatusTime)
+                    : query.Where(x => !x.PasswordExpired && (x.PasswordExpirationDate == null || x.PasswordExpirationDate > passwordStatusTime));
             }
             if (filter.SignedIn is bool signedIn) {
                 query = signedIn
@@ -116,6 +116,7 @@ internal static class UserHandlers
                 AccessFailedCount = user.AccessFailedCount,
                 LastSignInDate = user.LastSignInDate,
                 PasswordExpirationDate = user.PasswordExpirationDate,
+                IsPasswordExpired = user.PasswordExpired || user.PasswordExpirationDate <= passwordStatusTime,
                 PasswordIsTemporary = user.PasswordIsTemporary
             };
         if (expandClaims?.Length > 4) {
@@ -151,6 +152,7 @@ internal static class UserHandlers
                     AccessFailedCount = user.AccessFailedCount,
                     LastSignInDate = user.LastSignInDate,
                     PasswordExpirationDate = user.PasswordExpirationDate,
+                    IsPasswordExpired = user.IsPasswordExpired,
                     PasswordIsTemporary = user.PasswordIsTemporary,
                     Claims = UserInfo.MergeClaims(user.Claims, claimType, ct.ClaimValue)
                 };
@@ -192,6 +194,7 @@ internal static class UserHandlers
                 AccessFailedCount = user.AccessFailedCount,
                 LastSignInDate = user.LastSignInDate,
                 PasswordExpirationDate = user.PasswordExpirationDate,
+                IsPasswordExpired = user.PasswordExpired || user.PasswordExpirationDate <= DateTimeOffset.UtcNow,
                 PasswordIsTemporary = user.PasswordIsTemporary,
                 Claims = user.Claims.Select(claim => new ClaimInfo {
                     Id = claim.Id,
@@ -369,6 +372,7 @@ internal static class UserHandlers
             AccessFailedCount = user.AccessFailedCount,
             PasswordExpirationDate = user.PasswordExpirationDate,
             PasswordExpirationPolicy = user.PasswordExpirationPolicy,
+            IsPasswordExpired = user.HasExpiredPassword(),
             PasswordIsTemporary = user.PasswordIsTemporary,
             UserName = user.UserName,
             Blocked = user.Blocked,

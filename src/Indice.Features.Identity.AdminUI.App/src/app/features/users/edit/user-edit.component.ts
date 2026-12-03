@@ -76,6 +76,7 @@ import { ProfilePictureDialogComponent, ProfilePictureDialogData } from './profi
                 @if (user.blocked) { <app-status-badge tone="error">{{ 'Users.Status.Blocked' | translate }}</app-status-badge> }
                 @if (user.isLocked) { <app-status-badge tone="warning">{{ 'Users.Status.LockedOut' | translate }}</app-status-badge> }
                 @if (user.passwordIsTemporary) { <app-status-badge tone="warning">{{ 'Users.Status.TemporaryPassword' | translate }}</app-status-badge> }
+                @if (user.isPasswordExpired) { <app-status-badge tone="warning">{{ 'Users.Status.PasswordExpired' | translate }}</app-status-badge> }
                 @if (user.twoFactorEnabled) { <app-status-badge tone="success">{{ 'Users.Status.Mfa' | translate }}</app-status-badge> }
               </div>
               <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-base-content/70">

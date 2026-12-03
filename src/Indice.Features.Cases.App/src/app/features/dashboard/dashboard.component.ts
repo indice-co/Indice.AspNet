@@ -17,7 +17,7 @@ import { BreakdownListComponent } from './breakdown-list.component';
 import { CardLoader } from './card-loader';
 import { DashboardMetricsService, STALE_AFTER_DAYS } from './dashboard-metrics.service';
 
-type Report = { tag: ReportTag; title: string; channel?: string; adminOnly?: boolean };
+type Report = { tag: ReportTag; title: string; channel?: string; adminOnly?: boolean; emptyLabelKey?: string };
 
 /** Repeated for each channel of `settings.dashboardChannels`; the title gets the channel's label as `channel`. */
 const CHANNEL_REPORTS: Report[] = [
@@ -31,7 +31,7 @@ const REPORTS: Report[] = [
   { tag: ReportTag.GroupedByCasetype, title: 'dashboard.groupedByCasetype' },
   { tag: ReportTag.GroupedByStatus, title: 'dashboard.groupedByStatus' },
   ...DASHBOARD_CHANNELS.flatMap(channel => CHANNEL_REPORTS.map(report => ({ ...report, channel }))),
-  { tag: ReportTag.GroupedByGroupId, title: 'dashboard.groupedByGroupId', adminOnly: true }
+  { tag: ReportTag.GroupedByGroupId, title: 'dashboard.groupedByGroupId', adminOnly: true, emptyLabelKey: 'dashboard.emptyGroup' }
 ];
 
 const M = DashboardMetricsService;

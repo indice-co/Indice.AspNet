@@ -14,10 +14,12 @@ const MAX_ROWS = 7;
   imports: [DecimalPipe, TranslatePipe],
   template: `
     <ul class="space-y-2.5" [attr.aria-label]="label()">
-      @for (row of rows(); track row.label) {
+      @for (row of rows(); track $index) {
+        @let displayLabel = row.other ? ('dashboard.other' | translate) :
+          emptyLabelKey() && !row.label?.trim() ? (emptyLabelKey()! | translate) : (row.label ?? '-');
         <li class="grid grid-cols-[minmax(0,9rem)_1fr] items-center gap-3 text-sm sm:grid-cols-[minmax(0,11rem)_1fr]"
-          [title]="row.label + ': ' + row.count">
-          <span class="truncate text-base-content/80">{{ row.other ? ('dashboard.other' | translate) : row.label }}</span>
+          [title]="displayLabel + ': ' + row.count">
+          <span class="truncate text-base-content/80">{{ displayLabel }}</span>
           <span class="flex items-center gap-2">
             <span class="h-2.5 rounded-r-[4px]" [style.width.%]="row.share"
               [style.min-width.px]="row.count > 0 ? 3 : 0"
@@ -32,10 +34,11 @@ const MAX_ROWS = 7;
 export class BreakdownListComponent {
   public readonly data = input.required<GroupByReportResult[]>();
   public readonly label = input<string>('');
+  public readonly emptyLabelKey = input<string>();
 
   protected readonly rows = computed(() => {
     const sorted = [...this.data()]
-      .map(r => ({ label: `${r.label ?? '-'}`, count: r.count ?? 0 }))
+      .map(r => ({ label: r.label, count: r.count ?? 0 }))
       .sort((a, b) => b.count - a.count);
     const head = sorted.slice(0, MAX_ROWS).map(r => ({ ...r, other: false }));
     const rest = sorted.slice(MAX_ROWS);

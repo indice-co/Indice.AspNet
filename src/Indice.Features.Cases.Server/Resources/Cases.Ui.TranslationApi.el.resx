@@ -1095,6 +1095,9 @@
   <data name="dashboard.other" xml:space="preserve">
     <value>Λοιπά</value>
   </data>
+  <data name="dashboard.emptyGroup" xml:space="preserve">
+    <value>Κενό</value>
+  </data>
   <data name="dashboard.noData" xml:space="preserve">
     <value>Δεν υπάρχουν δεδομένα ακόμη.</value>
   </data>
@@ -1229,6 +1232,15 @@
   </data>
   <data name="home.signingOut" xml:space="preserve">
     <value>Γίνεται αποσύνδεση…</value>
+  </data>
+  <data name="loggedOut.title" xml:space="preserve">
+    <value>Αποσύνδεση</value>
+  </data>
+  <data name="loggedOut.message" xml:space="preserve">
+    <value>Έχετε αποσυνδεθεί.</value>
+  </data>
+  <data name="loggedOut.signIn" xml:space="preserve">
+    <value>Σύνδεση</value>
   </data>
   <data name="status.backToDashboard" xml:space="preserve">
     <value>Μετάβαση στον πίνακα ελέγχου</value>

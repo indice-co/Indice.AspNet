@@ -189,14 +189,36 @@ public class UserActionGuardTests
     }
 
     [Fact]
-    public void ForIdentifier_Fits_Column_And_Does_Not_Contain_Identifier() {
+    public void ForIdentifier_Trims_And_Uppercases_Identifier() {
+        var actionName = ActionRateLimiterActionNames.ForIdentifier(ActionRateLimiterActionNames.ForgotPassword, " Bob@Example.com ");
+
+        Assert.Equal("Email:ForgotPassword:BOB@EXAMPLE.COM", actionName);
+    }
+
+    [Fact]
+    public void ForIdentifier_Truncates_Long_Identifier_To_Column_Length() {
         var identifier = new string('a', 500) + "@example.com";
+
+        var actionName = ActionRateLimiterActionNames.ForIdentifier(ActionRateLimiterActionNames.ForgotPassword, identifier);
+
+        Assert.Equal(256, actionName.Length);
+        Assert.Equal($"{ActionRateLimiterActionNames.ForgotPassword}:{new string('A', 256 - ActionRateLimiterActionNames.ForgotPassword.Length - 1)}", actionName);
+    }
+
+    [Fact]
+    public void ForIdentifier_Does_Not_Split_Surrogate_Pair() {
+        var prefixLength = ActionRateLimiterActionNames.Login.Length + 1;
+        var identifier = new string('a', 256 - prefixLength - 1) + "\U0001F600" + "tail";
 
         var actionName = ActionRateLimiterActionNames.ForIdentifier(ActionRateLimiterActionNames.Login, identifier);
 
-        Assert.StartsWith($"{ActionRateLimiterActionNames.Login}:", actionName);
-        Assert.DoesNotContain("example.com", actionName);
-        Assert.True(actionName.Length <= 256);
+        Assert.Equal(255, actionName.Length);
+        Assert.False(char.IsHighSurrogate(actionName[^1]));
+    }
+
+    [Fact]
+    public void ForIdentifier_Throws_When_Action_Name_Leaves_No_Room() {
+        Assert.Throws<ArgumentException>(() => ActionRateLimiterActionNames.ForIdentifier(new string('x', 255), "bob@example.com"));
     }
 
     private static ServiceCollection CreateServiceCollection(Dictionary<string, string?> settings) {

@@ -1,5 +1,4 @@
-using System.Security.Cryptography;
-using System.Text;
+using Indice.Configuration;
 using Indice.Features.Identity.Core.Data;
 using Indice.Features.Identity.Core.Data.Models;
 using Microsoft.EntityFrameworkCore;
@@ -28,7 +27,7 @@ public class ActionRateLimiterOptions
 /// <summary>Action names used with <see cref="IActionRateLimiter"/>.</summary>
 public static class ActionRateLimiterActionNames
 {
-    /// <summary>Logging in (Identity UI).</summary>
+    /// <summary>Signing in with a user name that does not belong to a user (Identity UI login page and resource owner password grant).</summary>
     public const string Login = "Login";
     /// <summary>Sending a password reset email (forgot password page and API).</summary>
     public const string ForgotPassword = "Email:ForgotPassword";
@@ -48,17 +47,29 @@ public static class ActionRateLimiterActionNames
     /// Use it with a null user id in <see cref="IActionRateLimiter.CheckAndAdvanceAsync(string?, string, CancellationToken)"/>.
     /// </summary>
     /// <remarks>
-    /// The identifier is trimmed and compared case insensitively, so <c>Bob@example.com</c> and <c>bob@example.com</c> share one counter.
-    /// It is stored as a SHA-256 hash, so the action name always fits the column and the identifier itself is not stored.
+    /// The identifier is trimmed and converted to upper case, so <c>Bob@example.com</c> and <c>bob@example.com</c> share one counter.
+    /// It is stored as part of the action name, which is truncated to fit the 256 character <see cref="UserRateCounter.ActionName"/> column.
+    /// Identifiers that are too long to fit therefore share a counter when they start with the same characters.
     /// </remarks>
     /// <param name="actionName">One of the action names in <see cref="ActionRateLimiterActionNames"/>.</param>
     /// <param name="identifier">The email, user name or phone number that was entered.</param>
-    /// <returns>The action name in the form <c>{actionName}:{hash}</c>.</returns>
+    /// <returns>The action name in the form <c>{actionName}:{IDENTIFIER}</c>, for example <c>Email:ForgotPassword:BOB@EXAMPLE.COM</c>.</returns>
+    /// <exception cref="ArgumentException"><paramref name="actionName"/> leaves no room for the identifier.</exception>
     public static string ForIdentifier(string actionName, string identifier) {
         ArgumentException.ThrowIfNullOrWhiteSpace(actionName);
         ArgumentException.ThrowIfNullOrWhiteSpace(identifier);
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(identifier.Trim().ToUpperInvariant()));
-        return $"{actionName}:{Convert.ToHexString(hash)}";
+        var prefix = $"{actionName}:";
+        var maxIdentifierLength = TextSizePresets.M256 - prefix.Length;
+        if (maxIdentifierLength <= 0) {
+            throw new ArgumentException($"The action name must be shorter than {TextSizePresets.M256 - 1} characters.", nameof(actionName));
+        }
+        var normalized = identifier.Trim().ToUpperInvariant();
+        if (normalized.Length > maxIdentifierLength) {
+            // Do not split a surrogate pair, so the value stays valid UTF-16.
+            var length = char.IsHighSurrogate(normalized[maxIdentifierLength - 1]) ? maxIdentifierLength - 1 : maxIdentifierLength;
+            normalized = normalized[..length];
+        }
+        return prefix + normalized;
     }
 }
 

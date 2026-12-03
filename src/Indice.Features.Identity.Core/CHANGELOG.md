@@ -9,10 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `IActionRateLimiter` can now count actions that do not belong to a known user. Pass a `null` user id and build the action name
   with the new `ActionRateLimiterActionNames.ForIdentifier(actionName, identifier)`, which keys the counter on the email, user name
-  or phone number that was entered. The identifier is trimmed, compared case insensitively and stored only as a SHA-256 hash.
+  or phone number that was entered. The identifier is trimmed and stored in upper case (for example `Email:ForgotPassword:BOB@EXAMPLE.COM`),
+  so it is compared case insensitively. Identifiers that do not fit the 256 character `ActionName` column are truncated.
   The forgot password page and API use it for emails that have no account, and the login page uses it for unknown user names
   (new action name `ActionRateLimiterActionNames.Login`). When the limit of an unknown user name is reached, the login page
   answers as if the account was locked out.
+- The resource owner password grant (`grant_type=password`) also counts sign in attempts for unknown user names. It shares the
+  `Login` counter with the login page, so switching between the two does not give more attempts. Over the limit it returns
+  `invalid_grant` with `error_description` `104` (locked out) instead of `107` (not found). `ExtendedResourceOwnerPasswordValidator`
+  takes `IActionRateLimiter` as an optional constructor parameter, so hosts that do not register it keep the current behaviour.
 ### Changed
 - `UserRateCounter.UserId` is now nullable, so the table can hold counters without a user. A column that allows `NULL` cannot be
   part of a primary key, so the table gets a new `Id` (`Guid`) primary key. `(UserId, ActionName)` stays unique through the new

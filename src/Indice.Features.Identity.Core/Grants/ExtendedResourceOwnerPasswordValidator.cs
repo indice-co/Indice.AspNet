@@ -59,7 +59,8 @@ public class ExtendedResourceOwnerPasswordValidator<TUser>(
         [ResourceOwnerPasswordErrorCodes.Traveler] = "User's login is suspicious",
         [ResourceOwnerPasswordErrorCodes.NotMobileClient] = "Client is not a mobile device",
         [ResourceOwnerPasswordErrorCodes.MissingDeviceId] = "Device id is missing.",
-        [ResourceOwnerPasswordErrorCodes.DeviceNotFound] = "Device was not found."
+        [ResourceOwnerPasswordErrorCodes.DeviceNotFound] = "Device was not found.",
+        [ResourceOwnerPasswordErrorCodes.TemporaryPasswordExpired] = "User's temporary password has expired."
     };
 
     /// <inheritdoc />
@@ -110,7 +111,7 @@ public class ExtendedResourceOwnerPasswordValidator<TUser>(
                 user.UserName!,
                 "Password login failure.",
                 clientId: context.Request.ClientId,
-                clientName: context?.Request?.Client?.ClientName,
+                clientName: context.Request.Client?.ClientName,
                 subjectId: user.Id
             ));
         }
@@ -230,6 +231,14 @@ public class IdentityResourceOwnerPasswordValidator<TUser>(
             context.Result = new GrantValidationResult(TokenRequestErrors.InvalidGrant, ResourceOwnerPasswordErrorCodes.LockedOut);
             return;
         }
+        if (result.IsTemporaryPasswordExpired()) {
+            context.Result = new GrantValidationResult(TokenRequestErrors.InvalidGrant, ResourceOwnerPasswordErrorCodes.TemporaryPasswordExpired);
+            return;
+        }
+        // TODO: A user with an expired or (unexpired) temporary password still gets a token with the requested scopes, so existing mobile clients 
+        // can read password_expired from userinfo and run their change password flow with that token. APIs are expected to guard their resources.
+        // Plan: when PasswordExpired is set, ignore the requested scopes and issue only those needed to change the password (openid + identity),
+        // then require a new sign-in after the change. Refusing the grant outright breaks every password grant client without an escape route.
         var signInGuardResult = await _signInGuard.IsSuspiciousLogin(_signInManager.Context, context.User);
         if (signInGuardResult.Warning == SignInWarning.ImpossibleTravel) {
             if (_signInGuard.ImpossibleTravelDetector?.FlowType == ImpossibleTravelFlowType.DenyLogin) {
@@ -333,6 +342,7 @@ internal class ResourceOwnerPasswordErrorCodes
     public const string NotFound = "107";
     public const string Blocked = "108";
     public const string Traveler = "109";
+    public const string TemporaryPasswordExpired = "110";
     // Client specific error codes.
     public const string NotMobileClient = "204";
     public const string MissingDeviceId = "205";

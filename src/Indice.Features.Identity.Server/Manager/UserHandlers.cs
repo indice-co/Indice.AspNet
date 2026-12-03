@@ -73,6 +73,17 @@ internal static class UserHandlers
             if (filter.Admin is bool admin) {
                 query = query.Where(x => x.Admin == admin);
             }
+            if (filter.PasswordExpired is bool passwordExpired) {
+                var now = DateTimeOffset.UtcNow;
+                query = passwordExpired
+                    ? query.Where(x => x.PasswordExpired || x.PasswordExpirationDate < now)
+                    : query.Where(x => !x.PasswordExpired && (x.PasswordExpirationDate == null || x.PasswordExpirationDate >= now));
+            }
+            if (filter.SignedIn is bool signedIn) {
+                query = signedIn
+                    ? query.Where(x => x.LastSignInDate != null)
+                    : query.Where(x => x.LastSignInDate == null);
+            }
         }
         // https://docs.microsoft.com/en-us/ef/core/querying/complex-query-operators
         var usersQuery =
@@ -104,7 +115,8 @@ internal static class UserHandlers
                 IsAdmin = user.Admin,
                 AccessFailedCount = user.AccessFailedCount,
                 LastSignInDate = user.LastSignInDate,
-                PasswordExpirationDate = user.PasswordExpirationDate
+                PasswordExpirationDate = user.PasswordExpirationDate,
+                PasswordIsTemporary = user.PasswordIsTemporary
             };
         if (expandClaims?.Length > 4) {
             return TypedResults.ValidationProblem(ValidationErrors.AddError(nameof(expandClaims), "Cannot expand more than three claim types"));
@@ -139,6 +151,7 @@ internal static class UserHandlers
                     AccessFailedCount = user.AccessFailedCount,
                     LastSignInDate = user.LastSignInDate,
                     PasswordExpirationDate = user.PasswordExpirationDate,
+                    PasswordIsTemporary = user.PasswordIsTemporary,
                     Claims = UserInfo.MergeClaims(user.Claims, claimType, ct.ClaimValue)
                 };
         }
@@ -179,6 +192,7 @@ internal static class UserHandlers
                 AccessFailedCount = user.AccessFailedCount,
                 LastSignInDate = user.LastSignInDate,
                 PasswordExpirationDate = user.PasswordExpirationDate,
+                PasswordIsTemporary = user.PasswordIsTemporary,
                 Claims = user.Claims.Select(claim => new ClaimInfo {
                     Id = claim.Id,
                     Type = claim.ClaimType,
@@ -258,18 +272,20 @@ internal static class UserHandlers
             claims.ForEach(c => user.Claims.Add(new() { ClaimType = c.Type, ClaimValue = c.Value, UserId = user.Id }));
         }
 
-        if (string.IsNullOrEmpty(request.Password)) {
+        var hasPassword = !string.IsNullOrEmpty(request.Password);
+        if (!hasPassword) {
             result = await userManager.CreateAsync(user);
         } else {
-            result = await userManager.CreateAsync(user, request.Password, validatePassword: !request.BypassPasswordValidation.GetValueOrDefault());
+            var temporaryPassword = request.ChangePasswordAfterFirstSignIn == true || userManager.RequirePasswordChangeAfterAdminSet;
+            result = await userManager.CreateAsync(user, request.Password!, validatePassword: !request.BypassPasswordValidation.GetValueOrDefault(), temporaryPassword);
         }
         if (!result.Succeeded) {
             return TypedResults.ValidationProblem(result.Errors.ToDictionary());
         }
-        if (request.ChangePasswordAfterFirstSignIn.HasValue && request.ChangePasswordAfterFirstSignIn.Value == true) {
+        if (!hasPassword && request.ChangePasswordAfterFirstSignIn == true) {
             await userManager.SetPasswordExpiredAsync(user, true);
         }
-        var response = SingleUserInfo.FromUser(user);
+        var response = user.ToSingleUserInfo();
         if (request.Roles?.Count > 0) {
             response.Roles = allRoles.FindAll(r => request.Roles.Contains(r.NormalizedName, StringComparer.OrdinalIgnoreCase)).Select(x => x.Name!).ToList();
         }
@@ -353,6 +369,7 @@ internal static class UserHandlers
             AccessFailedCount = user.AccessFailedCount,
             PasswordExpirationDate = user.PasswordExpirationDate,
             PasswordExpirationPolicy = user.PasswordExpirationPolicy,
+            PasswordIsTemporary = user.PasswordIsTemporary,
             UserName = user.UserName,
             Blocked = user.Blocked,
             IsAdmin = user.Admin,
@@ -782,13 +799,33 @@ internal static class UserHandlers
         if (user == null) {
             return TypedResults.NotFound();
         }
-        var result = await userManager.ResetPasswordAsync(user, request.Password!, validatePassword: !request.BypassPasswordValidation.GetValueOrDefault(), suppressNotification: request.SuppressNotification.GetValueOrDefault(), selfServicePasswordReset: false);
+        var temporaryPassword = request.ChangePasswordAfterFirstSignIn == true || userManager.RequirePasswordChangeAfterAdminSet;
+        var result = await userManager.ResetPasswordAsync(user, request.Password!, validatePassword: !request.BypassPasswordValidation.GetValueOrDefault(), suppressNotification: request.SuppressNotification.GetValueOrDefault(), selfServicePasswordReset: false, temporaryPassword: temporaryPassword);
         if (!result.Succeeded) {
             return TypedResults.ValidationProblem(result.Errors.ToDictionary());
         }
-        if (request.ChangePasswordAfterFirstSignIn == true) {
-            await userManager.SetPasswordExpiredAsync(user, true);
+        return TypedResults.NoContent();
+    }
+
+    internal static async Task<Results<NoContent, NotFound, ValidationProblem>> SendPasswordResetEmail(
+        ExtendedUserManager<User> userManager,
+        IOptions<ExtendedEndpointOptions> endpointOptions,
+        [Microsoft.AspNetCore.Mvc.FromServices] IEmailService emailService,
+        LinkGenerator linkGenerator,
+        HttpContext httpContext,
+        IPlatformEventService eventService,
+        string userId,
+        SendPasswordResetEmailRequest? request
+    ) {
+        var user = await userManager.FindByIdAsync(userId);
+        if (user == null) {
+            return TypedResults.NotFound();
         }
+        if (string.IsNullOrWhiteSpace(user.Email)) {
+            return TypedResults.ValidationProblem(ValidationErrors.AddError("email", "The user does not have an email address."));
+        }
+        await MyAccountHandlers.SendForgotPasswordEmailAsync(userManager, endpointOptions.Value, emailService, linkGenerator, httpContext, user, request?.ReturnUrl);
+        await eventService.Publish(new PasswordResetRequestEvent(user.Email, PasswordResetRequestOutcome.EmailSent, UserEventContext.InitializeFromUser(user), initiatedByAdmin: true));
         return TypedResults.NoContent();
     }
 

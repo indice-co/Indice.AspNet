@@ -186,9 +186,9 @@ public static class IndiceServicesServiceCollectionExtensions
         services.AddTransient<IEmailService, EmailServiceAzureCommunicationServices>();
         services.AddSingleton((serviceProvider) => {
             var options = serviceProvider.GetRequiredService<IOptions<EmailServiceAzureCommsSettings>>().Value;
-                return new EmailProvider(
-                EmailServiceAzureCommunicationServices.ServiceName,
-                new EmailSender(options.Sender!, null));
+            return new EmailProvider(
+            EmailServiceAzureCommunicationServices.ServiceName,
+            new EmailSender(options.Sender!, null));
         });
         services.TryAddTransient((serviceProvider) =>
             new EmailProviderFinder(() => serviceProvider.GetServices<EmailProvider>().ToList())
@@ -439,6 +439,67 @@ public static class IndiceServicesServiceCollectionExtensions
         return services.AddKeyedTransient<IEventDispatcher, EventDispatcherAzure>(serviceKey: name, implementationFactory: (serviceProvider, serviceKey) => GetEventDispatcherAzure(serviceProvider, configure));
     }
 
+    /// <summary>
+    /// Adds <see cref="IEventDispatcher"/> that publishes the events to the queues of a remote workers API over HTTP (<see cref="EventDispatcherHostingHttp"/>).
+    /// The access token is obtained with the client credentials flow, when a <see cref="EventDispatcherHostingHttpOptions.ClientId"/> is configured.
+    /// </summary>
+    /// <remarks>The <see cref="HttpClient"/> is named <see cref="EventDispatcherHostingHttp.HttpClientName"/>, so it can be further configured through <c>services.AddHttpClient(EventDispatcherHostingHttp.HttpClientName)</c>.</remarks>
+    /// <param name="services">Specifies the contract for a collection of service descriptors.</param>
+    /// <param name="configure">Configure the available options. Runs after the defaults are read from the configuration.</param>
+    public static IServiceCollection AddEventDispatcherHostingHttp(this IServiceCollection services, Action<IServiceProvider, EventDispatcherHostingHttpOptions>? configure = null) {
+        var httpClientName = EventDispatcherHostingHttp.HttpClientName;
+        AddEventDispatcherHostingHttpClient(services, httpClientName, configure);
+        services.TryAddTransient<IEventDispatcherFactory, DefaultEventDispatcherFactory>();
+        return services.AddTransient<IEventDispatcher, EventDispatcherHostingHttp>(serviceProvider => CreateEventDispatcherHostingHttp(serviceProvider, httpClientName));
+    }
+
+    /// <summary>
+    /// Adds <see cref="IEventDispatcher"/> that publishes the events to the queues of a remote workers API over HTTP (<see cref="EventDispatcherHostingHttp"/>).
+    /// The access token is obtained with the client credentials flow, when a <see cref="EventDispatcherHostingHttpOptions.ClientId"/> is configured.
+    /// </summary>
+    /// <remarks>The <see cref="HttpClient"/> is named <c>{EventDispatcherHostingHttp.HttpClientName}:{name}</c>, so it can be further configured through <c>services.AddHttpClient(...)</c>.</remarks>
+    /// <param name="services">Specifies the contract for a collection of service descriptors.</param>
+    /// <param name="name">The key under which the specified implementation is registered.</param>
+    /// <param name="configure">Configure the available options. Runs after the defaults are read from the configuration.</param>
+    public static IServiceCollection AddEventDispatcherHostingHttp(this IServiceCollection services, string name, Action<IServiceProvider, EventDispatcherHostingHttpOptions>? configure = null) {
+        var httpClientName = $"{EventDispatcherHostingHttp.HttpClientName}:{name}";
+        AddEventDispatcherHostingHttpClient(services, httpClientName, configure);
+        services.TryAddTransient<IEventDispatcherFactory, DefaultEventDispatcherFactory>();
+        return services.AddKeyedTransient<IEventDispatcher, EventDispatcherHostingHttp>(serviceKey: name, implementationFactory: (serviceProvider, serviceKey) => CreateEventDispatcherHostingHttp(serviceProvider, httpClientName));
+    }
+
+    private static void AddEventDispatcherHostingHttpClient(IServiceCollection services, string httpClientName, Action<IServiceProvider, EventDispatcherHostingHttpOptions>? configure) {
+        var tokenHttpClientName = $"{httpClientName}:token";
+        // The options and the token cache are singletons per HTTP client name.
+        services.AddKeyedSingleton(httpClientName, (serviceProvider, _) => {
+            var configuration = serviceProvider.GetService<IConfiguration>();
+            var secrets = configuration?.GetSecrets();
+            var endpoint = configuration?.TryGetEndpoint("Workers");
+            var options = new EventDispatcherHostingHttpOptions {
+                BaseAddress = string.IsNullOrWhiteSpace(endpoint) ? null : new Uri(endpoint, UriKind.Absolute),
+                Authority = configuration?.GetAuthority(tryInternal: true),
+                ClientId = secrets?.GetValueOrDefault("ClientId"),
+                ClientSecret = secrets?.GetValueOrDefault("ClientSecret")
+            };
+            configure?.Invoke(serviceProvider, options);
+            return options;
+        });
+        services.AddKeyedSingleton(httpClientName, (serviceProvider, serviceKey) => new EventDispatcherHostingHttpTokenProvider(
+            serviceProvider.GetRequiredService<IHttpClientFactory>(),
+            tokenHttpClientName,
+            serviceProvider.GetRequiredKeyedService<EventDispatcherHostingHttpOptions>(serviceKey)
+        ));
+        services.AddHttpClient(tokenHttpClientName);
+        services.AddHttpClient(httpClientName)
+                .AddHttpMessageHandler(serviceProvider => new EventDispatcherHostingHttpTokenHandler(serviceProvider.GetRequiredKeyedService<EventDispatcherHostingHttpTokenProvider>(httpClientName)));
+    }
+
+    private static EventDispatcherHostingHttp CreateEventDispatcherHostingHttp(IServiceProvider serviceProvider, string httpClientName) => new(
+        serviceProvider.GetRequiredService<IHttpClientFactory>().CreateClient(httpClientName),
+        serviceProvider.GetRequiredKeyedService<EventDispatcherHostingHttpOptions>(httpClientName),
+        serviceProvider.GetService<ILogger<EventDispatcherHostingHttp>>()
+    );
+
     /// <summary>The factory that creates the default instance and configuration for <see cref="EventDispatcherAzure"/>.</summary>
     private static readonly Func<object?, IServiceProvider, Action<IServiceProvider, EventDispatcherAzureServiceBusOptions>?, EventDispatcherAzureServiceBus> GetEventDispatcherAzureServiceBus = (serviceKey, serviceProvider, configure) => {
         var options = new EventDispatcherAzureServiceBusOptions {
@@ -533,50 +594,74 @@ public static class IndiceServicesServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers webhook services when webhooks are enabled.
+    /// Registers the core webhook processing services (options, channel, event handler and background sink).
+    /// <see cref="WebhookOptions"/> are bound from the <see cref="WebhookOptions.Name"/> configuration section and can be further customized via <paramref name="configure"/>.
+    /// Calling this method multiple times is safe; the last registered <typeparamref name="THandler"/> wins.
     /// </summary>
     /// <typeparam name="THandler">The webhook event handler type.</typeparam>
-    /// <typeparam name="THttpHandler">The webhook HTTP handler type.</typeparam>
-    /// <param name="services">The service collection.</param>
-    /// <param name="configuration">The application configuration.</param>
-    /// <param name="providerName"></param>
-    /// <returns>The service collection.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The configured channel capacity is less than or equal to zero.</exception>
-    public static IServiceCollection AddWebhookServices<THandler, THttpHandler>(this IServiceCollection services, IConfiguration configuration, string providerName) 
-        where THandler : class, IWebhookHandler
-        where THttpHandler : class, IWebhookHttpHandler {
-        var settings = configuration.GetSection(WebhooksSettings.Name).Get<WebhooksSettings>() ?? new WebhooksSettings();
-        var enableWebhooks = settings.Enabled;
-        if (!enableWebhooks) {
-            return services;
+    /// <param name="builder">The host application builder.</param>
+    /// <param name="configure">Optional delegate to configure <see cref="WebhookOptions"/>.</param>
+    /// <returns>The <see cref="WebhooksBuilder "/> used to register provider specific HTTP handlers.</returns>
+    public static WebhooksBuilder AddWebhooks<THandler>(this IHostApplicationBuilder builder, Action<WebhookOptions>? configure = null)
+        where THandler : class, IWebhookHandler {
+        var services = builder.Services;
+        var optionsBuilder = services.AddOptions<WebhookOptions>()
+            .Bind(builder.Configuration.GetSection(WebhookOptions.Name));
+        if (configure is not null) {
+            optionsBuilder.Configure(configure);
         }
-        var channelCapacity = settings.ChannelCapacity;
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(channelCapacity);
-        services.TryAddSingleton(Channel.CreateBounded<List<WebhookEvent>>(new BoundedChannelOptions(channelCapacity) {
-            FullMode = BoundedChannelFullMode.Wait,
-            SingleReader = true,
-            SingleWriter = false
-        }));
-        services.TryAddScoped<IWebhookHandler, THandler>();
-        services.AddKeyedScoped<IWebhookHttpHandler, THttpHandler>(providerName);
+        services.TryAddSingleton(static serviceProvider => {
+            var options = serviceProvider.GetRequiredService<IOptions<WebhookOptions>>().Value;
+            return Channel.CreateBounded<List<WebhookEvent>>(new BoundedChannelOptions(options.ChannelCapacity) {
+                FullMode = BoundedChannelFullMode.Wait,
+                SingleReader = true,
+                SingleWriter = false
+            });
+        });
+        services.Replace(ServiceDescriptor.Scoped<IWebhookHandler, THandler>());
         services.AddHostedService<WebhookEventSink>();
-        return services;
+        return new WebhooksBuilder(services, builder.Configuration);
     }
 
-    /// <summary>
-    /// Registers SMS webhook services for the configured provider.
-    /// </summary>
-    /// <typeparam name="THandler">The webhook event handler type.</typeparam>
-    /// <param name="services">The service collection.</param>
-    /// <param name="configuration">The application configuration.</param>
-    /// <returns>The service collection.</returns>
-    public static IServiceCollection AddSmsWebhooks<THandler>(this IServiceCollection services, IConfiguration configuration)
-        where THandler : class, IWebhookHandler {
-        var provider = configuration.GetDefaultSmsProvider();
+    /// <summary>Registers an <see cref="IWebhookHttpHandler"/> for the specified provider names.</summary>
+    /// <typeparam name="THttpHandler">The webhook HTTP handler type.</typeparam>
+    /// <param name="builder">The webhooks builder.</param>
+    /// <param name="providerNames">The provider names (route keys) served by the handler.</param>
+    /// <returns>The <see cref="WebhooksBuilder"/>.</returns>
+    public static WebhooksBuilder AddHttpHandler<THttpHandler>(this WebhooksBuilder builder, params string[] providerNames)
+        where THttpHandler : class, IWebhookHttpHandler {
+        foreach (var providerName in providerNames) {
+            builder.Services.TryAddKeyedScoped<IWebhookHttpHandler, THttpHandler>(providerName);
+        }
+        return builder;
+    }
+
+    /// <summary>Registers the SMS webhook HTTP handler for the configured SMS provider.</summary>
+    /// <param name="builder">The webhooks builder.</param>
+    /// <returns>The <see cref="WebhooksBuilder"/>.</returns>
+    public static WebhooksBuilder AddSmsWebhooks(this WebhooksBuilder builder) {
+        var services = builder.Services;
+        var smsSection = builder.Configuration.GetSection(SmsServiceSettings.Name);
+        var provider = builder.Configuration.GetDefaultSmsProvider();
         switch (provider) {
+            case "smsup":
+                services.Configure<SmsServiceSmsUpSettings>(smsSection);
+                builder.AddHttpHandler<SmsUpWebhookHttpHandler>(provider);
+                break;
             case "apifon":
             case "ApiFon":
-                services.AddWebhookServices<THandler, ApifonWebhookHttpHandler>(configuration, provider);
+                services.Configure<SmsServiceApifonSettings>(smsSection);
+                builder.AddHttpHandler<ApifonWebhookHttpHandler>(provider);
+                break;
+            case "vonage":
+            case "Vonage":
+                services.Configure<SmsServiceVonageSettings>(smsSection);
+                builder.AddHttpHandler<VonageWebhookHttpHandler>(provider);
+                break;
+            case "twilio":
+            case "Twilio":
+                services.Configure<SmsServiceTwilioSettings>(smsSection);
+                builder.AddHttpHandler<TwilioWebhookHttpHandler>(provider);
                 break;
             case "Yuboto":
             case "yuboto":
@@ -584,31 +669,47 @@ public static class IndiceServicesServiceCollectionExtensions
             case "yuboto_viber":
             case "yubotoviber":
             case "yuboto_omni_viber":
-                services.Configure<SmsServiceYubotoOmniSettings>(configuration.GetSection(SmsServiceSettings.Name));
-                services.AddWebhookServices<THandler, YubotoWebhookHttpHandler>(configuration, provider);
+                services.Configure<SmsServiceYubotoOmniSettings>(smsSection);
+                builder.AddHttpHandler<YubotoWebhookHttpHandler>(provider);
+                break;
+            case "mstat":
+            case "omnimessaging":
+            case "omni_messaging":
+                services.Configure<SmsServiceOmniMessagingSettings>(smsSection);
+                builder.AddHttpHandler<OmnimessagingWebhookHttpHandler>(provider);
+                break;
+            case "kapatel":
+            case "kapa_tel":
+                services.Configure<SmsServiceKapaTELSettings>(smsSection);
+                builder.AddHttpHandler<KapaTELWebhookHttpHandler>(provider);
                 break;
         }
-        return services;
+        return builder;
     }
 
-    /// <summary>
-    /// Registers Email webhook services for the configured provider.
-    /// </summary>
-    /// <typeparam name="THandler">The webhook event handler type.</typeparam>
-    /// <param name="services">The service collection.</param>
-    /// <param name="configuration">The application configuration.</param>
-    /// <returns>The service collection.</returns>
-    public static IServiceCollection AddEmailWebhooks<THandler>(this IServiceCollection services, IConfiguration configuration)
-        where THandler : class, IWebhookHandler {
-        var provider = configuration.GetDefaultEmailProvider();
+    /// <summary>Registers the Email webhook HTTP handler for the configured Email provider.</summary>
+    /// <param name="builder">The webhooks builder.</param>
+    /// <returns>The <see cref="WebhooksBuilder"/>.</returns>
+    public static WebhooksBuilder AddEmailWebhooks(this WebhooksBuilder builder) {
+        var provider = builder.Configuration.GetDefaultEmailProvider();
         switch (provider) {
             case EmailServiceSparkPost.ServiceName:
-                services.AddWebhookServices<THandler, SparkPostWebhookHttpHandler>(configuration, provider);
+                builder.Services.Configure<EmailServiceSparkPostSettings>(builder.Configuration.GetSection(EmailServiceSparkPostSettings.Name));
+                builder.AddHttpHandler<SparkPostWebhookHttpHandler>(provider);
+                break;
+            case EmailServiceSendGrid.ServiceName:
+                builder.Services.Configure<EmailServiceSendGridSettings>(builder.Configuration.GetSection(EmailServiceSendGridSettings.Name));
+                builder.AddHttpHandler<SendGridWebhookHttpHandler>(provider);
                 break;
             case EmailServiceBrevo.ServiceName:
-                services.AddWebhookServices<THandler, BrevoWebhookHttpHandler>(configuration, provider);
+                builder.Services.Configure<EmailServiceBrevoSettings>(builder.Configuration.GetSection(EmailServiceBrevoSettings.Name));
+                builder.AddHttpHandler<BrevoWebhookHttpHandler>(provider);
+                break;
+            case EmailServiceWeMail.ServiceName:
+                builder.Services.Configure<EmailServiceWeMailSettings>(builder.Configuration.GetSection(EmailServiceWeMailSettings.Name));
+                builder.AddHttpHandler<WeMailWebhookHttpHandler>(provider);
                 break;
         }
-        return services;
+        return builder;
     }
 }

@@ -297,42 +297,6 @@
   <data name="Contacts.MergeDuplicatesSuccessMessage" xml:space="preserve">
     <value>The duplicate contacts of {{name}} were merged successfully.</value>
   </data>
-  <data name="Contacts.SortCreatedOnOption" xml:space="preserve">
-    <value>Created On</value>
-  </data>
-  <data name="Contacts.SortTitleOption" xml:space="preserve">
-    <value>Title</value>
-  </data>
-  <data name="Contacts.SortActiveFromOption" xml:space="preserve">
-    <value>Active From</value>
-  </data>
-  <data name="Contacts.SortTypeOption" xml:space="preserve">
-    <value>Type</value>
-  </data>
-  <data name="Contacts.SortPublishedOption" xml:space="preserve">
-    <value>Published</value>
-  </data>
-  <data name="Contacts.SortUpdatedAtOption" xml:space="preserve">
-    <value>Updated at</value>
-  </data>
-  <data name="Contacts.SortFullNameOption" xml:space="preserve">
-    <value>Full name</value>
-  </data>
-  <data name="Contacts.SortEmailOption" xml:space="preserve">
-    <value>Email</value>
-  </data>
-  <data name="Contacts.SortPhoneOption" xml:space="preserve">
-    <value>Phone</value>
-  </data>
-  <data name="Contacts.SortContactCodeOption" xml:space="preserve">
-    <value>Contact code</value>
-  </data>
-  <data name="Contacts.SortResolvedOption" xml:space="preserve">
-    <value>Resolved</value>
-  </data>
-  <data name="Contacts.SortLastResolutionDateOption" xml:space="preserve">
-    <value>Last resolution date</value>
-  </data>
   <data name="Contacts.UpdateSuccessTitle" xml:space="preserve">
     <value>Successful save</value>
   </data>
@@ -612,30 +576,6 @@
   <data name="DistributionLists.TitleFormat" xml:space="preserve">
     <value>Distribution list - {{name}}</value>
   </data>
-  <data name="DistributionLists.SortFirstNameOption" xml:space="preserve">
-    <value>First name</value>
-  </data>
-  <data name="DistributionLists.SortLastNameOption" xml:space="preserve">
-    <value>Last name</value>
-  </data>
-  <data name="DistributionLists.SortEmailOption" xml:space="preserve">
-    <value>Email</value>
-  </data>
-  <data name="DistributionLists.SortPhoneOption" xml:space="preserve">
-    <value>Phone</value>
-  </data>
-  <data name="DistributionLists.SortUpdatedAtOption" xml:space="preserve">
-    <value>Updated at</value>
-  </data>
-  <data name="DistributionLists.SortContactCodeOption" xml:space="preserve">
-    <value>Contact code</value>
-  </data>
-  <data name="DistributionLists.SortResolvedOption" xml:space="preserve">
-    <value>Resolved</value>
-  </data>
-  <data name="DistributionLists.SortLastResolutionDateOption" xml:space="preserve">
-    <value>Last resolution date</value>
-  </data>
   <data name="DistributionLists.ExportContactsTooltip" xml:space="preserve">
     <value>Export contacts to CSV file.</value>
   </data>
@@ -755,6 +695,9 @@
   </data>
   <data name="Campaigns.AttachmentsLabel" xml:space="preserve">
     <value>Attachments</value>
+  </data>
+  <data name="Campaigns.AttachmentDownloadError" xml:space="preserve">
+    <value>The attachment could not be downloaded. Please try again.</value>
   </data>
   <data name="Campaigns.AttachmentsInfo" xml:space="preserve">
     <value>Campaign attachments</value>
@@ -2649,15 +2592,6 @@ user_code_2</value>
   <data name="DistributionLists.ImportCompletedWithErrors" xml:space="preserve">
     <value>Import finished: {{added}} added, {{updated}} updated. Some rows could not be imported:</value>
   </data>
-  <data name="Shared.SortBy" xml:space="preserve">
-    <value>Sort by</value>
-  </data>
-  <data name="Shared.SortAscending" xml:space="preserve">
-    <value>Ascending</value>
-  </data>
-  <data name="Shared.SortDescending" xml:space="preserve">
-    <value>Descending</value>
-  </data>
   <data name="Shared.ContactSearchPlaceholder" xml:space="preserve">
     <value>Search by name, email or phone…</value>
   </data>
@@ -2775,6 +2709,15 @@ user_code_2</value>
   <data name="Events.ClearFilters" xml:space="preserve">
     <value>Clear filters</value>
   </data>
+  <data name="Events.AllOutcomes" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="Events.Succeeded" xml:space="preserve">
+    <value>Succeeded</value>
+  </data>
+  <data name="Events.Failed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
   <data name="Events.EmptyMessage" xml:space="preserve">
     <value>No message events match the current filters.</value>
   </data>
@@ -2858,5 +2801,122 @@ user_code_2</value>
   </data>
   <data name="Settings.MediaSettingsCountOther" xml:space="preserve">
     <value>settings</value>
+  </data>
+  <data name="Nav.Inbox" xml:space="preserve">
+    <value>My inbox</value>
+  </data>
+  <data name="Breadcrumb.Inbox" xml:space="preserve">
+    <value>Inbox</value>
+  </data>
+  <data name="Inbox.Title" xml:space="preserve">
+    <value>My inbox</value>
+  </data>
+  <data name="Inbox.Subtitle" xml:space="preserve">
+    <value>Messages you have received, new and past.</value>
+  </data>
+  <data name="Inbox.CountOne" xml:space="preserve">
+    <value>message</value>
+  </data>
+  <data name="Inbox.CountOther" xml:space="preserve">
+    <value>messages</value>
+  </data>
+  <data name="Inbox.Notifications" xml:space="preserve">
+    <value>Notifications</value>
+  </data>
+  <data name="Inbox.UnreadCountOne" xml:space="preserve">
+    <value>{{count}} unread message</value>
+  </data>
+  <data name="Inbox.UnreadCountOther" xml:space="preserve">
+    <value>{{count}} unread messages</value>
+  </data>
+  <data name="Inbox.NoUnreadMessages" xml:space="preserve">
+    <value>You are all caught up!</value>
+  </data>
+  <data name="Inbox.ViewAll" xml:space="preserve">
+    <value>View all messages</value>
+  </data>
+  <data name="Inbox.NewMessage" xml:space="preserve">
+    <value>New message</value>
+  </data>
+  <data name="Inbox.NoTitle" xml:space="preserve">
+    <value>(no title)</value>
+  </data>
+  <data name="Inbox.MarkAllAsRead" xml:space="preserve">
+    <value>Mark all as read</value>
+  </data>
+  <data name="Inbox.MarkAsRead" xml:space="preserve">
+    <value>Mark as read</value>
+  </data>
+  <data name="Inbox.MarkAsUnread" xml:space="preserve">
+    <value>Mark as unread</value>
+  </data>
+  <data name="Inbox.MarkAllAsReadSuccessTitle" xml:space="preserve">
+    <value>Inbox</value>
+  </data>
+  <data name="Inbox.MarkAllAsReadSuccessMessage" xml:space="preserve">
+    <value>All messages were marked as read.</value>
+  </data>
+  <data name="Inbox.Delete" xml:space="preserve">
+    <value>Delete message</value>
+  </data>
+  <data name="Inbox.DeleteConfirmMessage" xml:space="preserve">
+    <value>Are you sure you want to delete the message '{{title}}'?</value>
+  </data>
+  <data name="Inbox.DeleteSuccessTitle" xml:space="preserve">
+    <value>Message deleted</value>
+  </data>
+  <data name="Inbox.DeleteSuccessMessage" xml:space="preserve">
+    <value>The message was deleted from your inbox.</value>
+  </data>
+  <data name="Inbox.Refresh" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="Inbox.Search" xml:space="preserve">
+    <value>Search messages</value>
+  </data>
+  <data name="Inbox.Status" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="Inbox.All" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="Inbox.Unread" xml:space="preserve">
+    <value>Unread</value>
+  </data>
+  <data name="Inbox.Read" xml:space="preserve">
+    <value>Read</value>
+  </data>
+  <data name="Inbox.Type" xml:space="preserve">
+    <value>Message type</value>
+  </data>
+  <data name="Inbox.AllTypes" xml:space="preserve">
+    <value>All types</value>
+  </data>
+  <data name="Inbox.ShowExpired" xml:space="preserve">
+    <value>Show expired</value>
+  </data>
+  <data name="Inbox.EmptyTitle" xml:space="preserve">
+    <value>No messages</value>
+  </data>
+  <data name="Inbox.EmptyMessage" xml:space="preserve">
+    <value>There are no messages matching your criteria.</value>
+  </data>
+  <data name="Inbox.SelectMessageTitle" xml:space="preserve">
+    <value>No message selected</value>
+  </data>
+  <data name="Inbox.SelectMessageMessage" xml:space="preserve">
+    <value>Select a message to read it.</value>
+  </data>
+  <data name="Inbox.BackToList" xml:space="preserve">
+    <value>Back to messages</value>
+  </data>
+  <data name="Inbox.OpenLink" xml:space="preserve">
+    <value>Open link</value>
+  </data>
+  <data name="Inbox.Attachment" xml:space="preserve">
+    <value>Attachment</value>
+  </data>
+  <data name="Inbox.AttachmentError" xml:space="preserve">
+    <value>The attachment could not be downloaded. Please try again.</value>
   </data>
 </root>

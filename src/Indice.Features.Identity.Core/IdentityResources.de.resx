@@ -136,7 +136,7 @@
     <value>Bestätigen Sie Ihr Konto.</value>
   </data>
   <data name="ForgotPasswordMessageBody" xml:space="preserve">
-    <value>Folgen Sie &lt;a href="{0}" &gt;diesem Link&lt;a&gt;, um Ihr neues Passwort zu erstellen</value>
+    <value>Folgen Sie &lt;a href="{0}"&gt;diesem Link&lt;/a&gt;, um Ihr neues Passwort zu erstellen</value>
   </data>
   <data name="ImpossibleTravelOtpMessage" xml:space="preserve">
     <value>Verdächtiger Anmeldeversuch OTP-Code ist {0}.</value>
@@ -229,7 +229,7 @@
     <value>Bitte wählen Sie Ihre Telefonnummer aus, damit wir sie verifizieren können, bevor wir fortfahren.</value>
   </data>
   <data name="ForgotPasswordMessageSubject" xml:space="preserve">
-    <value>Passwort vergessen</value>
+    <value>Passwort zurücksetzen</value>
   </data>
   <data name="ForgotPasswordConfirmationError" xml:space="preserve">
     <value>Etwas ist schiefgelaufen.</value>
@@ -275,6 +275,9 @@
   </data>
   <data name="LoginErrorLockedMessage" xml:space="preserve">
     <value>Ihr Konto ist vorübergehend gesperrt. Bitte kontaktieren Sie einen Systemadministrator.</value>
+  </data>
+  <data name="LoginErrorTemporaryPasswordExpired" xml:space="preserve">
+    <value>Ihr temporäres Passwort ist abgelaufen. Bitte setzen Sie Ihr Passwort zurück oder kontaktieren Sie einen Systemadministrator.</value>
   </data>
   <data name="PasswordExpiredMessage" xml:space="preserve">
     <value>Ihr Passwort ist abgelaufen. Bitte wählen Sie ein neues Passwort.</value>

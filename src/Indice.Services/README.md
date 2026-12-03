@@ -240,37 +240,35 @@ services.AddSmsService(configuration);
 
 ### 🔗 Webhooks
 
-Webhook services can be registered independently of SMS services, allowing webhook handling for SMS providers or other integrations.
+Webhook services can be registered independently of SMS and email services, allowing webhook handling for SMS and email providers or other integrations.
 
-Register webhook services directly:
-
-```csharp
-services.AddWebhookServices<YourWebhookHandler, YourWebhookHttpHandler>(configuration);
-```
-
-For SMS provider-specific webhooks:
+Register the core webhook services with your `IWebhookHandler` and add the provider specific HTTP handlers through the returned `WebhooksBuilder`:
 
 ```csharp
-services.AddSmsWebhooks<YourWebhookHandler>(configuration);
+builder.AddWebhooks<YourWebhookHandler>(options => options.ChannelCapacity = 200)
+       .AddSmsWebhooks()    // handler of the configured Sms:Provider
+       .AddEmailWebhooks()  // handler of the configured email provider
+       .AddHttpHandler<YourWebhookHttpHandler>("your-provider");
 ```
 
 Configuration:
 
 ```json
 {
-  "WebhookSettings": {
+  "Webhooks": {
     "Enabled": true,
     "ChannelCapacity": 100
   }
 }
 ```
 
-- `Enabled`: Enables or disables webhook processing. Defaults to `false`.
-- `ChannelCapacity`: Maximum number of pending webhook batches. Must be greater than zero when enabled.
+- `Enabled`: Enables or disables webhook processing. Defaults to `true`. When disabled, the webhook endpoints return `404`.
+- `ChannelCapacity`: Maximum number of pending webhook batches. Must be greater than zero.
 
-Events are processed asynchronously by the hosted `WebhookEventSink`. When webhooks are disabled, webhook services are not registered.
+Events are processed asynchronously by the hosted `WebhookEventSink`.
 
-**Currently supported SMS providers:** `apifon`.
+**Currently supported SMS providers:** `apifon`, `kapatel`, `omnimessaging`, `smsup`, `twilio`, `vonage`, `yuboto`.<br/>
+**Currently supported email providers:** Brevo, SendGrid, SparkPost.
 
 Don't forget to also register Webhook endpoints for accepting and processing events:
 
@@ -297,6 +295,7 @@ Dispatch events asynchronously using queue-based messaging:
 |----------------|---------------|
 | `EventDispatcherAzure` | Azure Queue Storage |
 | `EventDispatcherAzureServiceBus` | Azure Service Bus |
+| `EventDispatcherHostingHttp` | A remote workers API (`Indice.Features.Workers.Server`) over HTTP — publish only |
 | `EventDispatcherInMemory` | In-memory (for testing) |
 
 ```csharp
@@ -305,6 +304,37 @@ services.AddEventDispatcherAzure(configuration);
 // Raise events
 await eventDispatcher.RaiseEventAsync(new OrderCreatedEvent { OrderId = orderId });
 ```
+
+#### Publishing to a remote workers API
+
+`AddEventDispatcherHostingHttp()` posts each event to `POST {BaseAddress}/workers/queues/{queueName}/messages` of a remote workers API,
+so it lands in the same relational queue that `EventDispatcherHosting` uses in-process, and is consumed by the workers hosted along with that API.
+It authenticates with the client credentials flow; the client must be allowed the `workers:producer` scope.
+
+```csharp
+services.AddEventDispatcherHostingHttp((sp, options) => {
+    options.BaseAddress = new Uri("https://workers.indice.gr/api"); // Default: General:Endpoints:Workers
+    options.Authority = "https://identity.indice.gr";                // Default: General:AuthorityInternal or General:Authority
+    options.ClientId = "my-service";                                 // Default: General:Api:Secrets:ClientId
+    options.ClientSecret = "...";                                    // Default: General:Api:Secrets:ClientSecret
+});
+// Or keyed: services.AddEventDispatcherHostingHttp("workers", (sp, options) => ...);
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `BaseAddress` | `General:Endpoints:Workers` | The base address of the workers API. |
+| `PathPrefix` | `workers` | The path of the workers endpoints relative to `BaseAddress`. |
+| `Authority` / `TokenEndpoint` | `General:Authority` / `{Authority}/connect/token` | Where the access token is requested. |
+| `ClientId` / `ClientSecret` | `General:Api:Secrets` | The machine client. No token is attached when `ClientId` is empty. |
+| `Scope` | `workers:producer` | The scope requested. |
+| `Enabled` | `true` | Turns dispatching off. |
+| `JsonSerializerOptions` | Same as the workers | Serializes the payload. |
+
+The event is sent as is (no envelope), the way the workers read it, so `wrap`, `prependEnvironmentInQueueName` and `sessionId` are ignored.
+The queue name defaults to the kebab-case name of the event type (`OrderCreatedEvent` → `order-created-event`): name the worker queue the same,
+or pass `queueName`. A failed request throws an `HttpRequestException`. The HTTP client is named `EventDispatcherHostingHttp.HttpClientName`
+(`{HttpClientName}:{name}` when keyed), so you can add handlers to it. Retrying a `POST` that reached the server may enqueue the message twice.
 
 ### 🔒 Distributed Locking
 

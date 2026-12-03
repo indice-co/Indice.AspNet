@@ -229,7 +229,7 @@
     <value>Seleziona il tuo numero di telefono così possiamo verificarlo prima di continuare.</value>
   </data>
   <data name="ForgotPasswordMessageSubject" xml:space="preserve">
-    <value>Password dimenticata</value>
+    <value>Reimposta la tua password</value>
   </data>
   <data name="ForgotPasswordConfirmationError" xml:space="preserve">
     <value>Qualcosa è andato storto.</value>
@@ -275,6 +275,9 @@
   </data>
   <data name="LoginErrorLockedMessage" xml:space="preserve">
     <value>Il tuo account è temporaneamente bloccato. Contatta un amministratore di sistema.</value>
+  </data>
+  <data name="LoginErrorTemporaryPasswordExpired" xml:space="preserve">
+    <value>La tua password temporanea è scaduta. Reimposta la password o contatta un amministratore di sistema.</value>
   </data>
   <data name="PasswordExpiredMessage" xml:space="preserve">
     <value>La tua password è scaduta. Scegli una nuova password.</value>

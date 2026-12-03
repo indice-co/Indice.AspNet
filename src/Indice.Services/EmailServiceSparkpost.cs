@@ -93,7 +93,8 @@ public class EmailServiceSparkPost : IEmailService
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
         });
-        var response = await HttpClient.PostAsync("transmissions", new StringContent(requestJson, Encoding.UTF8, MediaTypeNames.Application.Json));
+        using var requestContent = new StringContent(requestJson, Encoding.UTF8, MediaTypeNames.Application.Json);
+        var response = await HttpClient.PostAsync("transmissions", requestContent);
         if (!response.IsSuccessStatusCode) {
             var content = await response.Content.ReadAsStringAsync();
             Logger.LogError("SparkPost service could not send email to recipients '{recipients}'. Error is: '{content}'.", string.Join(", ", recipients), content);
@@ -109,6 +110,22 @@ public class EmailServiceSparkPost : IEmailService
 public sealed class SparkPostWebhookHttpHandler(IOptions<EmailServiceSparkPostSettings> options) : IWebhookHttpHandler
 {
     private readonly EmailServiceSparkPostSettings _options = options.Value;
+    private static readonly HashSet<string> SucceededStatuses = new(StringComparer.OrdinalIgnoreCase) {
+        "delivery",
+        "injection",
+        "click",
+        "open",
+        "initial_open",
+        "amp_click",
+        "amp_open",
+        "amp_initial_open",
+        "list_unsubscribe",
+        "link_unsubscribe",
+        "relay_injection",
+        "relay_delivery",
+        "ab_test_completed",
+        "success"
+    };
 
     /// <inheritdoc/>
     public async Task<WebhookHttpResult> ParseAsync(IDictionary<string, StringValues> requestHeaders, IEnumerable<KeyValuePair<string, StringValues>> requestParameters, Stream requestBody, CancellationToken cancellationToken) {
@@ -129,7 +146,7 @@ public sealed class SparkPostWebhookHttpHandler(IOptions<EmailServiceSparkPostSe
 
         var events = ParseEvents(payload).ToList();
 
-        return WebhookHttpResult.Ok(events);
+        return WebhookHttpResult.Ok(events, statusCode: 204);
     }
 
     private static IEnumerable<WebhookEvent> ParseEvents(JsonNode? root) {
@@ -152,7 +169,7 @@ public sealed class SparkPostWebhookHttpHandler(IOptions<EmailServiceSparkPostSe
 
                 foreach (var data in familyEvents) {
                     var eventId = GetString(data, "event_id");
-                    var messageId = GetString(data, "message_id");
+                    var messageId = GetString(data, "transmission_id");
 
                     if (string.IsNullOrWhiteSpace(eventId) ||
                         string.IsNullOrWhiteSpace(messageId))
@@ -168,11 +185,18 @@ public sealed class SparkPostWebhookHttpHandler(IOptions<EmailServiceSparkPostSe
                             ?? GetString(data, "raw_rcpt_to")
                             ?? GetString(data, "sms_dst")
                             ?? string.Empty,
-                        Subject = GetString(data, "subject")
+                        Subject = GetString(data, "subject"),
+                        Payload = data,
+                        Succeeded = EventSucceeded(GetString(data, "type") ?? family.Key),
+                        Channel = WebhookChannel.Email
                     };
                 }
             }
         }
+    }
+
+    private static bool EventSucceeded(string eventType) {
+        return SucceededStatuses.Contains(eventType);
     }
 
     private static string? GetString(JsonObject data, string propertyName) {
@@ -214,9 +238,8 @@ public sealed class SparkPostWebhookHttpHandler(IOptions<EmailServiceSparkPostSe
     private bool IsAuthorized(IDictionary<string, StringValues> requestHeaders) {
         var hasUsername = !string.IsNullOrWhiteSpace(_options.WebhookUsername);
         var hasPassword = !string.IsNullOrWhiteSpace(_options.WebhookPassword);
-        bool incompleteCredentials = hasUsername != hasPassword;
-        bool noAuth = !hasUsername && !hasPassword;
-
+        var incompleteCredentials = hasUsername != hasPassword;
+        var noAuth = !hasUsername && !hasPassword;
         if (incompleteCredentials) {
             return false;
         }
@@ -229,38 +252,7 @@ public sealed class SparkPostWebhookHttpHandler(IOptions<EmailServiceSparkPostSe
             .FirstOrDefault(header =>
                 string.Equals(header.Key, "Authorization", StringComparison.OrdinalIgnoreCase)).Value.ToString();
 
-        if (!AuthenticationHeaderValue.TryParse(
-                authorization,
-                out var headerValue) ||
-            !string.Equals(
-                headerValue.Scheme,
-                "Basic",
-                StringComparison.OrdinalIgnoreCase) ||
-            string.IsNullOrWhiteSpace(headerValue.Parameter)) {
-            return false;
-        }
-
-        byte[] credentials;
-
-        try {
-            credentials = Convert.FromBase64String(headerValue.Parameter);
-        } catch (Exception) {
-            return false;
-        }
-
-        var separator = Array.IndexOf(credentials, (byte)':');
-
-        if (separator < 0) {
-            return false;
-        }
-
-        var username = Encoding.UTF8.GetBytes(_options.WebhookUsername!);
-        var password = Encoding.UTF8.GetBytes(_options.WebhookPassword!);
-
-        var usernameMatches = CryptographicOperations.FixedTimeEquals(credentials.AsSpan(0, separator), username);
-        var passwordMatches = CryptographicOperations.FixedTimeEquals(credentials.AsSpan(separator + 1), password);
-
-        return usernameMatches & passwordMatches;
+        return WebhookAuthentication.IsValidBasicAuthentication(authorization, _options.WebhookUsername!, _options.WebhookPassword!);
     }
 }
 

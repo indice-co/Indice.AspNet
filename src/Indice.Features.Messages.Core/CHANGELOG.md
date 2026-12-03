@@ -5,11 +5,152 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [8.63.0]
+## [8.65.0]
+### Added provider webhook events
+Delivery events reported by the sms and email providers (delivered, opened, bounced etc.) are now stored as message events.
+Call `AddMessagesWebhookServices()` on the api host to register the default `MessagesWebhookHandler` and the webhook http handlers
+of the configured `Sms:Provider` and email provider, and map the endpoints with `MapWebhooks()` (`/webhooks/{provider}` by default).
+Use `AddMessagesWebhookServices<THandler>()` to plug in a custom `IWebhookHandler`.
+
+```csharp
+builder.AddMessagesWebhookServices(options => options.ChannelCapacity = 200);
+// ...
+app.MapWebhooks();
+```
+
+The `Webhooks` configuration section is bound to `WebhookOptions`. `Enabled` now defaults to `true`; when it is `false` the endpoints return `404`.
+```json
+{
+  "Webhooks": {
+    "Enabled": true,
+    "ChannelCapacity": 100
+  }
+}
+```
+
+### Breaking changes
+- `SendEmailEvent.ToMessageEvent` and `SendSmsEvent.ToMessageEvent` take a new `receiptId` parameter.
+- `MessageEventHostedServcie` is renamed to `MessageEventHostedService`.
+
+### Added `ReceiptId` column to message events
+`MessageEvent.ReceiptId` stores the message id returned by the sms or email provider when a message is sent (`Sent` events).
+Provider webhook events (delivered, opened, bounced etc.) carry the same id, so they are matched to the sent message through it and
+stored with its campaign, contact and message. The webhook events also keep the provider id in `ReceiptId`.
+Events stored before this change have no `ReceiptId`.
+
+Run the following migration script. It can safely run more than once.<br/>
+**Caution!** Update table schema if not [cmp]. Building the index on a large table takes time and blocks writes to it, so run it off-peak (or add `WITH (ONLINE = ON)` where the edition supports it).
+```tsql
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.columns
+    WHERE object_id = OBJECT_ID(N'[cmp].[MessageEvent]')
+      AND name = N'ReceiptId'
+)
+BEGIN
+    ALTER TABLE [cmp].[MessageEvent]
+        ADD [ReceiptId] NVARCHAR(128) NULL;
+END;
+GO
+
+-- Webhook events are matched to the sent message by receipt id and event type.
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'[cmp].[MessageEvent]')
+      AND name = N'IX_MessageEvent_ReceiptId_Type'
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX [IX_MessageEvent_ReceiptId_Type]
+        ON [cmp].[MessageEvent]([ReceiptId] ASC, [Type] ASC);
+END;
+GO
+```
+
+PostgreSQL (11 or later)
+```sql
+ALTER TABLE cmp."MessageEvent" ADD COLUMN IF NOT EXISTS "ReceiptId" character varying(128) NULL;
+
+-- Webhook events are matched to the sent message by receipt id and event type.
+CREATE INDEX IF NOT EXISTS "IX_MessageEvent_ReceiptId_Type" ON cmp."MessageEvent" ("ReceiptId", "Type");
+```
+
+### Added `Orphan` flag to message events
+Provider webhook events that cannot be matched to a sent campaign message are stored with an empty (`Guid.Empty`) `CampaignId` and `ContactId`.
+The new `MessageEvent.Orphan` column marks these events, and they are excluded from the dashboard and the analytics
+(delivery, recipient, channel and message type metrics, event series). They are still returned by the events list.
+The column is also included in `IX_MessageEvent_CampaignId_Type`, so the analytics keep reading only the index.
+
+Run the following migration script. It can safely run more than once.<br/>
+**Caution!** Update table schema if not [cmp]. Rebuilding the index on a large table takes time and blocks writes to it, so run it off-peak (or add `ONLINE = ON` where the edition supports it).
+```tsql
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.columns
+    WHERE object_id = OBJECT_ID(N'[cmp].[MessageEvent]')
+      AND name = N'Orphan'
+)
+BEGIN
+    ALTER TABLE [cmp].[MessageEvent]
+        ADD [Orphan] BIT NOT NULL
+            CONSTRAINT [DF_MessageEvent_Orphan] DEFAULT (0);
+END;
+GO
+
+-- Add the column to the included columns of the campaign index (or create the index if missing).
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes i
+    INNER JOIN sys.index_columns ic ON ic.[object_id] = i.[object_id] AND ic.[index_id] = i.[index_id]
+    INNER JOIN sys.columns c ON c.[object_id] = ic.[object_id] AND c.[column_id] = ic.[column_id]
+    WHERE i.[object_id] = OBJECT_ID(N'[cmp].[MessageEvent]')
+      AND i.[name] = N'IX_MessageEvent_CampaignId_Type'
+      AND c.[name] = N'Orphan'
+)
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM sys.indexes
+        WHERE object_id = OBJECT_ID(N'[cmp].[MessageEvent]')
+          AND name = N'IX_MessageEvent_CampaignId_Type'
+    )
+        CREATE NONCLUSTERED INDEX [IX_MessageEvent_CampaignId_Type]
+            ON [cmp].[MessageEvent]([CampaignId] ASC, [Type] ASC)
+            INCLUDE ([Channel], [MessageId], [ContactId], [Success], [Orphan])
+            WITH (DROP_EXISTING = ON);
+    ELSE
+        CREATE NONCLUSTERED INDEX [IX_MessageEvent_CampaignId_Type]
+            ON [cmp].[MessageEvent]([CampaignId] ASC, [Type] ASC)
+            INCLUDE ([Channel], [MessageId], [ContactId], [Success], [Orphan]);
+END;
+GO
+```
+
+PostgreSQL (11 or later)
+```sql
+ALTER TABLE cmp."MessageEvent" ADD COLUMN IF NOT EXISTS "Orphan" boolean NOT NULL DEFAULT FALSE;
+
+-- Included columns cannot be altered, so the campaign index is created again with the new column.
+DROP INDEX IF EXISTS cmp."IX_MessageEvent_CampaignId_Type";
+CREATE INDEX "IX_MessageEvent_CampaignId_Type" ON cmp."MessageEvent" ("CampaignId", "Type") INCLUDE ("Channel", "MessageId", "ContactId", "Success", "Orphan");
+```
+
+## [8.64.0]
+### Added real time inbox notifications
+`IInboxNotifier` is invoked whenever an inbox message is created: per recipient when a campaign is resolved, once for everybody for global campaigns.
+The default implementation does nothing. Call `UseInboxSignalRNotifications()` on the worker (`AddMessageFunctions` / `AddMessageJobs`) or api (`AddMessaging`) options
+to push an `InboxMessageNotification` (method `inboxMessageCreated`) to the recipient through the SignalR proxy (`ConnectionStrings:SignalR`).
+Inbox clients connect through the `MapSignalRProxy()` endpoints of the api; the hub (default `messaging`) must be listed in `SignalRProxy:AllowedHubs`.
+
+```csharp
+builder.AddMessageFunctions(options => options.UseInboxSignalRNotifications(o => o.HubName = "messaging"));
+```
+
 ### Added recipient counts to campaigns and distribution lists
 `Campaign.RecipientCount` stores how many contacts a published campaign was sent out to (null for drafts and global campaigns).
 `DistributionList.ContactCount` stores how many contacts a list currently has (unsubscribed ones included) and is recounted after every membership change.
-Both are returned by the campaign and distribution list endpoints. The analytics are not affected.
+Both are returned by the campaign and distribution list endpoints.
+The recipient analytics (`RecipientMetrics.Total`, campaign statistics and overview) now read `Campaign.RecipientCount` instead of counting the current list members, so a campaign reports the audience it was actually sent to. Campaigns that have not been sent to a distribution list (drafts, global campaigns) count as 0.
 
 Run the following migration script.<br/>
 **Caution!** Update table schema if not [cmp]
@@ -59,6 +200,85 @@ WHERE c.[Published] = 1
   AND c.[IsGlobal] = 0
   AND c.[RecipientCount] IS NULL;
 GO
+```
+
+### Faster analytics overview and user inbox
+The user inbox (`my/messages`) no longer scans every campaign: it starts from the recipient's own messages (plus the global campaigns), so recipients
+with few or no messages get their inbox and unread count in milliseconds instead of seconds. On SQL Server the inbox query is tagged and gets
+`OPTION (RECOMPILE, USE HINT('DISABLE_OPTIMIZER_ROWGOAL'))` (`QueryHintsInterceptor`, registered by `CampaignsDbContext`), so a plan built for one recipient
+is not reused for a very different one. Other providers (PostgreSQL) run the query unchanged.
+The analytics overview computes its metrics concurrently, and the active campaigns, recipient and message type metrics use fewer, cheaper queries.
+
+New indexes (`IX_Message_RecipientId_CampaignId` replaces `IX_Message_RecipientId`):
+- `IX_Campaign_Published_IsGlobal` on `Campaign (Published, IsGlobal) INCLUDE (TypeId, RecipientCount)`
+- `IX_Campaign_From_To` on `Campaign (From, To) INCLUDE (Published)`
+- `IX_Message_RecipientId_CampaignId` on `Message (RecipientId, CampaignId) INCLUDE (IsDeleted, IsRead)`
+
+Run the following migration script. Both scripts can safely run more than once.<br/>
+**Caution!** Update table schema if not [cmp]
+
+SQL Server
+```tsql
+-- Creating the indexes blocks writes to the table while they build. On Enterprise edition, Azure SQL Database and Managed Instance
+-- add WITH (ONLINE = ON) to each CREATE INDEX to keep the tables writable.
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'[cmp].[Campaign]')
+      AND name = N'IX_Campaign_Published_IsGlobal'
+)
+BEGIN
+    CREATE INDEX [IX_Campaign_Published_IsGlobal] ON [cmp].[Campaign] ([Published], [IsGlobal]) INCLUDE ([TypeId], [RecipientCount]);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'[cmp].[Campaign]')
+      AND name = N'IX_Campaign_From_To'
+)
+BEGIN
+    CREATE INDEX [IX_Campaign_From_To] ON [cmp].[Campaign] ([From], [To]) INCLUDE ([Published]);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'[cmp].[Message]')
+      AND name = N'IX_Message_RecipientId_CampaignId'
+)
+BEGIN
+    CREATE INDEX [IX_Message_RecipientId_CampaignId] ON [cmp].[Message] ([RecipientId], [CampaignId]) INCLUDE ([IsDeleted], [IsRead]);
+END;
+GO
+
+-- Superseded by IX_Message_RecipientId_CampaignId, dropped only after the new index exists.
+IF EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'[cmp].[Message]')
+      AND name = N'IX_Message_RecipientId'
+)
+BEGIN
+    DROP INDEX [IX_Message_RecipientId] ON [cmp].[Message];
+END;
+GO
+```
+
+PostgreSQL (11 or later)
+```sql
+-- Creating the indexes blocks writes to the table while they build. To keep the tables writable use CREATE INDEX CONCURRENTLY IF NOT EXISTS
+-- (outside of a transaction). If a concurrent build fails it leaves an invalid index behind: drop it before running the script again.
+CREATE INDEX IF NOT EXISTS "IX_Campaign_Published_IsGlobal" ON cmp."Campaign" ("Published", "IsGlobal") INCLUDE ("TypeId", "RecipientCount");
+
+CREATE INDEX IF NOT EXISTS "IX_Campaign_From_To" ON cmp."Campaign" ("From", "To") INCLUDE ("Published");
+
+CREATE INDEX IF NOT EXISTS "IX_Message_RecipientId_CampaignId" ON cmp."Message" ("RecipientId", "CampaignId") INCLUDE ("IsDeleted", "IsRead");
+
+-- Superseded by IX_Message_RecipientId_CampaignId, dropped only after the new index exists.
+DROP INDEX IF EXISTS cmp."IX_Message_RecipientId";
 ```
 
 ## [8.62.0]

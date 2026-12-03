@@ -17,9 +17,12 @@ using IdentityServer4.Stores;
 using IdentityServer4.Stores.Serialization;
 using static IdentityServer4.IdentityServerConstants;
 #endif
+using Indice.Events;
 using Indice.Features.Identity.Core;
 using Indice.Features.Identity.Core.Data;
 using Indice.Features.Identity.Core.Data.Models;
+using Indice.Features.Identity.Core.Events;
+using Indice.Features.Identity.Core.Events.Models;
 using Indice.Features.Identity.Core.Models;
 using Indice.Features.Identity.Core.PasswordValidation;
 using Indice.Features.Identity.Server.Manager.Models;
@@ -206,7 +209,7 @@ internal static partial class MyAccountHandlers
         if (!endpointOptions.Value.PhoneNumber.SendOtpOnUpdate) {
             return TypedResults.NoContent();
         }
-        if (!await actionRateLimiter.CheckAndAdvanceAsync(user.Id, "Sms:PhoneNumberChange")) {
+        if (!await actionRateLimiter.CheckAndAdvanceAsync(user.Id, ActionRateLimiterActionNames.PhoneNumberChange)) {
             return TypedResults.ValidationProblem(
                 ValidationErrors.AddError(nameof(request.PhoneNumber).ToLower(),
                 userManager.MessageDescriber.LimitAttemptsReached)
@@ -236,7 +239,7 @@ internal static partial class MyAccountHandlers
                 ValidationErrors.AddError(nameof(request.PhoneNumber).ToLower(), userManager.MessageDescriber.UserAlreadyHasPhoneNumber(request.PhoneNumber))
             );
         }
-        if(!await actionRateLimiter.CheckAndAdvanceAsync(user.Id, "Sms:PhoneNumberChange")) {
+        if (!await actionRateLimiter.CheckAndAdvanceAsync(user.Id, ActionRateLimiterActionNames.PhoneNumberChange)) {
             return TypedResults.ValidationProblem(
                 ValidationErrors.AddError(nameof(request.PhoneNumber).ToLower(), userManager.MessageDescriber.LimitAttemptsReached)
             );
@@ -351,6 +354,8 @@ internal static partial class MyAccountHandlers
         IEmailService emailService,
         LinkGenerator linkGenerator,
         HttpContext httpContext,
+        IActionRateLimiter actionRateLimiter,
+        IPlatformEventService eventService,
         ForgotPasswordRequest request
     ) {
         if (string.IsNullOrEmpty(request.Email)) {
@@ -360,33 +365,55 @@ internal static partial class MyAccountHandlers
         }
         var user = await userManager.FindByEmailAsync(request.Email);
         if (user == null) {
+            await eventService.Publish(new PasswordResetRequestEvent(request.Email, PasswordResetRequestOutcome.UserNotFound));
             return TypedResults.NoContent();
         }
+        // Same response as a sent email, so the limit does not reveal whether the account exists.
+        if (!await actionRateLimiter.CheckAndAdvanceAsync(user.Id, ActionRateLimiterActionNames.ForgotPassword)) {
+            await eventService.Publish(new PasswordResetRequestEvent(request.Email, PasswordResetRequestOutcome.LimitReached, UserEventContext.InitializeFromUser(user)));
+            return TypedResults.NoContent();
+        }
+        await SendForgotPasswordEmailAsync(userManager, endpointOptions.Value, emailService, linkGenerator, httpContext, user, request.ReturnUrl, request.Email);
+        await eventService.Publish(new PasswordResetRequestEvent(request.Email, PasswordResetRequestOutcome.EmailSent, UserEventContext.InitializeFromUser(user)));
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>Generates a password reset token for the <paramref name="user"/> and emails the reset link to the user's email address.</summary>
+    internal static async Task SendForgotPasswordEmailAsync(
+        ExtendedUserManager<User> userManager,
+        ExtendedEndpointOptions endpointOptions,
+        IEmailService emailService,
+        LinkGenerator linkGenerator,
+        HttpContext httpContext,
+        User user,
+        string? returnUrl,
+        string? email = null
+    ) {
+        email ??= user.Email!;
         if (user.Claims.Count is 0) {
             _ = await userManager.GetClaimsAsync(user);
         }
         var code = await userManager.GeneratePasswordResetTokenAsync(user);
-        
+
         var data = new ForgotPasswordEmailModel {
             DisplayName = user.FindDisplayName() ?? user.Email!,
-            ReturnUrl = request.ReturnUrl,
+            ReturnUrl = returnUrl,
             Subject = userManager.MessageDescriber.ForgotPasswordMessageSubject,
             Token = code,
             User = user,
-            Url = linkGenerator.GetUriByPage(httpContext, "/ForgotPasswordConfirmation", values: new { email = request.Email, token = code, request.ReturnUrl })
+            Url = linkGenerator.GetUriByPage(httpContext, "/ForgotPasswordConfirmation", values: new { email, token = code, returnUrl })
         };
         await emailService.SendAsync(message => {
             var builder = message
                 .To(user.Email!)
                 .WithSubject(data.Subject);
-            if (!string.IsNullOrWhiteSpace(endpointOptions.Value.Email.ForgotPasswordTemplate)) {
-                builder.UsingTemplate(endpointOptions.Value.Email.ForgotPasswordTemplate)
+            if (!string.IsNullOrWhiteSpace(endpointOptions.Email.ForgotPasswordTemplate)) {
+                builder.UsingTemplate(endpointOptions.Email.ForgotPasswordTemplate)
                        .WithData(data);
             } else {
                 builder.WithBody(userManager.MessageDescriber.ForgotPasswordMessageBody(user, data.Token, data.Url));
             }
         });
-        return TypedResults.NoContent();
     }
 
     internal static async Task<Results<NoContent, ValidationProblem>> ForgotPasswordConfirmation(

@@ -1,13 +1,13 @@
 ﻿using System.Security.Claims;
 using System.Text.Json.Serialization;
 using FluentValidation;
-using Indice.Events;
 using Indice.Features.Media.AspNetCore;
 using Indice.Features.Media.AspNetCore.Services.Hosting;
 using Indice.Features.Messages.AspNetCore.Authorization;
 using Indice.Features.Messages.AspNetCore.Services;
 using Indice.Features.Messages.Core;
 using Indice.Features.Messages.Core.Data;
+using Indice.Features.Messages.Core.Handlers;
 using Indice.Features.Messages.Core.Manager;
 using Indice.Features.Messages.Core.Rendering;
 using Indice.Features.Messages.Core.Services;
@@ -15,6 +15,7 @@ using Indice.Features.Messages.Core.Services.Abstractions;
 using Indice.Features.Messages.Core.Services.Validators;
 using Indice.Serialization;
 using Indice.Services;
+using Indice.Services.Configuration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Mvc;
@@ -46,6 +47,7 @@ public static class MessageFeatureExtensions
             options.UserClaimType = apiOptions.UserClaimType;
             options.GroupName = apiOptions.ManagementGroupName;
             options.FileUploadLimit = apiOptions.FileUploadLimit;
+            options.AllowedAttachmentExtensions = apiOptions.AllowedAttachmentExtensions;
             options.MapTranslations = apiOptions.MapTranslations;
         })
         .AddMessageInbox(options => {
@@ -84,6 +86,7 @@ public static class MessageFeatureExtensions
             options.RequiredScope = apiOptions.RequiredScope;
             options.GroupName = apiOptions.GroupName;
             options.FileUploadLimit = apiOptions.FileUploadLimit;
+            options.AllowedAttachmentExtensions = apiOptions.AllowedAttachmentExtensions;
             options.MapTranslations = apiOptions.MapTranslations;
         });
         services.AddSingleton(new DatabaseSchemaNameResolver(apiOptions.DatabaseSchema));
@@ -123,9 +126,33 @@ public static class MessageFeatureExtensions
             opt.Enabled = apiOptions.AnalyticsOptions.Enabled;
         });
         services.AddSingleton<MessageEventQueue>();
-        services.AddSingleton<IHostedService, MessageEventHostedServcie>();
+        services.AddSingleton<IHostedService, MessageEventHostedService>();
         return services;
     }
+
+    /// <summary>
+    /// Registers webhook services for message-related SMS and email providers.
+    /// <see cref="WebhookOptions"/> are bound from configuration and can be further customized via <paramref name="configure"/>.
+    /// </summary>
+    /// <param name="builder">The host application builder.</param>
+    /// <param name="configure">Optional delegate to configure <see cref="WebhookOptions"/>.</param>
+    /// <returns>The <see cref="WebhooksBuilder"/> so that additional HTTP handlers can be registered.</returns>
+    public static WebhooksBuilder AddMessagesWebhookServices(this IHostApplicationBuilder builder, Action<WebhookOptions>? configure = null) =>
+        builder.AddMessagesWebhookServices<MessagesWebhookHandler>(configure);
+
+    /// <summary>
+    /// Registers webhook services for message-related SMS and email providers
+    /// using a custom webhook handler.
+    /// </summary>
+    /// <typeparam name="THandler">The webhook handler implementation to register.</typeparam>
+    /// <param name="builder">The host application builder.</param>
+    /// <param name="configure">Optional delegate to configure <see cref="WebhookOptions"/>.</param>
+    /// <returns>The <see cref="WebhooksBuilder"/> so that additional HTTP handlers can be registered.</returns>
+    public static WebhooksBuilder AddMessagesWebhookServices<THandler>(this IHostApplicationBuilder builder, Action<WebhookOptions>? configure = null)
+        where THandler : class, IWebhookHandler =>
+        builder.AddWebhooks<THandler>(configure)
+                .AddSmsWebhooks()
+                .AddEmailWebhooks();
 
     /// <summary>
     /// Registers all the basic dependencies for the campaign tool with sensible defaults.
@@ -170,6 +197,7 @@ public static class MessageFeatureExtensions
         services.TryAddTransient<IDistributionListService, DistributionListService>();
         services.TryAddTransient<IMessageService, MessageService>();
         services.TryAddTransient<IMessageEventService, MessageEventService>();
+        services.TryAddTransient<IInboxNotifier, InboxNotifierNoop>();
         services.TryAddScoped<IUserNameAccessor, UserNameFromClaimsAccessor>();
         services.TryAddScoped<UserNameAccessorAggregate>();
         services.TryAddTransient<IFileService, FileServiceNoop>();
@@ -279,14 +307,41 @@ public static class MessageFeatureExtensions
             });
     }
 
+    /// <summary>
+    /// Adds <see cref="IEventDispatcher"/> that publishes the messaging events over HTTP to a remote workers API (<c>Indice.Features.Workers.Server</c>),
+    /// whose host runs the message jobs (<c>AddMessageJobs()</c>) on the same Indice.Hosting queue store.
+    /// </summary>
+    /// <remarks>
+    /// The access token is obtained with the client credentials flow and the client must be allowed the <c>workers:producer</c> scope.
+    /// By default the base address is read from <c>General:Endpoints:Workers</c>, the authority from <c>General:Authority</c> and the client from <c>General:Api:Secrets</c> (<c>ClientId</c> / <c>ClientSecret</c>).
+    /// </remarks>
+    /// <param name="options">Options used to configure the Campaigns API feature.</param>
+    /// <param name="configure">Configure the available options. Null to use defaults.</param>
+    public static void UseEventDispatcherHostingHttp(this MessageEndpointOptions options, Action<IServiceProvider, EventDispatcherHostingHttpOptions>? configure = null) =>
+        options.Services!.AddEventDispatcherHostingHttp(Indice.Features.Messages.Core.KeyedServiceNames.EventDispatcherServiceKey, configure);
+
+    /// <summary>
+    /// Pushes a personalized real time notification through SignalR to the recipient (using the <i>SignalR proxy</i> infrastructure) every time a new inbox message is created.
+    /// Use this when the message jobs are hosted in the same process as the api (i.e. <c>UseEventDispatcherHosting()</c>).
+    /// </summary>
+    /// <remarks>
+    /// The SignalR connection string is read from <c>ConnectionStrings:SignalR</c>. 
+    /// Clients connect through the endpoints registered by <c>AddSignalRProxy()</c> / <c>MapSignalRProxy()</c>, 
+    /// so the <see cref="MessageInboxNotificationOptions.HubName"/> must be part of the <c>SignalRProxy:AllowedHubs</c>.
+    /// </remarks>
+    /// <param name="options">Options used to configure the Campaigns API feature.</param>
+    /// <param name="configure">Configure the available options. Null to use defaults.</param>
+    public static TOptions UseInboxSignalRNotifications<TOptions>(this TOptions options, Action<MessageInboxNotificationOptions>? configure = null) where TOptions : CampaignOptionsBase {
+        options.Services!.AddMessageInboxSignalRNotifications(configure);
+        return options;
+    }
+
     /// <summary>Adds the Media Library feature.</summary>
     /// <param name="options">Options used to configure the Media API feature.</param>
     /// <param name="configureAction">Configure the available options. Null to use defaults.</param>
     public static void UseMediaLibrary(this CampaignOptionsBase options, Action<Indice.Features.Media.AspNetCore.MediaApiOptions>? configureAction = null) {
         options.Services!.AddMediaLibrary(configureAction);
     }
-
-
 
     /// <summary>Adds multi-tenancy capabilities in the Messages API endpoints.</summary>
     /// <param name="options">Options used to configure the Messages API feature.</param>
@@ -308,8 +363,9 @@ public static class MessageFeatureExtensions
         return options;
     }
     private static void UseIdentityContactResolverInternal(CampaignOptionsBase options, Action<ContactResolverIdentityOptions> configure) {
-        var serviceOptions = new ContactResolverIdentityOptions();
-        serviceOptions.UserClaimType = options.UserClaimType;
+        var serviceOptions = new ContactResolverIdentityOptions {
+            UserClaimType = options.UserClaimType
+        };
         configure.Invoke(serviceOptions);
         options.Services!.Configure<ContactResolverIdentityOptions>(config => {
             config.BaseAddress = serviceOptions.BaseAddress;

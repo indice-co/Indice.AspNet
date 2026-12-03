@@ -1,11 +1,12 @@
-﻿using System.Net.Mime;
+﻿using System.Globalization;
 using System.Net.Http.Headers;
-using System.Globalization;
-using System.Text.Json.Serialization;
+using System.Net.Mime;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text;
-using System.Security.Cryptography;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 
@@ -81,7 +82,7 @@ public class EmailServiceBrevo : IEmailService
             if (!response.IsSuccessStatusCode) {
                 throw new EmailServiceException($"Brevo service could not send email to recipients '{string.Join(", ", recipients)}'. Error is: '{responseContentJson}'.");
             }
-            
+
             if (!string.IsNullOrWhiteSpace(responseContentJson)) {
                 var responseContent = JsonSerializer.Deserialize<BrevoResponse>(responseContentJson, serializerOptions);
                 messageId = responseContent?.MessageId ?? messageId;
@@ -92,10 +93,61 @@ public class EmailServiceBrevo : IEmailService
     }
 }
 
+/// <summary>Brevo email webhook event types.</summary>
+public enum BrevoEventType
+{
+    /// <summary>Brevo reports that the email was sent.</summary>
+    Sent,
+    /// <summary>The recipient's mail server permanently rejected the email.</summary>
+    HardBounce,
+    /// <summary>The recipient's mail server temporarily rejected the email.</summary>
+    SoftBounce,
+    /// <summary>Brevo or the recipient's mail server blocked the email.</summary>
+    Blocked,
+    /// <summary>The recipient marked the email as spam.</summary>
+    Spam,
+    /// <summary>The email was delivered to the recipient's mail server.</summary>
+    Delivered,
+    /// <summary>Brevo received a request to send the email.</summary>
+    Request,
+    /// <summary>The recipient clicked a link in the email.</summary>
+    Click,
+    /// <summary>The recipient's email address is invalid.</summary>
+    Invalid,
+    /// <summary>The email delivery was temporarily deferred.</summary>
+    Deferred,
+    /// <summary>The recipient opened the email.</summary>
+    Opened,
+    /// <summary>The recipient opened the email for the first time.</summary>
+    UniqueOpened,
+    /// <summary>The recipient unsubscribed.</summary>
+    Unsubscribed,
+    /// <summary>A contact was added to a list.</summary>
+    ListAddition,
+    /// <summary>A contact was updated.</summary>
+    ContactUpdated,
+    /// <summary>A contact was deleted.</summary>
+    ContactDeleted,
+    /// <summary>An inbound email was processed.</summary>
+    InboundEmailProcessed,
+    /// <summary>A reply to the email was received.</summary>
+    Reply
+}
+
 /// <inheritdoc/>
 public sealed class BrevoWebhookHttpHandler(IOptions<EmailServiceBrevoSettings> options) : IWebhookHttpHandler
 {
     private readonly EmailServiceBrevoSettings _options = options.Value;
+    private static readonly HashSet<string> SucceededStatuses = new(StringComparer.OrdinalIgnoreCase) {
+        "sent",
+        "request",
+        "click",
+        "deferred",
+        "delivered",
+        "opened",
+        "uniqueOpened",
+        "unsubscribed"
+    };
 
     /// <inheritdoc/>
     public async Task<WebhookHttpResult> ParseAsync(IDictionary<string, StringValues> requestHeaders, IEnumerable<KeyValuePair<string, StringValues>> requestParameters, Stream requestBody, CancellationToken cancellationToken) {
@@ -115,7 +167,7 @@ public sealed class BrevoWebhookHttpHandler(IOptions<EmailServiceBrevoSettings> 
         }
 
         var events = ParseEvents(payload).ToList();
-        return WebhookHttpResult.Ok(events);
+        return WebhookHttpResult.Ok(events, statusCode: 204);
     }
 
     private IEnumerable<WebhookEvent> ParseEvents(JsonNode payload) {
@@ -126,7 +178,7 @@ public sealed class BrevoWebhookHttpHandler(IOptions<EmailServiceBrevoSettings> 
         };
 
         foreach (var item in items) {
-            var messageId = GetString(item, "uuid");
+            var messageId = GetString(item, "message-id");
             if (string.IsNullOrWhiteSpace(messageId)) {
                 continue;
             }
@@ -154,11 +206,15 @@ public sealed class BrevoWebhookHttpHandler(IOptions<EmailServiceBrevoSettings> 
                 Timestamp = GetTimestamp(item),
                 Recipient = recipient,
                 Subject = GetString(item, "subject"),
-                Payload = item
+                Payload = item,
+                Succeeded = EventSucceeded(eventType),
+                Channel = WebhookChannel.Email
             };
         }
     }
-
+    private static bool EventSucceeded(string eventType) {
+        return SucceededStatuses.Contains(eventType);
+    }
     private static string? GetString(JsonObject data, string propertyName) {
         var value = data[propertyName];
 
@@ -204,8 +260,8 @@ public sealed class BrevoWebhookHttpHandler(IOptions<EmailServiceBrevoSettings> 
     private bool IsAuthorized(IDictionary<string, StringValues> requestHeaders) {
         var hasUsername = !string.IsNullOrWhiteSpace(_options.WebhookUsername);
         var hasPassword = !string.IsNullOrWhiteSpace(_options.WebhookPassword);
-        bool incompleteCredentials = hasUsername != hasPassword;
-        bool noAuth = !hasUsername && !hasPassword;
+        var incompleteCredentials = hasUsername != hasPassword;
+        var noAuth = !hasUsername && !hasPassword;
 
         if (incompleteCredentials) {
             return false;
@@ -218,41 +274,7 @@ public sealed class BrevoWebhookHttpHandler(IOptions<EmailServiceBrevoSettings> 
         var authorization = requestHeaders
             .FirstOrDefault(header =>
                 string.Equals(header.Key, "Authorization", StringComparison.OrdinalIgnoreCase)).Value.ToString();
-
-        if (!AuthenticationHeaderValue.TryParse(
-                authorization,
-                out var headerValue) ||
-            !string.Equals(
-                headerValue.Scheme,
-                "Basic",
-                StringComparison.OrdinalIgnoreCase) ||
-            string.IsNullOrWhiteSpace(headerValue.Parameter)) {
-            return false;
-        }
-
-        byte[] credentials;
-
-        try {
-            credentials = Convert.FromBase64String(headerValue.Parameter);
-        } catch (FormatException) {
-            return false;
-        }
-
-        var separator = Array.IndexOf(credentials, (byte)':');
-
-        if (separator < 0) {
-            return false;
-        }
-
-        var expectedUsernameHash = SHA256.HashData(Encoding.UTF8.GetBytes(_options.WebhookUsername!));
-        var expectedPasswordHash = SHA256.HashData(Encoding.UTF8.GetBytes(_options.WebhookPassword!));
-        var usernameHash = SHA256.HashData(credentials.AsSpan(0, separator));
-        var passwordHash = SHA256.HashData(credentials.AsSpan(separator + 1));
-
-        var usernameMatches = CryptographicOperations.FixedTimeEquals(usernameHash, expectedUsernameHash);
-        var passwordMatches = CryptographicOperations.FixedTimeEquals(passwordHash, expectedPasswordHash);
-
-        return usernameMatches & passwordMatches;
+        return WebhookAuthentication.IsValidBasicAuthentication(authorization, _options.WebhookUsername!, _options.WebhookPassword!);
     }
 }
 

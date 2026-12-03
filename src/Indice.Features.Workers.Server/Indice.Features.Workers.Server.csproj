@@ -18,5 +18,11 @@
   <ItemGroup>
     <ProjectReference Include="..\Indice.AspNetCore\Indice.AspNetCore.csproj" />
     <ProjectReference Include="..\Indice.Hosting\Indice.Hosting.csproj" />
+    <InternalsVisibleTo Include="Indice.Hosting.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../../docs/Workers-Product.md" Pack="true" PackagePath="docs\" />
+    <None Include="../../docs/workers-logo.svg" Pack="true" PackagePath="docs\" />
+  </ItemGroup>
+
 </Project>

@@ -1,4 +1,5 @@
 ﻿using Indice.Security;
+using Indice.Services.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -22,6 +23,11 @@ public class MessageEndpointOptions : CampaignOptionsBase
     public string ManagementGroupName { get; set; } = "messages";
     /// <summary>This is the file upload limit used by the management api when uploading attachements. Defaults to 6 MB</summary>
     public int FileUploadLimit { get; set; } = 6 * 1024 * 1024;
+    /// <summary>
+    /// The file extensions accepted for campaign attachments, as a comma or space separated string. Defaults to <see cref="CampaignOptionsBase.DefaultAllowedAttachmentExtensions"/>.
+    /// </summary>
+    /// <remarks>Attachments are served anonymously from the API origin, so avoid browser renderable types such as .html, .svg, .xml or .js.</remarks>
+    public string AllowedAttachmentExtensions { get; set; } = DefaultAllowedAttachmentExtensions;
 
     /// <summary> Specifies whether the translation endpoints should be mapped. Defaults to true.</summary>
     public bool MapTranslations { get; set; } = true;
@@ -43,6 +49,11 @@ public class MessageManagementOptions : CampaignOptionsBase
     public string GroupName { get; set; } = "messages";
     /// <summary>This is the file upload limit used by the management api when uploading attachements. Defaults to 6 MB</summary>
     public int FileUploadLimit { get; set; } = 6 * 1024 * 1024;
+    /// <summary>
+    /// The file extensions accepted for campaign attachments, as a comma or space separated string. Defaults to <see cref="CampaignOptionsBase.DefaultAllowedAttachmentExtensions"/>.
+    /// </summary>
+    /// <remarks>Attachments are served anonymously from the API origin, so avoid browser renderable types such as .html, .svg, .xml or .js.</remarks>
+    public string AllowedAttachmentExtensions { get; set; } = DefaultAllowedAttachmentExtensions;
 
     /// <summary> Specifies whether the translation endpoints should be mapped. Defaults to true.</summary>
     public bool MapTranslations { get; set; } = true;
@@ -66,6 +77,9 @@ public class MessageInboxOptions : CampaignOptionsBase
 /// <summary>Base class for Messages API options.</summary>
 public class CampaignOptionsBase
 {
+    /// <summary>The default file extensions accepted for campaign attachments (documents, archives and raster images).</summary>
+    public const string DefaultAllowedAttachmentExtensions = ".pdf, .doc, .docx, .xls, .xlsx, .ppt, .pptx, .odt, .ods, .odp, .rtf, .txt, .csv, .zip, .png, .jpg, .jpeg, .gif, .webp";
+
     /// <summary>Creates a new instance of <see cref="CampaignOptionsBase"/>.</summary>
     /// <param name="services">Specifies the contract for a collection of service descriptors.</param>
     /// <exception cref="ArgumentNullException"></exception>
@@ -92,4 +106,7 @@ public class CampaignOptionsBase
 
     /// <summary>Specifies the settings for the analytics feature.</summary>
     public AnalyticsOptions AnalyticsOptions { get; set; } = new ();
+
+    /// <summary>Specifies the settings for the webhooks event sink feature.</summary>
+    public WebhookOptions WebhooksOptions { get; set; } = new();
 }

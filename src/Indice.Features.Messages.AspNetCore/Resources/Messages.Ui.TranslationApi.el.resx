@@ -297,42 +297,6 @@
   <data name="Contacts.MergeDuplicatesSuccessMessage" xml:space="preserve">
     <value>Τα διπλότυπα της επαφής {{name}} συγχονεύτηκαν με επιτυχία.</value>
   </data>
-  <data name="Contacts.SortCreatedOnOption" xml:space="preserve">
-    <value>Ημ/νια Δημιουργίας</value>
-  </data>
-  <data name="Contacts.SortTitleOption" xml:space="preserve">
-    <value>Τίτλος</value>
-  </data>
-  <data name="Contacts.SortActiveFromOption" xml:space="preserve">
-    <value>Ενεργή Από</value>
-  </data>
-  <data name="Contacts.SortTypeOption" xml:space="preserve">
-    <value>Τύπος</value>
-  </data>
-  <data name="Contacts.SortPublishedOption" xml:space="preserve">
-    <value>Δημοσιευμένη</value>
-  </data>
-  <data name="Contacts.SortUpdatedAtOption" xml:space="preserve">
-    <value>Τροποποιήθηκε</value>
-  </data>
-  <data name="Contacts.SortFullNameOption" xml:space="preserve">
-    <value>Ονοματεπώνυμο</value>
-  </data>
-  <data name="Contacts.SortEmailOption" xml:space="preserve">
-    <value>e-mail</value>
-  </data>
-  <data name="Contacts.SortPhoneOption" xml:space="preserve">
-    <value>Τηλέφωνο</value>
-  </data>
-  <data name="Contacts.SortContactCodeOption" xml:space="preserve">
-    <value>Κωδικός</value>
-  </data>
-  <data name="Contacts.SortResolvedOption" xml:space="preserve">
-    <value>Resolved</value>
-  </data>
-  <data name="Contacts.SortLastResolutionDateOption" xml:space="preserve">
-    <value>Last Resolution</value>
-  </data>
   <data name="Contacts.UpdateSuccessTitle" xml:space="preserve">
     <value>Επιτυχής αποθήκευση</value>
   </data>
@@ -612,30 +576,6 @@
   <data name="DistributionLists.TitleFormat" xml:space="preserve">
     <value>Λίστα διανομής - {{name}}</value>
   </data>
-  <data name="DistributionLists.SortFirstNameOption" xml:space="preserve">
-    <value>Όνομα</value>
-  </data>
-  <data name="DistributionLists.SortLastNameOption" xml:space="preserve">
-    <value>Επίθετο</value>
-  </data>
-  <data name="DistributionLists.SortEmailOption" xml:space="preserve">
-    <value>Email</value>
-  </data>
-  <data name="DistributionLists.SortPhoneOption" xml:space="preserve">
-    <value>Τηλέφωνο</value>
-  </data>
-  <data name="DistributionLists.SortUpdatedAtOption" xml:space="preserve">
-    <value>Ενημερώθηκε</value>
-  </data>
-  <data name="DistributionLists.SortContactCodeOption" xml:space="preserve">
-    <value>Κωδικός επαφής</value>
-  </data>
-  <data name="DistributionLists.SortResolvedOption" xml:space="preserve">
-    <value>Επιλυμένη</value>
-  </data>
-  <data name="DistributionLists.SortLastResolutionDateOption" xml:space="preserve">
-    <value>Τελευταία ημερομηνία επίλυσης</value>
-  </data>
   <data name="DistributionLists.ExportContactsTooltip" xml:space="preserve">
     <value>Εξαγωγή επαφών σε αρχείο CSV.</value>
   </data>
@@ -755,6 +695,9 @@
   </data>
   <data name="Campaigns.AttachmentsLabel" xml:space="preserve">
     <value>Επισυναπτόμενα</value>
+  </data>
+  <data name="Campaigns.AttachmentDownloadError" xml:space="preserve">
+    <value>Δεν ήταν δυνατή η λήψη του συνημμένου. Παρακαλώ δοκιμάστε ξανά.</value>
   </data>
   <data name="Campaigns.AttachmentsInfo" xml:space="preserve">
     <value>Επισυναπτόμενα της καμπάνιας</value>
@@ -2648,15 +2591,6 @@
   <data name="DistributionLists.ImportCompletedWithErrors" xml:space="preserve">
     <value>Η εισαγωγή ολοκληρώθηκε: {{added}} προστέθηκαν, {{updated}} ενημερώθηκαν. Κάποιες γραμμές δεν εισήχθησαν:</value>
   </data>
-  <data name="Shared.SortBy" xml:space="preserve">
-    <value>Ταξινόμηση κατά</value>
-  </data>
-  <data name="Shared.SortAscending" xml:space="preserve">
-    <value>Αύξουσα</value>
-  </data>
-  <data name="Shared.SortDescending" xml:space="preserve">
-    <value>Φθίνουσα</value>
-  </data>
   <data name="Shared.ContactSearchPlaceholder" xml:space="preserve">
     <value>Αναζήτηση με όνομα, email ή τηλέφωνο…</value>
   </data>
@@ -2774,6 +2708,15 @@
   <data name="Events.ClearFilters" xml:space="preserve">
     <value>Καθαρισμός φίλτρων</value>
   </data>
+  <data name="Events.AllOutcomes" xml:space="preserve">
+    <value>Όλα</value>
+  </data>
+  <data name="Events.Succeeded" xml:space="preserve">
+    <value>Επιτυχή</value>
+  </data>
+  <data name="Events.Failed" xml:space="preserve">
+    <value>Αποτυχημένα</value>
+  </data>
   <data name="Events.EmptyMessage" xml:space="preserve">
     <value>Δεν υπάρχουν συμβάντα που να ταιριάζουν με τα τρέχοντα φίλτρα.</value>
   </data>
@@ -2857,5 +2800,122 @@
   </data>
   <data name="Settings.MediaSettingsCountOther" xml:space="preserve">
     <value>ρυθμίσεις</value>
+  </data>
+  <data name="Nav.Inbox" xml:space="preserve">
+    <value>Τα εισερχόμενά μου</value>
+  </data>
+  <data name="Breadcrumb.Inbox" xml:space="preserve">
+    <value>Εισερχόμενα</value>
+  </data>
+  <data name="Inbox.Title" xml:space="preserve">
+    <value>Τα εισερχόμενά μου</value>
+  </data>
+  <data name="Inbox.Subtitle" xml:space="preserve">
+    <value>Τα μηνύματα που έχετε λάβει, νέα και παλαιότερα.</value>
+  </data>
+  <data name="Inbox.CountOne" xml:space="preserve">
+    <value>μήνυμα</value>
+  </data>
+  <data name="Inbox.CountOther" xml:space="preserve">
+    <value>μηνύματα</value>
+  </data>
+  <data name="Inbox.Notifications" xml:space="preserve">
+    <value>Ειδοποιήσεις</value>
+  </data>
+  <data name="Inbox.UnreadCountOne" xml:space="preserve">
+    <value>{{count}} μη αναγνωσμένο μήνυμα</value>
+  </data>
+  <data name="Inbox.UnreadCountOther" xml:space="preserve">
+    <value>{{count}} μη αναγνωσμένα μηνύματα</value>
+  </data>
+  <data name="Inbox.NoUnreadMessages" xml:space="preserve">
+    <value>Δεν έχετε μη αναγνωσμένα μηνύματα!</value>
+  </data>
+  <data name="Inbox.ViewAll" xml:space="preserve">
+    <value>Όλα τα μηνύματα</value>
+  </data>
+  <data name="Inbox.NewMessage" xml:space="preserve">
+    <value>Νέο μήνυμα</value>
+  </data>
+  <data name="Inbox.NoTitle" xml:space="preserve">
+    <value>(χωρίς τίτλο)</value>
+  </data>
+  <data name="Inbox.MarkAllAsRead" xml:space="preserve">
+    <value>Σήμανση όλων ως αναγνωσμένα</value>
+  </data>
+  <data name="Inbox.MarkAsRead" xml:space="preserve">
+    <value>Σήμανση ως αναγνωσμένο</value>
+  </data>
+  <data name="Inbox.MarkAsUnread" xml:space="preserve">
+    <value>Σήμανση ως μη αναγνωσμένο</value>
+  </data>
+  <data name="Inbox.MarkAllAsReadSuccessTitle" xml:space="preserve">
+    <value>Εισερχόμενα</value>
+  </data>
+  <data name="Inbox.MarkAllAsReadSuccessMessage" xml:space="preserve">
+    <value>Όλα τα μηνύματα σημειώθηκαν ως αναγνωσμένα.</value>
+  </data>
+  <data name="Inbox.Delete" xml:space="preserve">
+    <value>Διαγραφή μηνύματος</value>
+  </data>
+  <data name="Inbox.DeleteConfirmMessage" xml:space="preserve">
+    <value>Είστε σίγουρος ότι θέλετε να διαγράψετε το μήνυμα '{{title}}';</value>
+  </data>
+  <data name="Inbox.DeleteSuccessTitle" xml:space="preserve">
+    <value>Το μήνυμα διαγράφηκε</value>
+  </data>
+  <data name="Inbox.DeleteSuccessMessage" xml:space="preserve">
+    <value>Το μήνυμα διαγράφηκε από τα εισερχόμενά σας.</value>
+  </data>
+  <data name="Inbox.Refresh" xml:space="preserve">
+    <value>Ανανέωση</value>
+  </data>
+  <data name="Inbox.Search" xml:space="preserve">
+    <value>Αναζήτηση μηνυμάτων</value>
+  </data>
+  <data name="Inbox.Status" xml:space="preserve">
+    <value>Κατάσταση</value>
+  </data>
+  <data name="Inbox.All" xml:space="preserve">
+    <value>Όλα</value>
+  </data>
+  <data name="Inbox.Unread" xml:space="preserve">
+    <value>Μη αναγνωσμένα</value>
+  </data>
+  <data name="Inbox.Read" xml:space="preserve">
+    <value>Αναγνωσμένα</value>
+  </data>
+  <data name="Inbox.Type" xml:space="preserve">
+    <value>Τύπος μηνύματος</value>
+  </data>
+  <data name="Inbox.AllTypes" xml:space="preserve">
+    <value>Όλοι οι τύποι</value>
+  </data>
+  <data name="Inbox.ShowExpired" xml:space="preserve">
+    <value>Εμφάνιση ληγμένων</value>
+  </data>
+  <data name="Inbox.EmptyTitle" xml:space="preserve">
+    <value>Δεν υπάρχουν μηνύματα</value>
+  </data>
+  <data name="Inbox.EmptyMessage" xml:space="preserve">
+    <value>Δεν βρέθηκαν μηνύματα με τα κριτήρια που επιλέξατε.</value>
+  </data>
+  <data name="Inbox.SelectMessageTitle" xml:space="preserve">
+    <value>Δεν έχει επιλεγεί μήνυμα</value>
+  </data>
+  <data name="Inbox.SelectMessageMessage" xml:space="preserve">
+    <value>Επιλέξτε ένα μήνυμα για να το διαβάσετε.</value>
+  </data>
+  <data name="Inbox.BackToList" xml:space="preserve">
+    <value>Πίσω στα μηνύματα</value>
+  </data>
+  <data name="Inbox.OpenLink" xml:space="preserve">
+    <value>Άνοιγμα συνδέσμου</value>
+  </data>
+  <data name="Inbox.Attachment" xml:space="preserve">
+    <value>Συνημμένο</value>
+  </data>
+  <data name="Inbox.AttachmentError" xml:space="preserve">
+    <value>Δεν ήταν δυνατή η λήψη του συνημμένου. Παρακαλώ δοκιμάστε ξανά.</value>
   </data>
 </root>

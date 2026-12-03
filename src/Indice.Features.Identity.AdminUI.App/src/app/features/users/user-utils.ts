@@ -1,5 +1,5 @@
 import { ValidatorFn, Validators } from '@angular/forms';
-import { ClaimInfo, ClaimTypeInfo, MfaPolicy, PasswordExpirationPolicy } from 'src/app/core/services/identity-api.service';
+import { ClaimInfo, ClaimTypeInfo, MfaPolicy, PasswordExpirationPolicy, PasswordExpirationReason } from 'src/app/core/services/identity-api.service';
 import { StatusTone } from 'src/app/ui/badges/badges';
 
 /** Claims that are managed through dedicated user fields and should not be added as additional details. */
@@ -20,6 +20,36 @@ export const PASSWORD_EXPIRATION_POLICIES: { value: PasswordExpirationPolicy; la
   { value: PasswordExpirationPolicy.Biannually, label: 'Users.Policies.PasswordExpiration.Biannually' },
   { value: PasswordExpirationPolicy.Never, label: 'Users.Policies.PasswordExpiration.Never' }
 ];
+
+export interface PasswordExpirationReasonInfo {
+  /** Translation keys. */
+  label: string;
+  hint: string;
+  tone: StatusTone;
+  /** Literal daisyUI class, kept whole so that Tailwind picks it up. */
+  alertClass: string;
+}
+
+/** How each password expiration reason is presented. */
+export const PASSWORD_EXPIRATION_REASONS: Record<PasswordExpirationReason, PasswordExpirationReasonInfo> = {
+  [PasswordExpirationReason.TemporaryPassword]: {
+    label: 'Users.Status.TemporaryPassword', hint: 'Users.PasswordStatus.TemporaryPasswordHint', tone: 'info', alertClass: 'alert-info'
+  },
+  [PasswordExpirationReason.TemporaryPasswordExpired]: {
+    label: 'Users.Status.TemporaryPasswordExpired', hint: 'Users.PasswordStatus.TemporaryPasswordExpiredHint', tone: 'error', alertClass: 'alert-error'
+  },
+  [PasswordExpirationReason.PolicyExpired]: {
+    label: 'Users.Status.PasswordExpired', hint: 'Users.PasswordStatus.PolicyExpiredHint', tone: 'warning', alertClass: 'alert-warning'
+  },
+  [PasswordExpirationReason.ChangeRequired]: {
+    label: 'Users.Status.PasswordChangeRequired', hint: 'Users.PasswordStatus.ChangeRequiredHint', tone: 'warning', alertClass: 'alert-warning'
+  }
+};
+
+/** Presentation of the reason the user's password is expired, if it is. */
+export function passwordExpirationReason(user: { passwordExpirationReason?: PasswordExpirationReason }): PasswordExpirationReasonInfo | undefined {
+  return user.passwordExpirationReason ? PASSWORD_EXPIRATION_REASONS[user.passwordExpirationReason] : undefined;
+}
 
 /** Claim types an administrator may add as additional details. */
 export function isAssignableClaimType(type: ClaimTypeInfo): boolean {

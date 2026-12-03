@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 #if NET9_0_OR_GREATER
 using Duende.IdentityServer.Models;
 using Duende.IdentityServer.Services;
@@ -360,6 +361,47 @@ public class TemporaryPasswordTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData(false, false, null, null)]
+    [InlineData(false, false, 1, null)]
+    [InlineData(false, false, -1, PasswordExpirationReason.PolicyExpired)]
+    [InlineData(false, true, null, PasswordExpirationReason.ChangeRequired)]
+    [InlineData(false, true, 1, PasswordExpirationReason.ChangeRequired)]
+    [InlineData(false, true, -1, PasswordExpirationReason.PolicyExpired)]
+    [InlineData(true, true, null, PasswordExpirationReason.TemporaryPassword)]
+    [InlineData(true, true, 1, PasswordExpirationReason.TemporaryPassword)]
+    [InlineData(true, true, -1, PasswordExpirationReason.TemporaryPasswordExpired)]
+    public void UserInfo_DerivesPasswordExpirationReason(bool temporary, bool changeRequired, int? expiresInDays, PasswordExpirationReason? expected) {
+        var user = new BasicUserInfo {
+            PasswordIsTemporary = temporary,
+            PasswordChangeRequired = changeRequired,
+            PasswordExpirationDate = expiresInDays.HasValue ? DateTimeOffset.UtcNow.AddDays(expiresInDays.Value) : null
+        };
+
+        Assert.Equal(expected, user.PasswordExpirationReason);
+        Assert.Equal(expected.HasValue, user.IsPasswordExpired);
+    }
+
+    [Fact]
+    public async Task UsersApi_ReportsPasswordExpirationReason() {
+        var (host, httpClient) = CreateHost(new() { ["IdentityOptions:Password:TemporaryPasswordLifetime"] = "1.00:00:00" });
+        var userId = await CreateUserAsync(host);
+        await AssertPasswordExpirationReasonAsync(httpClient, userId, null);
+
+        using (var scope = host.Services.CreateScope()) {
+            var userManager = scope.ServiceProvider.GetRequiredService<ExtendedUserManager<User>>();
+            var user = await userManager.FindByIdAsync(userId);
+            await userManager.MarkPasswordAsTemporaryAsync(user!, TestContext.Current.CancellationToken);
+        }
+        await AssertPasswordExpirationReasonAsync(httpClient, userId, PasswordExpirationReason.TemporaryPassword);
+
+        using (var scope = host.Services.CreateScope()) {
+            var userManager = scope.ServiceProvider.GetRequiredService<ExtendedUserManager<User>>();
+            await ExpireTemporaryPasswordAsync(userManager, (await userManager.FindByIdAsync(userId))!);
+        }
+        await AssertPasswordExpirationReasonAsync(httpClient, userId, PasswordExpirationReason.TemporaryPasswordExpired);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task PasswordRehash_KeepsTemporaryPasswordState(bool expired) {
@@ -591,6 +633,27 @@ public class TemporaryPasswordTests : IAsyncLifetime
         return (await CreateUserAsync(userManager)).Id;
     }
 
+    /// <summary>Asserts the password expiration state, as serialized by both the single user and the filtered users list endpoints.</summary>
+    private static async Task AssertPasswordExpirationReasonAsync(HttpClient httpClient, string userId, PasswordExpirationReason? expected) {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var single = JsonDocument.Parse(await httpClient.GetStringAsync($"/api/users/{userId}", cancellationToken));
+        AssertReason(single.RootElement);
+        var passwordExpired = expected.HasValue ? "true" : "false";
+        using var list = JsonDocument.Parse(await httpClient.GetStringAsync($"/api/users?userId={userId}&passwordExpired={passwordExpired}", cancellationToken));
+        AssertReason(Assert.Single(list.RootElement.GetProperty("items").EnumerateArray()));
+
+        void AssertReason(JsonElement user) {
+            // This host does not register the string enum converter of the identity server, so accept both representations.
+            PasswordExpirationReason? reason = user.TryGetProperty("passwordExpirationReason", out var value) ? value.ValueKind switch {
+                JsonValueKind.String => Enum.Parse<PasswordExpirationReason>(value.GetString()!),
+                JsonValueKind.Number => (PasswordExpirationReason)value.GetInt32(),
+                _ => null
+            } : null;
+            Assert.Equal(expected, reason);
+            Assert.Equal(expected.HasValue, user.GetProperty("isPasswordExpired").GetBoolean());
+        }
+    }
+
     private static async Task<Results<NoContent, NotFound, ValidationProblem>> ForgotPasswordAsync(IHost host, string email) {
         using var scope = host.Services.CreateScope();
         var httpContext = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
@@ -634,6 +697,9 @@ public class TemporaryPasswordTests : IAsyncLifetime
                 services.AddPlatformEventHandler<PasswordResetRequestEvent, RecordingEventHandler>();
                 services.AddDbContext<ExtendedIdentityDbContext<User, Role>>((sp, builder) => builder.UseInMemoryDatabase(databaseName).AddInterceptors(sp.GetRequiredService<UserSaveRecorder>()));
                 services.AddDbContext<ExtendedConfigurationDbContext>(builder => builder.UseInMemoryDatabase(databaseName));
+#if !NET9_0_OR_GREATER
+                services.AddSingleton(new IdentityServer4.EntityFramework.Options.ConfigurationStoreOptions());
+#endif
                 services.AddTransient(sp => new ExtendedIdentityDbContextSeedOptions<User, Role> { InitialUsers = [], CustomRoles = [] });
                 services.AddDataProtection();
                 services.AddHttpContextAccessor();
@@ -671,12 +737,15 @@ public class TemporaryPasswordTests : IAsyncLifetime
                 services.AddLocalization()
                         .AddActionRateLimiter(context.Configuration)
                         .AddRouting()
-                        .AddAuthorization(authOptions =>
-                            authOptions.AddPolicy(IdentityEndpoints.Policies.BeUsersWriter, policy => {
-                                policy.AddAuthenticationSchemes(IdentityEndpoints.AuthenticationScheme)
-                                      .RequireAuthenticatedUser()
-                                      .RequireAssertion(x => x.User.HasScope(IdentityEndpoints.SubScopes.Users) && x.User.CanReadUsers());
-                            }))
+                        .AddAuthorization(authOptions => {
+                            foreach (var policyName in new[] { IdentityEndpoints.Policies.BeUsersWriter, IdentityEndpoints.Policies.BeUsersReader }) {
+                                authOptions.AddPolicy(policyName, policy => {
+                                    policy.AddAuthenticationSchemes(IdentityEndpoints.AuthenticationScheme)
+                                          .RequireAuthenticatedUser()
+                                          .RequireAssertion(x => x.User.HasScope(IdentityEndpoints.SubScopes.Users) && x.User.CanReadUsers());
+                                });
+                            }
+                        })
                         .AddAuthentication(MockAuthenticationDefaults.AuthenticationScheme)
                         .AddJwtBearer(options => options.ForwardDefaultSelector = httpContext => MockAuthenticationDefaults.AuthenticationScheme)
                         .AddMock("IdentityServerApiAccessToken", "LocalApi", () => TestPrincipals.UserWriter);

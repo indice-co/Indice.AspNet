@@ -2921,6 +2921,39 @@
   <data name="Users.Password.Subtitle" xml:space="preserve">
     <value>Αντικαθιστά τον τρέχοντα κωδικό πρόσβασης του χρήστη.</value>
   </data>
+  <data name="Users.PasswordStatus.ChangeRequiredHint" xml:space="preserve">
+    <value>Ο χρήστης πρέπει να αλλάξει τον κωδικό πρόσβασης στην επόμενη σύνδεση. Η αλλαγή ζητήθηκε από διαχειριστή ή επειδή ο κωδικός είναι από τους πιο συνηθισμένους.</value>
+  </data>
+  <data name="Users.PasswordStatus.ExpiredOn" xml:space="preserve">
+    <value>Έληξε</value>
+  </data>
+  <data name="Users.PasswordStatus.ExpiresOn" xml:space="preserve">
+    <value>Λήγει</value>
+  </data>
+  <data name="Users.PasswordStatus.LastChanged" xml:space="preserve">
+    <value>Τελευταία αλλαγή</value>
+  </data>
+  <data name="Users.PasswordStatus.Policy" xml:space="preserve">
+    <value>Πολιτική λήξης</value>
+  </data>
+  <data name="Users.PasswordStatus.PolicyExpiredHint" xml:space="preserve">
+    <value>Ο κωδικός πρόσβασης έφτασε την ημερομηνία λήξης της πολιτικής λήξης κωδικών. Ο χρήστης πρέπει να τον αλλάξει στην επόμενη σύνδεση.</value>
+  </data>
+  <data name="Users.PasswordStatus.TemporaryPasswordExpiredHint" xml:space="preserve">
+    <value>Ο προσωρινός κωδικός πρόσβασης που όρισε διαχειριστής έχει λήξει και δεν γίνεται δεκτός κατά τη σύνδεση. Ορίστε νέο κωδικό ή στείλτε email επαναφοράς κωδικού.</value>
+  </data>
+  <data name="Users.PasswordStatus.TemporaryPasswordHint" xml:space="preserve">
+    <value>Διαχειριστής όρισε προσωρινό κωδικό πρόσβασης. Ο χρήστης πρέπει να τον αλλάξει στην επόμενη σύνδεση.</value>
+  </data>
+  <data name="Users.PasswordStatus.Title" xml:space="preserve">
+    <value>Κωδικός πρόσβασης</value>
+  </data>
+  <data name="Users.PasswordStatus.Valid" xml:space="preserve">
+    <value>Σε ισχύ</value>
+  </data>
+  <data name="Users.PasswordStatus.ValidUntil" xml:space="preserve">
+    <value>Ισχύει έως</value>
+  </data>
   <data name="Users.Picture.Change" xml:space="preserve">
     <value>Αλλαγή εικόνας προφίλ</value>
   </data>
@@ -3127,6 +3160,12 @@
   </data>
   <data name="Users.Status.TemporaryPassword" xml:space="preserve">
     <value>Προσωρινός κωδικός</value>
+  </data>
+  <data name="Users.Status.TemporaryPasswordExpired" xml:space="preserve">
+    <value>Ληγμένος προσωρινός κωδικός</value>
+  </data>
+  <data name="Users.Status.PasswordChangeRequired" xml:space="preserve">
+    <value>Απαιτείται αλλαγή κωδικού</value>
   </data>
   <data name="Users.Status.HasSignedIn" xml:space="preserve">
     <value>Έχει συνδεθεί</value>

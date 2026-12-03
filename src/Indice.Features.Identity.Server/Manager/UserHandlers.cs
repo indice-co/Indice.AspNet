@@ -116,7 +116,9 @@ internal static class UserHandlers
                 AccessFailedCount = user.AccessFailedCount,
                 LastSignInDate = user.LastSignInDate,
                 PasswordExpirationDate = user.PasswordExpirationDate,
-                PasswordIsTemporary = user.PasswordIsTemporary
+                PasswordIsTemporary = user.PasswordIsTemporary,
+                PasswordChangeRequired = user.PasswordExpired,
+                LastPasswordChangeDate = user.LastPasswordChangeDate
             };
         if (expandClaims?.Length > 4) {
             return TypedResults.ValidationProblem(ValidationErrors.AddError(nameof(expandClaims), "Cannot expand more than three claim types"));
@@ -152,6 +154,8 @@ internal static class UserHandlers
                     LastSignInDate = user.LastSignInDate,
                     PasswordExpirationDate = user.PasswordExpirationDate,
                     PasswordIsTemporary = user.PasswordIsTemporary,
+                    PasswordChangeRequired = user.PasswordChangeRequired,
+                    LastPasswordChangeDate = user.LastPasswordChangeDate,
                     Claims = UserInfo.MergeClaims(user.Claims, claimType, ct.ClaimValue)
                 };
         }
@@ -193,6 +197,8 @@ internal static class UserHandlers
                 LastSignInDate = user.LastSignInDate,
                 PasswordExpirationDate = user.PasswordExpirationDate,
                 PasswordIsTemporary = user.PasswordIsTemporary,
+                PasswordChangeRequired = user.PasswordExpired,
+                LastPasswordChangeDate = user.LastPasswordChangeDate,
                 Claims = user.Claims.Select(claim => new ClaimInfo {
                     Id = claim.Id,
                     Type = claim.ClaimType,
@@ -370,6 +376,8 @@ internal static class UserHandlers
             PasswordExpirationDate = user.PasswordExpirationDate,
             PasswordExpirationPolicy = user.PasswordExpirationPolicy,
             PasswordIsTemporary = user.PasswordIsTemporary,
+            PasswordChangeRequired = user.PasswordExpired,
+            LastPasswordChangeDate = user.LastPasswordChangeDate,
             UserName = user.UserName,
             Blocked = user.Blocked,
             IsAdmin = user.Admin,

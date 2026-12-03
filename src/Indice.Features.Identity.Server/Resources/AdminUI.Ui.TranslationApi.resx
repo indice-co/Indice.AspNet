@@ -2921,6 +2921,39 @@
   <data name="Users.Password.Subtitle" xml:space="preserve">
     <value>Replaces the user's current password.</value>
   </data>
+  <data name="Users.PasswordStatus.ChangeRequiredHint" xml:space="preserve">
+    <value>The user must change the password at the next sign-in. The change was required by an administrator or because the password is a commonly used one.</value>
+  </data>
+  <data name="Users.PasswordStatus.ExpiredOn" xml:space="preserve">
+    <value>Expired</value>
+  </data>
+  <data name="Users.PasswordStatus.ExpiresOn" xml:space="preserve">
+    <value>Expires</value>
+  </data>
+  <data name="Users.PasswordStatus.LastChanged" xml:space="preserve">
+    <value>Last changed</value>
+  </data>
+  <data name="Users.PasswordStatus.Policy" xml:space="preserve">
+    <value>Expiration policy</value>
+  </data>
+  <data name="Users.PasswordStatus.PolicyExpiredHint" xml:space="preserve">
+    <value>The password reached the expiration date of the password expiration policy. The user must change it at the next sign-in.</value>
+  </data>
+  <data name="Users.PasswordStatus.TemporaryPasswordExpiredHint" xml:space="preserve">
+    <value>The temporary password issued by an administrator has expired and is refused at sign-in. Set a new password or send a password reset email.</value>
+  </data>
+  <data name="Users.PasswordStatus.TemporaryPasswordHint" xml:space="preserve">
+    <value>An administrator issued a temporary password. The user must change it at the next sign-in.</value>
+  </data>
+  <data name="Users.PasswordStatus.Title" xml:space="preserve">
+    <value>Password</value>
+  </data>
+  <data name="Users.PasswordStatus.Valid" xml:space="preserve">
+    <value>Valid</value>
+  </data>
+  <data name="Users.PasswordStatus.ValidUntil" xml:space="preserve">
+    <value>Valid until</value>
+  </data>
   <data name="Users.Picture.Change" xml:space="preserve">
     <value>Change profile picture</value>
   </data>
@@ -3127,6 +3160,12 @@
   </data>
   <data name="Users.Status.TemporaryPassword" xml:space="preserve">
     <value>Temporary password</value>
+  </data>
+  <data name="Users.Status.TemporaryPasswordExpired" xml:space="preserve">
+    <value>Temporary password expired</value>
+  </data>
+  <data name="Users.Status.PasswordChangeRequired" xml:space="preserve">
+    <value>Password change required</value>
   </data>
   <data name="Users.Status.HasSignedIn" xml:space="preserve">
     <value>Has signed in</value>

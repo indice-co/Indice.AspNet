@@ -6,17 +6,18 @@ import { LucideSave } from '@lucide/angular';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuthService } from 'src/app/core/services/auth.service';
 import {
-  BasicClaimInfo, ClaimTypeInfo, IdentityApiService, MfaPolicy, PasswordExpirationPolicy, SingleUserInfo, UpdateUserRequest
+  BasicClaimInfo, ClaimTypeInfo, IdentityApiService, MfaPolicy, PasswordExpirationPolicy, PasswordExpirationReason, SingleUserInfo, UpdateUserRequest
 } from 'src/app/core/services/identity-api.service';
+import { StatusBadgeComponent } from 'src/app/ui/badges/badges';
 import { ToastService } from 'src/app/ui/toast/toast.service';
 import { ClaimValueInputComponent } from '../claim-value-input.component';
 import { UserStore } from '../user-store';
-import { MFA_POLICIES, PASSWORD_EXPIRATION_POLICIES, claimValueValidators } from '../user-utils';
+import { MFA_POLICIES, PASSWORD_EXPIRATION_POLICIES, claimValueValidators, passwordExpirationReason } from '../user-utils';
 
 /** Account fields of the user plus the claims every user is required to have. */
 @Component({
   selector: 'app-user-details',
-  imports: [DatePipe, ReactiveFormsModule, TranslatePipe, ClaimValueInputComponent, LucideSave],
+  imports: [DatePipe, ReactiveFormsModule, TranslatePipe, ClaimValueInputComponent, StatusBadgeComponent, LucideSave],
   template: `
     @if (store.user(); as user) {
       <form [formGroup]="form" (ngSubmit)="save()" class="grid gap-6 xl:grid-cols-[1fr_20rem]">
@@ -116,15 +117,38 @@ import { MFA_POLICIES, PASSWORD_EXPIRATION_POLICIES, claimValueValidators } from
           }
         </div>
 
-        <aside class="panel h-fit p-5 text-sm">
-          <h2 class="mb-3 font-semibold">{{ 'Users.Details.Activity' | translate }}</h2>
-          <dl class="space-y-3">
-            <div><dt class="text-base-content/60">{{ 'Common.CreatedAt' | translate }}</dt><dd class="tabular">{{ user.createDate | date: 'medium' }}</dd></div>
-            <div><dt class="text-base-content/60">{{ 'Users.Fields.LastSignIn' | translate }}</dt>
-              <dd class="tabular">{{ user.lastSignInDate ? (user.lastSignInDate | date: 'medium') : ('Common.Never' | translate) }}</dd></div>
-            <div><dt class="text-base-content/60">{{ 'Users.Details.FailedAttempts' | translate }}</dt><dd class="tabular">{{ user.accessFailedCount ?? 0 }}</dd></div>
-            <div><dt class="text-base-content/60">{{ 'Users.Details.Lockout' | translate }}</dt><dd>{{ (user.lockoutEnabled ? 'Common.Enabled' : 'Common.Disabled') | translate }}</dd></div>
-          </dl>
+        <aside class="h-fit space-y-6">
+          <section class="panel p-5 text-sm">
+            <h2 class="mb-3 font-semibold">{{ 'Users.Details.Activity' | translate }}</h2>
+            <dl class="space-y-3">
+              <div><dt class="text-base-content/60">{{ 'Common.CreatedAt' | translate }}</dt><dd class="tabular">{{ user.createDate | date: 'medium' }}</dd></div>
+              <div><dt class="text-base-content/60">{{ 'Users.Fields.LastSignIn' | translate }}</dt>
+                <dd class="tabular">{{ user.lastSignInDate ? (user.lastSignInDate | date: 'medium') : ('Common.Never' | translate) }}</dd></div>
+              <div><dt class="text-base-content/60">{{ 'Users.Details.FailedAttempts' | translate }}</dt><dd class="tabular">{{ user.accessFailedCount ?? 0 }}</dd></div>
+              <div><dt class="text-base-content/60">{{ 'Users.Details.Lockout' | translate }}</dt><dd>{{ (user.lockoutEnabled ? 'Common.Enabled' : 'Common.Disabled') | translate }}</dd></div>
+            </dl>
+          </section>
+
+          <section class="panel p-5 text-sm">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 class="font-semibold">{{ 'Users.PasswordStatus.Title' | translate }}</h2>
+              @if (passwordReason(user); as reason) {
+                <app-status-badge [tone]="reason.tone">{{ reason.label | translate }}</app-status-badge>
+              } @else {
+                <app-status-badge tone="success">{{ 'Users.PasswordStatus.Valid' | translate }}</app-status-badge>
+              }
+            </div>
+            @if (passwordReason(user); as reason) {
+              <div role="alert" class="alert alert-soft mb-3 text-xs" [class]="reason.alertClass">{{ reason.hint | translate }}</div>
+            }
+            <dl class="space-y-3">
+              <div><dt class="text-base-content/60">{{ passwordDateLabel(user) | translate }}</dt>
+                <dd class="tabular">{{ user.passwordExpirationDate ? (user.passwordExpirationDate | date: 'medium') : ('Common.Never' | translate) }}</dd></div>
+              <div><dt class="text-base-content/60">{{ 'Users.PasswordStatus.LastChanged' | translate }}</dt>
+                <dd class="tabular">{{ user.lastPasswordChangeDate ? (user.lastPasswordChangeDate | date: 'medium') : ('Common.Never' | translate) }}</dd></div>
+              <div><dt class="text-base-content/60">{{ 'Users.PasswordStatus.Policy' | translate }}</dt><dd>{{ passwordPolicyLabel(user) | translate }}</dd></div>
+            </dl>
+          </section>
         </aside>
       </form>
     } @else {
@@ -143,6 +167,7 @@ export class UserDetailsComponent {
   protected readonly canEdit = inject(AuthService).isAdminUIUsersWriter();
   protected readonly mfaPolicies = MFA_POLICIES;
   protected readonly passwordPolicies = PASSWORD_EXPIRATION_POLICIES;
+  protected readonly passwordReason = passwordExpirationReason;
   protected readonly saving = signal(false);
   protected readonly showBypass = signal(false);
   protected readonly requiredClaims = signal<ClaimTypeInfo[]>([]);
@@ -177,6 +202,24 @@ export class UserDetailsComponent {
 
   protected invalid(control: AbstractControl | undefined): boolean {
     return !!control && control.invalid && control.touched;
+  }
+
+  /** Translation key of the label of the password expiration date. */
+  protected passwordDateLabel(user: SingleUserInfo): string {
+    switch (user.passwordExpirationReason) {
+      case PasswordExpirationReason.TemporaryPasswordExpired:
+      case PasswordExpirationReason.PolicyExpired:
+        return 'Users.PasswordStatus.ExpiredOn';
+      case PasswordExpirationReason.TemporaryPassword:
+        return 'Users.PasswordStatus.ValidUntil';
+      default:
+        return 'Users.PasswordStatus.ExpiresOn';
+    }
+  }
+
+  /** Translation key of the saved password expiration policy of the user. */
+  protected passwordPolicyLabel(user: SingleUserInfo): string {
+    return this.passwordPolicies.find(policy => policy.value === user.passwordExpirationPolicy)?.label ?? 'Users.Details.NotSet';
   }
 
   protected save(): void {

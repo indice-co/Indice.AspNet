@@ -16837,6 +16837,13 @@ export enum PasswordExpirationPolicy {
     Never = "Never",
 }
 
+export enum PasswordExpirationReason {
+    TemporaryPassword = "TemporaryPassword",
+    TemporaryPasswordExpired = "TemporaryPasswordExpired",
+    PolicyExpired = "PolicyExpired",
+    ChangeRequired = "ChangeRequired",
+}
+
 export class PasswordOptions implements IPasswordOptions {
     requiredLength?: number;
     requiredUniqueChars?: number;
@@ -18844,6 +18851,10 @@ export class SingleUserInfo implements ISingleUserInfo {
     lastSignInDate?: Date | undefined;
     passwordExpirationDate?: Date | undefined;
     passwordIsTemporary?: boolean;
+    passwordChangeRequired?: boolean;
+    lastPasswordChangeDate?: Date | undefined;
+    isPasswordExpired?: boolean;
+    passwordExpirationReason?: PasswordExpirationReason | undefined;
 
     constructor(data?: ISingleUserInfo) {
         if (data) {
@@ -18885,6 +18896,10 @@ export class SingleUserInfo implements ISingleUserInfo {
             this.lastSignInDate = _data["lastSignInDate"] ? new Date(_data["lastSignInDate"].toString()) : undefined as any;
             this.passwordExpirationDate = _data["passwordExpirationDate"] ? new Date(_data["passwordExpirationDate"].toString()) : undefined as any;
             this.passwordIsTemporary = _data["passwordIsTemporary"];
+            this.passwordChangeRequired = _data["passwordChangeRequired"];
+            this.lastPasswordChangeDate = _data["lastPasswordChangeDate"] ? new Date(_data["lastPasswordChangeDate"].toString()) : undefined as any;
+            this.isPasswordExpired = _data["isPasswordExpired"];
+            this.passwordExpirationReason = _data["passwordExpirationReason"];
         }
     }
 
@@ -18926,6 +18941,10 @@ export class SingleUserInfo implements ISingleUserInfo {
         data["lastSignInDate"] = this.lastSignInDate ? this.lastSignInDate.toISOString() : undefined as any;
         data["passwordExpirationDate"] = this.passwordExpirationDate ? this.passwordExpirationDate.toISOString() : undefined as any;
         data["passwordIsTemporary"] = this.passwordIsTemporary;
+        data["passwordChangeRequired"] = this.passwordChangeRequired;
+        data["lastPasswordChangeDate"] = this.lastPasswordChangeDate ? this.lastPasswordChangeDate.toISOString() : undefined as any;
+        data["isPasswordExpired"] = this.isPasswordExpired;
+        data["passwordExpirationReason"] = this.passwordExpirationReason;
         return data;
     }
 }
@@ -18952,6 +18971,10 @@ export interface ISingleUserInfo {
     lastSignInDate?: Date | undefined;
     passwordExpirationDate?: Date | undefined;
     passwordIsTemporary?: boolean;
+    passwordChangeRequired?: boolean;
+    lastPasswordChangeDate?: Date | undefined;
+    isPasswordExpired?: boolean;
+    passwordExpirationReason?: PasswordExpirationReason | undefined;
 }
 
 export enum SubjectFilterMode {
@@ -20440,6 +20463,10 @@ export class UserInfo implements IUserInfo {
     lastSignInDate?: Date | undefined;
     passwordExpirationDate?: Date | undefined;
     passwordIsTemporary?: boolean;
+    passwordChangeRequired?: boolean;
+    lastPasswordChangeDate?: Date | undefined;
+    isPasswordExpired?: boolean;
+    passwordExpirationReason?: PasswordExpirationReason | undefined;
 
     constructor(data?: IUserInfo) {
         if (data) {
@@ -20478,6 +20505,10 @@ export class UserInfo implements IUserInfo {
             this.lastSignInDate = _data["lastSignInDate"] ? new Date(_data["lastSignInDate"].toString()) : undefined as any;
             this.passwordExpirationDate = _data["passwordExpirationDate"] ? new Date(_data["passwordExpirationDate"].toString()) : undefined as any;
             this.passwordIsTemporary = _data["passwordIsTemporary"];
+            this.passwordChangeRequired = _data["passwordChangeRequired"];
+            this.lastPasswordChangeDate = _data["lastPasswordChangeDate"] ? new Date(_data["lastPasswordChangeDate"].toString()) : undefined as any;
+            this.isPasswordExpired = _data["isPasswordExpired"];
+            this.passwordExpirationReason = _data["passwordExpirationReason"];
         }
     }
 
@@ -20516,6 +20547,10 @@ export class UserInfo implements IUserInfo {
         data["lastSignInDate"] = this.lastSignInDate ? this.lastSignInDate.toISOString() : undefined as any;
         data["passwordExpirationDate"] = this.passwordExpirationDate ? this.passwordExpirationDate.toISOString() : undefined as any;
         data["passwordIsTemporary"] = this.passwordIsTemporary;
+        data["passwordChangeRequired"] = this.passwordChangeRequired;
+        data["lastPasswordChangeDate"] = this.lastPasswordChangeDate ? this.lastPasswordChangeDate.toISOString() : undefined as any;
+        data["isPasswordExpired"] = this.isPasswordExpired;
+        data["passwordExpirationReason"] = this.passwordExpirationReason;
         return data;
     }
 }
@@ -20543,6 +20578,10 @@ export interface IUserInfo {
     lastSignInDate?: Date | undefined;
     passwordExpirationDate?: Date | undefined;
     passwordIsTemporary?: boolean;
+    passwordChangeRequired?: boolean;
+    lastPasswordChangeDate?: Date | undefined;
+    isPasswordExpired?: boolean;
+    passwordExpirationReason?: PasswordExpirationReason | undefined;
 }
 
 export class UserInfoResultSet implements IUserInfoResultSet {

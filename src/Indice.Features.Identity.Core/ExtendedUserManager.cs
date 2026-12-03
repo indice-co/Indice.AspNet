@@ -124,6 +124,48 @@ public partial class ExtendedUserManager<TUser> : UserManager<TUser> where TUser
     }
 
     /// <inheritdoc />
+    public override async Task<IdentityResult> AddToRoleAsync(TUser user, string role) {
+        var result = await base.AddToRoleAsync(user, role);
+        await PublishRolesChangedEvents(result, user, UserRoleChangeType.Added, [role]);
+        return result;
+    }
+
+    /// <inheritdoc />
+    public override async Task<IdentityResult> AddToRolesAsync(TUser user, IEnumerable<string> roles) {
+        ArgumentNullException.ThrowIfNull(roles);
+        var roleNames = roles.ToArray();
+        var result = await base.AddToRolesAsync(user, roleNames);
+        await PublishRolesChangedEvents(result, user, UserRoleChangeType.Added, roleNames);
+        return result;
+    }
+
+    /// <inheritdoc />
+    public override async Task<IdentityResult> RemoveFromRoleAsync(TUser user, string role) {
+        var result = await base.RemoveFromRoleAsync(user, role);
+        await PublishRolesChangedEvents(result, user, UserRoleChangeType.Removed, [role]);
+        return result;
+    }
+
+    /// <inheritdoc />
+    public override async Task<IdentityResult> RemoveFromRolesAsync(TUser user, IEnumerable<string> roles) {
+        ArgumentNullException.ThrowIfNull(roles);
+        var roleNames = roles.ToArray();
+        var result = await base.RemoveFromRolesAsync(user, roleNames);
+        await PublishRolesChangedEvents(result, user, UserRoleChangeType.Removed, roleNames);
+        return result;
+    }
+
+    private async Task PublishRolesChangedEvents(IdentityResult result, TUser user, UserRoleChangeType changeType, IEnumerable<string> roles) {
+        if (!result.Succeeded) {
+            return;
+        }
+        var userContext = UserEventContext.InitializeFromUser(user);
+        foreach (var role in roles.Distinct()) {
+            await _eventService.Publish(new UserRolesChangedEvent(userContext, changeType, role));
+        }
+    }
+
+    /// <inheritdoc />
     public override Task<IdentityResult> UpdateAsync(TUser user) => UpdateAsync(new UserUpdateOptions(user: user, bypassEmailAsUserNamePolicy: false, previousUser: null));
 
     /// <summary>Updates the specified user in the backing store.</summary>
@@ -143,7 +185,13 @@ public partial class ExtendedUserManager<TUser> : UserManager<TUser> where TUser
         }
 
         if (result.Succeeded && options.previousUser != null) {
-            await _eventService.Publish(new UserUpdatedEvent(options.previousUser, UserEventContext.InitializeFromUser(user)));
+            var currentUser = UserEventContext.InitializeFromUser(user);
+            await _eventService.Publish(new UserUpdatedEvent(options.previousUser, currentUser));
+            if (options.previousUser.Admin != user.Admin) {
+                await _eventService.Publish(new UserRolesChangedEvent(currentUser,
+                    user.Admin ? UserRoleChangeType.Added : UserRoleChangeType.Removed,
+                    UserRolesChangedEvent.GlobalAdminRole, isGlobalAdmin: true));
+            }
         }
 
         return result;

@@ -1095,6 +1095,9 @@
   <data name="dashboard.other" xml:space="preserve">
     <value>Λοιπά</value>
   </data>
+  <data name="dashboard.emptyGroup" xml:space="preserve">
+    <value>Κενό</value>
+  </data>
   <data name="dashboard.noData" xml:space="preserve">
     <value>Δεν υπάρχουν δεδομένα ακόμη.</value>
   </data>

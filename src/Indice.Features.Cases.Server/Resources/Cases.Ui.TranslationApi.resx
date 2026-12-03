@@ -1095,6 +1095,9 @@
   <data name="dashboard.other" xml:space="preserve">
     <value>Other</value>
   </data>
+  <data name="dashboard.emptyGroup" xml:space="preserve">
+    <value>Empty</value>
+  </data>
   <data name="dashboard.noData" xml:space="preserve">
     <value>No data yet.</value>
   </data>

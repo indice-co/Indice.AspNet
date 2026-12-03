@@ -43,6 +43,9 @@ export const PASSWORD_EXPIRATION_REASONS: Record<PasswordExpirationReason, Passw
   },
   [PasswordExpirationReason.ChangeRequired]: {
     label: 'Users.Status.PasswordChangeRequired', hint: 'Users.PasswordStatus.ChangeRequiredHint', tone: 'warning', alertClass: 'alert-warning'
+  },
+  [PasswordExpirationReason.PasswordSetupRequired]: {
+    label: 'Users.Status.PasswordSetRequired', hint: 'Users.PasswordStatus.SetRequiredHint', tone: 'warning', alertClass: 'alert-warning'
   }
 };
 

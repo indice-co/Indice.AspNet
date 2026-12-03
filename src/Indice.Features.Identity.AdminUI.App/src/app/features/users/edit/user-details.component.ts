@@ -134,6 +134,8 @@ import { MFA_POLICIES, PASSWORD_EXPIRATION_POLICIES, claimValueValidators, passw
               <h2 class="font-semibold">{{ 'Users.PasswordStatus.Title' | translate }}</h2>
               @if (passwordReason(user); as reason) {
                 <app-status-badge [tone]="reason.tone">{{ reason.label | translate }}</app-status-badge>
+              } @else if (!user.hasPassword) {
+                <app-status-badge tone="neutral">{{ 'Users.PasswordStatus.NoPassword' | translate }}</app-status-badge>
               } @else {
                 <app-status-badge tone="success">{{ 'Users.PasswordStatus.Valid' | translate }}</app-status-badge>
               }
@@ -141,11 +143,18 @@ import { MFA_POLICIES, PASSWORD_EXPIRATION_POLICIES, claimValueValidators, passw
             @if (passwordReason(user); as reason) {
               <div role="alert" class="alert alert-soft mb-3 text-xs" [class]="reason.alertClass">{{ reason.hint | translate }}</div>
             }
+            @if (!user.hasPassword) {
+              <p class="mb-3 text-base-content/65">{{ 'Users.PasswordStatus.NoPasswordHint' | translate }}</p>
+            }
             <dl class="space-y-3">
-              <div><dt class="text-base-content/60">{{ passwordDateLabel(user) | translate }}</dt>
-                <dd class="tabular">{{ user.passwordExpirationDate ? (user.passwordExpirationDate | date: 'medium') : ('Common.Never' | translate) }}</dd></div>
-              <div><dt class="text-base-content/60">{{ 'Users.PasswordStatus.LastChanged' | translate }}</dt>
-                <dd class="tabular">{{ user.lastPasswordChangeDate ? (user.lastPasswordChangeDate | date: 'medium') : ('Common.Never' | translate) }}</dd></div>
+              <div><dt class="text-base-content/60">{{ 'Users.Fields.Password' | translate }}</dt>
+                <dd>{{ (user.hasPassword ? 'Users.PasswordStatus.PasswordSet' : 'Users.PasswordStatus.NoPassword') | translate }}</dd></div>
+              @if (user.hasPassword) {
+                <div><dt class="text-base-content/60">{{ passwordDateLabel(user) | translate }}</dt>
+                  <dd class="tabular">{{ user.passwordExpirationDate ? (user.passwordExpirationDate | date: 'medium') : ('Common.Never' | translate) }}</dd></div>
+                <div><dt class="text-base-content/60">{{ 'Users.PasswordStatus.LastChanged' | translate }}</dt>
+                  <dd class="tabular">{{ user.lastPasswordChangeDate ? (user.lastPasswordChangeDate | date: 'medium') : ('Common.Never' | translate) }}</dd></div>
+              }
               <div><dt class="text-base-content/60">{{ 'Users.PasswordStatus.Policy' | translate }}</dt><dd>{{ passwordPolicyLabel(user) | translate }}</dd></div>
             </dl>
           </section>

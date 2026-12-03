@@ -110,7 +110,9 @@ import { ProfilePictureDialogComponent, ProfilePictureDialogData } from './profi
                     @if (user.email) {
                       <li><button type="button" [disabled]="isSelf()" (click)="sendPasswordReset()"><svg lucideMail class="size-4"></svg>{{ 'Users.Actions.SendPasswordReset' | translate }}</button></li>
                     }
-                    <li><button type="button" [disabled]="isSelf()" (click)="removePassword()"><svg lucideEraser class="size-4"></svg>{{ 'Users.Actions.RemovePassword' | translate }}</button></li>
+                    @if (user.hasPassword) {
+                      <li><button type="button" [disabled]="isSelf()" (click)="removePassword()"><svg lucideEraser class="size-4"></svg>{{ 'Users.Actions.RemovePassword' | translate }}</button></li>
+                    }
                     @if (!user.emailConfirmed) {
                       <li><button type="button" (click)="resendConfirmation()"><svg lucideSend class="size-4"></svg>{{ 'Users.Actions.ResendConfirmation' | translate }}</button></li>
                     }
@@ -234,7 +236,7 @@ export class UserEditComponent {
   protected removePassword(): void {
     const t = this._translate;
     this.confirmAndRun(t.instant('Users.Edit.RemovePasswordTitle'), t.instant('Users.Edit.RemovePasswordMessage', { name: this.label }), t.instant('Common.Remove'),
-      () => this._api.removePassword(this.store.id()), t.instant('Users.Edit.PasswordRemovedToast'), undefined, true);
+      () => this._api.removePassword(this.store.id()), t.instant('Users.Edit.PasswordRemovedToast'), () => this.store.reload(), true);
   }
 
   protected resendConfirmation(): void {

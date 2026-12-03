@@ -61,8 +61,11 @@ public class User : IdentityUser
     public virtual ICollection<UserDevice> Devices { get; } = new List<UserDevice>();
 
     /// <summary>Calculates the next date that the user must change his password.</summary>
-    /// <remarks>A temporary password keeps the expiration date it was issued with, regardless of the expiration policy.</remarks>
+    /// <remarks>A temporary password keeps the expiration date it was issued with, regardless of the expiration policy. A user without a password has nothing to expire.</remarks>
     public DateTimeOffset? CalculatePasswordExpirationDate() {
+        if (PasswordHash is null) {
+            return null;
+        }
         if (PasswordIsTemporary) {
             return PasswordExpirationDate;
         }

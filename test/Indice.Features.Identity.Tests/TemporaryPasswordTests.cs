@@ -361,24 +361,31 @@ public class TemporaryPasswordTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(false, false, null, null)]
-    [InlineData(false, false, 1, null)]
-    [InlineData(false, false, -1, PasswordExpirationReason.PolicyExpired)]
-    [InlineData(false, true, null, PasswordExpirationReason.ChangeRequired)]
-    [InlineData(false, true, 1, PasswordExpirationReason.ChangeRequired)]
-    [InlineData(false, true, -1, PasswordExpirationReason.PolicyExpired)]
-    [InlineData(true, true, null, PasswordExpirationReason.TemporaryPassword)]
-    [InlineData(true, true, 1, PasswordExpirationReason.TemporaryPassword)]
-    [InlineData(true, true, -1, PasswordExpirationReason.TemporaryPasswordExpired)]
-    public void UserInfo_DerivesPasswordExpirationReason(bool temporary, bool changeRequired, int? expiresInDays, PasswordExpirationReason? expected) {
+    [InlineData(true, false, false, null, null)]
+    [InlineData(true, false, false, 1, null)]
+    [InlineData(true, false, false, -1, PasswordExpirationReason.PolicyExpired)]
+    [InlineData(true, false, true, null, PasswordExpirationReason.ChangeRequired)]
+    [InlineData(true, false, true, 1, PasswordExpirationReason.ChangeRequired)]
+    [InlineData(true, false, true, -1, PasswordExpirationReason.PolicyExpired)]
+    [InlineData(true, true, true, null, PasswordExpirationReason.TemporaryPassword)]
+    [InlineData(true, true, true, 1, PasswordExpirationReason.TemporaryPassword)]
+    [InlineData(true, true, true, -1, PasswordExpirationReason.TemporaryPasswordExpired)]
+    [InlineData(false, false, false, null, null)]
+    [InlineData(false, false, false, 1, null)]
+    [InlineData(false, false, false, -1, PasswordExpirationReason.PasswordSetupRequired)]
+    [InlineData(false, false, true, null, PasswordExpirationReason.PasswordSetupRequired)]
+    [InlineData(false, false, true, 1, PasswordExpirationReason.PasswordSetupRequired)]
+    [InlineData(false, true, true, -1, PasswordExpirationReason.PasswordSetupRequired)]
+    public void UserInfo_DerivesPasswordExpirationReason(bool hasPassword, bool temporary, bool passwordExpired, int? expiresInDays, PasswordExpirationReason? expected) {
         var user = new BasicUserInfo {
+            HasPassword = hasPassword,
             PasswordIsTemporary = temporary,
-            PasswordChangeRequired = changeRequired,
+            PasswordExpired = passwordExpired,
             PasswordExpirationDate = expiresInDays.HasValue ? DateTimeOffset.UtcNow.AddDays(expiresInDays.Value) : null
         };
 
         Assert.Equal(expected, user.PasswordExpirationReason);
-        Assert.Equal(expected.HasValue, user.IsPasswordExpired);
+        Assert.Equal(expected.HasValue, user.PasswordChangeRequired);
     }
 
     [Fact]
@@ -399,6 +406,49 @@ public class TemporaryPasswordTests : IAsyncLifetime
             await ExpireTemporaryPasswordAsync(userManager, (await userManager.FindByIdAsync(userId))!);
         }
         await AssertPasswordExpirationReasonAsync(httpClient, userId, PasswordExpirationReason.TemporaryPasswordExpired);
+    }
+
+    [Fact]
+    public async Task RemovePasswordApi_ClearsExpiration_And_ReportsNoPassword() {
+        var (host, httpClient) = CreateHost(new() { ["IdentityOptions:Password:TemporaryPasswordLifetime"] = "1.00:00:00" });
+        string userId;
+        using (var scope = host.Services.CreateScope()) {
+            var userManager = scope.ServiceProvider.GetRequiredService<ExtendedUserManager<User>>();
+            var user = await CreateUserAsync(userManager, PasswordExpirationPolicy.Annually);
+            userId = user.Id;
+            await userManager.MarkPasswordAsTemporaryAsync(user, TestContext.Current.CancellationToken);
+        }
+        await AssertPasswordExpirationReasonAsync(httpClient, userId, PasswordExpirationReason.TemporaryPassword);
+
+        var response = await httpClient.DeleteAsync($"/api/users/{userId}/password", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await AssertPasswordExpirationReasonAsync(httpClient, userId, null);
+        using var json = JsonDocument.Parse(await httpClient.GetStringAsync($"/api/users/{userId}", TestContext.Current.CancellationToken));
+        Assert.False(json.RootElement.GetProperty("hasPassword").GetBoolean());
+        Assert.True(json.RootElement.TryGetProperty("passwordExpirationDate", out var expiration) is false || expiration.ValueKind == JsonValueKind.Null);
+        using var scope2 = host.Services.CreateScope();
+        var stored = await scope2.ServiceProvider.GetRequiredService<ExtendedUserManager<User>>().FindByIdAsync(userId);
+        Assert.NotNull(stored);
+        Assert.False(stored.PasswordIsTemporary);
+        Assert.False(stored.HasExpiredPassword(DateTime.UtcNow.AddYears(5)));
+    }
+
+    [Fact]
+    public async Task UsersApi_ReportsPasswordSetupRequired_ForUserWithoutPassword() {
+        var (host, httpClient) = CreateHost([]);
+        string userId;
+        using (var scope = host.Services.CreateScope()) {
+            var userManager = scope.ServiceProvider.GetRequiredService<ExtendedUserManager<User>>();
+            var id = Guid.NewGuid().ToString();
+            var user = new User($"{id}@indice.gr", id) { Email = $"{id}@indice.gr", EmailConfirmed = true, PasswordExpirationPolicy = PasswordExpirationPolicy.Annually };
+            Assert.True((await userManager.CreateAsync(user)).Succeeded);
+            userId = user.Id;
+            await AssertPasswordExpirationReasonAsync(httpClient, userId, null);
+            await userManager.SetPasswordExpiredAsync(user, true);
+        }
+
+        await AssertPasswordExpirationReasonAsync(httpClient, userId, PasswordExpirationReason.PasswordSetupRequired);
     }
 
     [Theory]
@@ -650,7 +700,7 @@ public class TemporaryPasswordTests : IAsyncLifetime
                 _ => null
             } : null;
             Assert.Equal(expected, reason);
-            Assert.Equal(expected.HasValue, user.GetProperty("isPasswordExpired").GetBoolean());
+            Assert.Equal(expected.HasValue, user.GetProperty("passwordChangeRequired").GetBoolean());
         }
     }
 

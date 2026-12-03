@@ -2933,11 +2933,23 @@
   <data name="Users.PasswordStatus.LastChanged" xml:space="preserve">
     <value>Τελευταία αλλαγή</value>
   </data>
+  <data name="Users.PasswordStatus.NoPassword" xml:space="preserve">
+    <value>Χωρίς κωδικό</value>
+  </data>
+  <data name="Users.PasswordStatus.NoPasswordHint" xml:space="preserve">
+    <value>Ο χρήστης δεν έχει κωδικό πρόσβασης και μπορεί να συνδεθεί μόνο μέσω εξωτερικού παρόχου ή μεθόδου χωρίς κωδικό. Ορίστε κωδικό για να ενεργοποιηθεί η σύνδεση με κωδικό.</value>
+  </data>
+  <data name="Users.PasswordStatus.PasswordSet" xml:space="preserve">
+    <value>Έχει οριστεί</value>
+  </data>
   <data name="Users.PasswordStatus.Policy" xml:space="preserve">
     <value>Πολιτική λήξης</value>
   </data>
   <data name="Users.PasswordStatus.PolicyExpiredHint" xml:space="preserve">
     <value>Ο κωδικός πρόσβασης έφτασε την ημερομηνία λήξης της πολιτικής λήξης κωδικών. Ο χρήστης πρέπει να τον αλλάξει στην επόμενη σύνδεση.</value>
+  </data>
+  <data name="Users.PasswordStatus.SetRequiredHint" xml:space="preserve">
+    <value>Ο χρήστης πρέπει να ορίσει κωδικό πρόσβασης στην επόμενη σύνδεση.</value>
   </data>
   <data name="Users.PasswordStatus.TemporaryPasswordExpiredHint" xml:space="preserve">
     <value>Ο προσωρινός κωδικός πρόσβασης που όρισε διαχειριστής έχει λήξει και δεν γίνεται δεκτός κατά τη σύνδεση. Ορίστε νέο κωδικό ή στείλτε email επαναφοράς κωδικού.</value>
@@ -3166,6 +3178,9 @@
   </data>
   <data name="Users.Status.PasswordChangeRequired" xml:space="preserve">
     <value>Απαιτείται αλλαγή κωδικού</value>
+  </data>
+  <data name="Users.Status.PasswordSetRequired" xml:space="preserve">
+    <value>Απαιτείται ορισμός κωδικού</value>
   </data>
   <data name="Users.Status.HasSignedIn" xml:space="preserve">
     <value>Έχει συνδεθεί</value>

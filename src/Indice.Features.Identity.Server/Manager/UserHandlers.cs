@@ -117,7 +117,8 @@ internal static class UserHandlers
                 LastSignInDate = user.LastSignInDate,
                 PasswordExpirationDate = user.PasswordExpirationDate,
                 PasswordIsTemporary = user.PasswordIsTemporary,
-                PasswordChangeRequired = user.PasswordExpired,
+                PasswordExpired = user.PasswordExpired,
+                HasPassword = user.PasswordHash != null,
                 LastPasswordChangeDate = user.LastPasswordChangeDate
             };
         if (expandClaims?.Length > 4) {
@@ -154,7 +155,8 @@ internal static class UserHandlers
                     LastSignInDate = user.LastSignInDate,
                     PasswordExpirationDate = user.PasswordExpirationDate,
                     PasswordIsTemporary = user.PasswordIsTemporary,
-                    PasswordChangeRequired = user.PasswordChangeRequired,
+                    PasswordExpired = user.PasswordExpired,
+                    HasPassword = user.HasPassword,
                     LastPasswordChangeDate = user.LastPasswordChangeDate,
                     Claims = UserInfo.MergeClaims(user.Claims, claimType, ct.ClaimValue)
                 };
@@ -197,7 +199,8 @@ internal static class UserHandlers
                 LastSignInDate = user.LastSignInDate,
                 PasswordExpirationDate = user.PasswordExpirationDate,
                 PasswordIsTemporary = user.PasswordIsTemporary,
-                PasswordChangeRequired = user.PasswordExpired,
+                PasswordExpired = user.PasswordExpired,
+                HasPassword = user.PasswordHash != null,
                 LastPasswordChangeDate = user.LastPasswordChangeDate,
                 Claims = user.Claims.Select(claim => new ClaimInfo {
                     Id = claim.Id,
@@ -376,7 +379,8 @@ internal static class UserHandlers
             PasswordExpirationDate = user.PasswordExpirationDate,
             PasswordExpirationPolicy = user.PasswordExpirationPolicy,
             PasswordIsTemporary = user.PasswordIsTemporary,
-            PasswordChangeRequired = user.PasswordExpired,
+            PasswordExpired = user.PasswordExpired,
+            HasPassword = user.PasswordHash != null,
             LastPasswordChangeDate = user.LastPasswordChangeDate,
             UserName = user.UserName,
             Blocked = user.Blocked,

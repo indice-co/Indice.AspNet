@@ -5,6 +5,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.67.0]
+### Fixed
+- A user without a password no longer gets a password expiration date. `User.CalculatePasswordExpirationDate()` returns `null`
+  when `PasswordHash` is `null`, so removing the password of a user (`DELETE /api/users/{userId}/password`) now clears
+  `User.PasswordExpirationDate`. Before, the date was recalculated from the password expiration policy, so a user who signs in
+  only with an external provider or a passwordless method was sent to the password expired page once that date passed.
+
+> [!NOTE]
+> **Optional data clean up.** Users whose password was removed before this version can still have a `PasswordExpirationDate`.
+> Saving such a user clears it, or you can clear it for every user with the script below. The `PasswordExpired` flag is not
+> changed: a user without a password and `PasswordExpired = true` must still set a password at the next sign-in, for example
+> users migrated without their password hashes. If you relied on a past expiration date to make migrated users set a password,
+> set `PasswordExpired` for them **before** you run the script.
+
+SQL Server:
+```tsql
+-- Optional: keep forcing users without a password to set one when their expiration date has passed.
+-- UPDATE [auth].[User] SET [PasswordExpired] = 1
+-- WHERE [PasswordHash] IS NULL AND [PasswordExpirationDate] <= SYSDATETIMEOFFSET();
+
+UPDATE [auth].[User] SET [PasswordExpirationDate] = NULL
+WHERE [PasswordHash] IS NULL AND [PasswordExpirationDate] IS NOT NULL;
+GO
+```
+
+PostgreSQL:
+```sql
+-- Optional: keep forcing users without a password to set one when their expiration date has passed.
+-- UPDATE auth."User" SET "PasswordExpired" = true
+-- WHERE "PasswordHash" IS NULL AND "PasswordExpirationDate" <= now();
+
+UPDATE auth."User" SET "PasswordExpirationDate" = NULL
+WHERE "PasswordHash" IS NULL AND "PasswordExpirationDate" IS NOT NULL;
+```
+
 ## [8.66.0]
 ### Security
 - Password reset emails are now limited per user, to stop mass reset emails being sent to one account. Both the forgot

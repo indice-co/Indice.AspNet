@@ -13,5 +13,10 @@ public enum PasswordExpirationReason
     /// <summary>The current password has passed the <see cref="BasicUserInfo.PasswordExpirationDate"/> calculated from the password expiration policy.</summary>
     PolicyExpired,
     /// <summary>The user is forced to change the password at the next sign-in, i.e. by an administrator or because the password was found to be blacklisted.</summary>
-    ChangeRequired
+    ChangeRequired,
+    /// <summary>
+    /// The user has no password but is required to change it, either explicitly or because <see cref="BasicUserInfo.PasswordExpirationDate"/> has passed, so a password must be set at the next sign-in. 
+    /// This is typically the state of users migrated without their password hashes.
+    /// </summary>
+    PasswordSetupRequired
 }

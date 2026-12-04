@@ -76,6 +76,6 @@ export const STATUS_FILTERS: StatusFilter[] = [
   { param: 'emailConfirmed', label: 'Users.Filters.Email', yes: 'Users.Status.EmailVerified', no: 'Users.Status.EmailUnverified', yesTone: 'success', noTone: 'warning' },
   { param: 'phoneNumberConfirmed', label: 'Users.Filters.Phone', yes: 'Users.Status.PhoneVerified', no: 'Users.Status.PhoneUnverified', yesTone: 'success', noTone: 'warning' },
   { param: 'twoFactorEnabled', label: 'Users.Filters.Mfa', yes: 'Users.Status.MfaEnabled', no: 'Users.Status.MfaDisabled', yesTone: 'success', noTone: 'neutral' },
-  { param: 'passwordExpired', label: 'Users.Filters.PasswordExpired', yes: 'Users.Status.PasswordExpired', no: 'Users.Status.PasswordNotExpired', yesTone: 'warning', noTone: 'neutral' },
+  { param: 'passwordExpired', label: 'Users.Filters.PasswordExpired', yes: 'Users.Status.PasswordExpired', no: 'Users.Status.PasswordNotExpired', yesTone: 'info', noTone: 'neutral' },
   { param: 'signedIn', label: 'Users.Filters.SignedIn', yes: 'Users.Status.HasSignedIn', no: 'Users.Status.NeverSignedIn', yesTone: 'success', noTone: 'neutral' }
 ];

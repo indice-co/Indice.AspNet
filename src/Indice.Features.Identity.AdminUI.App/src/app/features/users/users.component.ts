@@ -122,10 +122,9 @@ export const USERS_REFRESH_SCOPE = 'users';
                       @if (user.isLocked) { <app-status-badge tone="warning">{{ 'Users.Status.Locked' | translate }}</app-status-badge> }
                       @if (user.isAdmin) { <app-status-badge tone="primary">{{ 'Users.Status.Admin' | translate }}</app-status-badge> }
                       @if (user.twoFactorEnabled) { <app-status-badge tone="success">{{ 'Users.Status.Mfa' | translate }}</app-status-badge> }
-                      @if (user.isPasswordExpired) { <app-status-badge tone="warning">{{ 'Users.Status.PasswordExpired' | translate }}</app-status-badge> }
                       @if (!user.emailConfirmed) { <app-status-badge tone="warning">{{ 'Users.Status.EmailUnverified' | translate }}</app-status-badge> }
                       @if (user.phoneNumber && !user.phoneNumberConfirmed) { <app-status-badge tone="neutral">{{ 'Users.Status.PhoneUnverified' | translate }}</app-status-badge> }
-                      @if (!user.blocked && !user.isLocked && !user.isAdmin && !user.twoFactorEnabled && !user.isPasswordExpired && user.emailConfirmed && (!user.phoneNumber || user.phoneNumberConfirmed)) {
+                      @if (!user.blocked && !user.isLocked && !user.isAdmin && !user.twoFactorEnabled && user.emailConfirmed && (!user.phoneNumber || user.phoneNumberConfirmed)) {
                         <app-status-badge tone="success">{{ 'Users.Status.Active' | translate }}</app-status-badge>
                       }
                     </div>

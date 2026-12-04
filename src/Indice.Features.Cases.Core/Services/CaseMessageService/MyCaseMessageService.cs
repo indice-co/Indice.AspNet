@@ -87,7 +87,7 @@ internal class MyCaseMessageService : BaseCaseMessageService, IMyCaseMessageServ
             .Where(DbCase.CustomerChannelPredicate())
             .FirstOrDefaultAsync();
         if (@case == null) {
-            throw new ArgumentNullException(nameof(caseId), "Case not found");
+            throw new BusinessException("Case not found.");
         }
         return @case;
     }

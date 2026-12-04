@@ -842,8 +842,14 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
             return true;
         }
         var addedBy = AuditMeta.Create(user);
-        DbContext.CaseCoOwners.Add(new DbCoownsCase { Id = Guid.NewGuid(), CaseId = caseId, CoOwner = coOwner, AddedBy = addedBy });
-        await DbContext.SaveChangesAsync();
+        var entry = DbContext.CaseCoOwners.Add(new DbCoownsCase { Id = Guid.NewGuid(), CaseId = caseId, CoOwner = coOwner, AddedBy = addedBy });
+        try {
+            await DbContext.SaveChangesAsync();
+        } catch (DbUpdateException exception) when (exception.InnerException?.Message.Contains("IX_CaseCoOwner_CaseId_CoOwnerUserId", StringComparison.OrdinalIgnoreCase) == true) {
+            // Another request added the same co-owner in the meantime, and the unique index refused this one.
+            entry.State = EntityState.Detached;
+            return true;
+        }
         await _platformEventService.Publish(new CaseCoOwnerAddedEvent { CaseId = caseId, UserId = coOwner.UserId, Permission = coOwner.Permission, AddedBy = addedBy });
         return true;
     }

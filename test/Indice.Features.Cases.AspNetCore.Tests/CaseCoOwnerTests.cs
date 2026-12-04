@@ -27,6 +27,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Localization;
@@ -94,6 +95,38 @@ public class CaseCoOwnerTests : IAsyncDisposable
         Assert.Equal("Smith", row.CoOwner.LastName);
         await events.Received(1).Publish(Arg.Any<CaseCoOwnerAddedEvent>());
         await events.Received(1).Publish(Arg.Is<IPlatformEvent>(e => IsPermissionChangedEvent(e, _submittedId, "co-1", ContactPermission.Contributor)));
+    }
+
+    [Fact]
+    public async Task Assign_that_loses_to_a_simultaneous_add_of_the_same_user_succeeds() {
+        var rival = new RivalSave();
+        _sqlServerOptions = new DbContextOptionsBuilder<CasesDbContext>().UseSqlServer(SqlServerConnectionString(Guid.NewGuid().ToString())).Options;
+        await using var db = new CasesDbContext(new DbContextOptionsBuilder<CasesDbContext>(_sqlServerOptions).AddInterceptors(rival).Options);
+        await db.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+        await db.AddCoOwnerUniqueIndexAsync();
+        await Seed(db);
+        var events = Substitute.For<IPlatformEventService>();
+        var service = CreateAdminService(db, events);
+
+        // another request adds the same user after this one has read that the user is not a co-owner yet
+        rival.BeforeSave = async () => {
+            await using var other = new CasesDbContext(_sqlServerOptions);
+            other.CaseCoOwners.Add(CoOwner(_submittedId, "co-1", ContactPermission.Reader));
+            await other.SaveChangesAsync();
+        };
+        Assert.True(await service.AssignCoOwner(BackOfficeUser, _submittedId, new ContactMeta { UserId = "co-1", Permission = ContactPermission.Reader }));
+
+        Assert.Single(await db.CaseCoOwners.AsNoTracking().Where(x => x.CaseId == _submittedId).ToListAsync(TestContext.Current.CancellationToken));
+        await events.DidNotReceive().Publish(Arg.Any<CaseCoOwnerAddedEvent>());
+        // the refused row is not left behind for a later save to try again
+        Assert.DoesNotContain(db.ChangeTracker.Entries(), e => e.State == EntityState.Added);
+
+        // an insert that fails for any other reason is still an error
+        rival.BeforeSave = async () => {
+            await using var other = new CasesDbContext(_sqlServerOptions);
+            await other.Cases.Where(c => c.Id == _draftId).ExecuteDeleteAsync();
+        };
+        await Assert.ThrowsAsync<DbUpdateException>(() => service.AssignCoOwner(BackOfficeUser, _draftId, new ContactMeta { UserId = "co-1" }));
     }
 
     [Fact]
@@ -223,7 +256,11 @@ public class CaseCoOwnerTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Get, $"/my/cases/{_submittedId}?includeAttachmentData=false")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Get, $"/my/cases/{_draftId}/attachments")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Get, $"/my/cases/{_submittedId}/co-owners")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Send(client, Stranger, HttpMethod.Get, $"/my/cases/{Guid.NewGuid()}?includeAttachmentData=false")).StatusCode);
+        // a case that does not exist answers the same, so the answer does not tell whether a case exists
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Get, $"/my/cases/{Guid.NewGuid()}?includeAttachmentData=false")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Put, $"/my/cases/{Guid.NewGuid()}", new { data = new { name = "stranger" } })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Upload(client, Stranger, Guid.NewGuid())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Get, $"/my/cases/{Guid.NewGuid()}/download")).StatusCode);
 
         // the list holds the cases one owns and the ones one co-owns, at any permission (drafts are left out by default)
         // Checked on SQL Server only: the in-memory provider cannot run the rejection reason part of the list projection.
@@ -242,6 +279,11 @@ public class CaseCoOwnerTests : IAsyncDisposable
             var db = scope.ServiceProvider.GetRequiredService<CasesDbContext>();
             Assert.False(await db.Cases.AnyAsync(c => c.Id == _draftId, TestContext.Current.CancellationToken));
             Assert.False(await db.CaseCoOwners.AnyAsync(c => c.CaseId == _draftId, TestContext.Current.CancellationToken));
+
+            // The access of the other participants is remembered for a few minutes, so their requests still reach the discarded case.
+            Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, Contributor, HttpMethod.Put, $"/my/cases/{_draftId}", new { data = new { name = "contributor" } })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await Upload(client, Contributor, _draftId)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await Send(client, Reader, HttpMethod.Get, $"/my/cases/{_draftId}/download")).StatusCode);
         }
     }
 
@@ -527,6 +569,21 @@ public class CaseCoOwnerTests : IAsyncDisposable
         public async Task Publish(IPlatformEvent @event) {
             Published.Add(@event);
             await _inner.Publish(@event);
+        }
+    }
+
+    /// <summary>Runs <see cref="BeforeSave"/> once, right before the next save, the way a request that got there first would.</summary>
+    private sealed class RivalSave : SaveChangesInterceptor
+    {
+        public Func<Task>? BeforeSave { get; set; }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default) {
+            var beforeSave = BeforeSave;
+            BeforeSave = null;
+            if (beforeSave is not null) {
+                await beforeSave();
+            }
+            return result;
         }
     }
 

@@ -126,10 +126,13 @@ internal static class MyCasesHandlers
     /// <param name="caseTemplateService"></param>
     /// <param name="casePdfService"></param>
     /// <param name="platformEventService"></param>
-    public static async Task<FileContentHttpResult> DownloadMyCasePdf(Guid caseId, IMyCaseService myCaseService, ICaseTemplateService caseTemplateService, ICasePdfService casePdfService, IPlatformEventService platformEventService) {
+    public static async Task<Results<FileContentHttpResult, NotFound>> DownloadMyCasePdf(Guid caseId, IMyCaseService myCaseService, ICaseTemplateService caseTemplateService, ICasePdfService casePdfService, IPlatformEventService platformEventService) {
         var @case = await myCaseService.GetCaseById(caseId);
-        var file = await CreatePdf(@case!, caseTemplateService, casePdfService);
-        var fileName = $"{@case!.CaseType.Code}-{DateTimeOffset.UtcNow.Date:dd-MM-yyyy}.pdf";
+        if (@case is null) {
+            return TypedResults.NotFound();
+        }
+        var file = await CreatePdf(@case, caseTemplateService, casePdfService);
+        var fileName = $"{@case.CaseType.Code}-{DateTimeOffset.UtcNow.Date:dd-MM-yyyy}.pdf";
         await platformEventService.Publish(new CaseDownloadedEvent(@case, CasesCoreConstants.Channels.External));
         return TypedResults.File(file, MediaTypeNames.Application.Pdf, fileName);
     }

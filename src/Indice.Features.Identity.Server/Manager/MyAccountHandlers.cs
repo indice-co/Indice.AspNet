@@ -217,7 +217,7 @@ internal static partial class MyAccountHandlers
         }
         var smsService = smsServiceFactory.Create(request.DeliveryChannel!) ?? throw new Exception($"No concrete implementation of {nameof(ISmsService)} is registered.");
         var token = await userManager.GenerateChangePhoneNumberTokenAsync(user, request.PhoneNumber!);
-        await smsService.SendAsync(request.PhoneNumber!, string.Empty, userManager.MessageDescriber.PhoneNumberVerificationMessage(token)); 
+        await smsService.SendAsync(request.PhoneNumber!, string.Empty, userManager.MessageDescriber.PhoneNumberVerificationMessage(token));
         return TypedResults.NoContent();
     }
 

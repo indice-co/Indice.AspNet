@@ -234,6 +234,7 @@ public class CustomGrantsIntegrationTests : IAsyncLifetime
                 ["IdentityOptions:User:Devices:DefaultAllowedRegisteredDevices"] = "20",
                 ["IdentityOptions:User:Devices:MaxAllowedRegisteredDevices"] = "40",
                 ["IdentityOptions:User:Devices:RequirePasswordAfterUserUpdate"] = "true",
+                ["IdentityOptions:ActionRateLimiter:MaxAttempts"] = "2",
                 ["Totp:EnableDeveloperTotp"] = "true"
             });
         });
@@ -242,6 +243,7 @@ public class CustomGrantsIntegrationTests : IAsyncLifetime
                     .AddSmsServiceNoop()
                     .AddPushNotificationServiceNoop()
                     .AddLocalization()
+                    .AddActionRateLimiter(ctx.Configuration)
                     .AddDbContext<ExtendedIdentityDbContext<User, Role>>(builder => builder.UseInMemoryDatabase(_identityDatabaseName));
             services.AddTransient<IUserRequirementProvider<User>, UserRequirementProviderNoOp>();
             services.AddIdentity<User, Role>()
@@ -374,6 +376,25 @@ public class CustomGrantsIntegrationTests : IAsyncLifetime
 
         Assert.False(tokenResponse.IsError, tokenResponse.ErrorDescription);
         Assert.False(string.IsNullOrWhiteSpace(tokenResponse.AccessToken));
+    }
+
+    [Fact]
+    public async Task Password_Grant_For_Unknown_UserName_Is_Locked_Out_After_Limit() {
+        var userName = $"{Guid.NewGuid()}@indice.gr";
+
+        var first = await LoginWithPasswordGrant(userName: userName, password: "xxxxxxx");
+        var second = await LoginWithPasswordGrant(userName: userName.ToUpperInvariant(), password: "xxxxxxx");
+        var third = await LoginWithPasswordGrant(userName: userName, password: "xxxxxxx");
+        var otherUserName = await LoginWithPasswordGrant(userName: $"{Guid.NewGuid()}@indice.gr", password: "xxxxxxx");
+        var knownUser = await LoginWithPasswordGrant(userName: TestUser.UserName!, password: "xxxxxxx");
+
+        Assert.Equal("107", first.ErrorDescription);
+        Assert.Equal("107", second.ErrorDescription);
+        Assert.Equal("104", third.ErrorDescription);
+        Assert.Equal("invalid_grant", third.Error);
+        Assert.Equal("107", otherUserName.ErrorDescription);
+        Assert.False(knownUser.IsError, knownUser.ErrorDescription);
+        Assert.Equal(3, _raisedEvents.OfType<ExtendedUserLoginFailureEvent>().Count(x => string.Equals(x.Username, userName, StringComparison.OrdinalIgnoreCase)));
     }
 
     [Fact]

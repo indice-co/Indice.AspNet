@@ -246,6 +246,26 @@ public class CaseCoOwnerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Back_office_delete_answers_differently_for_each_failure() {
+        using var host = await CreateHost(useSqlServer: true);
+        using (var scope = host.Services.CreateScope()) {
+            var db = scope.ServiceProvider.GetRequiredService<CasesDbContext>();
+            await db.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+            await Seed(db);
+        }
+        using var client = host.GetTestClient();
+        Task<HttpResponseMessage> Delete(string user, Guid caseId) => Send(client, user, HttpMethod.Delete, $"/manage/cases/{caseId}", role: BasicRoleNames.CasesAdministrator);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await Delete(Owner, Guid.NewGuid())).StatusCode);
+        // only the user that created the draft deletes it, and nobody else gets to hear whether it is submitted
+        Assert.Equal(HttpStatusCode.Forbidden, (await Delete(Administrator, _draftId)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Delete(Administrator, _submittedId)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Delete(Owner, _submittedId)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Delete(Owner, _draftId)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Delete(Owner, _draftId)).StatusCode);
+    }
+
+    [Fact]
     public async Task Back_office_changes_take_effect_on_the_next_request() {
         using var host = await CreateHost(useSqlServer: true);
         using (var scope = host.Services.CreateScope()) {

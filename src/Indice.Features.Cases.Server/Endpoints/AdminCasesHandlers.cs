@@ -134,13 +134,15 @@ internal static class AdminCasesHandlers
         return TypedResults.Ok(@case);
     }
 
-    public static async Task<Results<NoContent, NotFound>> DeleteDraftCase(Guid caseId, IAdminCaseService adminCaseService, ClaimsPrincipal currentUser,
+    public static async Task<Results<NoContent, NotFound, ProblemHttpResult>> DeleteDraftCase(Guid caseId, IAdminCaseService adminCaseService, ClaimsPrincipal currentUser,
         IOptions<CasesOptions> casesOptions) {
         try {
             await adminCaseService.DeleteDraft(currentUser.UserToActor(casesOptions.Value), caseId);
             return TypedResults.NoContent();
         } catch (CaseNotFoundException) {
             return TypedResults.NotFound();
+        } catch (ResourceUnauthorizedException) {
+            return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, detail: "Only the user that created the draft can delete it.");
         }
     }
 

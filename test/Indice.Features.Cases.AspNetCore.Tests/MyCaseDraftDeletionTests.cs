@@ -6,6 +6,7 @@ using Indice.Events;
 using Indice.Features.Cases.Core;
 using Indice.Features.Cases.Core.Data;
 using Indice.Features.Cases.Core.Data.Models;
+using Indice.Features.Cases.Core.Exceptions;
 using Indice.Features.Cases.Core.Localization;
 using Indice.Features.Cases.Core.Models;
 using Indice.Features.Cases.Core.Services;
@@ -122,7 +123,8 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
         using var client = host.GetTestClient();
         client.DefaultRequestHeaders.Add("X-Test-User", "owner");
         Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/my/cases/{Guid.NewGuid()}", TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/my/cases/{submittedId}", TestContext.Current.CancellationToken)).StatusCode);
+        // A submitted case cannot be discarded, and it is told apart from an unknown one.
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync($"/my/cases/{submittedId}", TestContext.Current.CancellationToken)).StatusCode);
         client.DefaultRequestHeaders.Remove("X-Test-User");
         client.DefaultRequestHeaders.Add("X-Test-User", "unauthorized");
         Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync($"/my/cases/{draftId}", TestContext.Current.CancellationToken)).StatusCode);
@@ -213,6 +215,44 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
             Assert.False(await db.Attachments.AnyAsync(a => a.Id == attachmentId, TestContext.Current.CancellationToken));
             Assert.False(await db.CaseData.AnyAsync(d => d.Id == dataId, TestContext.Current.CancellationToken));
         }
+    }
+
+    [Fact]
+    public async Task Back_office_delete_tells_unknown_foreign_and_submitted_cases_apart() {
+        _sqlServerOptions = new DbContextOptionsBuilder<CasesDbContext>()
+            .UseSqlServer($"Server=(localdb)\\MSSQLLocalDB;Database=Indice.Features.Cases.DraftDeletionAdmin_{Guid.NewGuid()};Trusted_Connection=True;MultipleActiveResultSets=true")
+            .Options;
+        var draftId = Guid.NewGuid();
+        var submittedId = Guid.NewGuid();
+        await using var db = new CasesDbContext(_sqlServerOptions);
+        await db.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+        var caseType = new DbCaseType { Id = Guid.NewGuid(), Code = "T", Title = "Test", DataSchema = JsonNode.Parse("{}")! };
+        AuditMeta CreatedBy() => new() { Id = "creator", Name = "Creator", Email = "creator@example.test", When = DateTimeOffset.UtcNow };
+        db.CaseTypes.Add(caseType);
+        db.Cases.AddRange(
+            new DbCase { Id = draftId, CaseTypeId = caseType.Id, Channel = "web", Draft = true, CreatedBy = CreatedBy() },
+            new DbCase { Id = submittedId, CaseTypeId = caseType.Id, Channel = "web", Draft = false, CreatedBy = CreatedBy() });
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var service = new AdminCaseService(
+            db,
+            Options.Create(new CasesOptions()),
+            Substitute.For<ICaseAuthorizationProvider>(),
+            Substitute.For<IAdminCaseMessageService>(),
+            Substitute.For<IPlatformEventService>());
+        var creator = new UserActor { Id = "creator" };
+        var colleague = new UserActor { Id = "colleague" };
+
+        await Assert.ThrowsAsync<CaseNotFoundException>(() => service.DeleteDraft(creator, Guid.NewGuid()));
+        // Only the user that created the case gets to hear that it is submitted.
+        await Assert.ThrowsAsync<ResourceUnauthorizedException>(() => service.DeleteDraft(colleague, draftId));
+        await Assert.ThrowsAsync<ResourceUnauthorizedException>(() => service.DeleteDraft(colleague, submittedId));
+        var submitted = await Assert.ThrowsAsync<BusinessException>(() => service.DeleteDraft(creator, submittedId));
+        Assert.Equal("Cannot delete a submitted case.", submitted.Message);
+        Assert.Equal(2, await db.Cases.CountAsync(TestContext.Current.CancellationToken));
+
+        await service.DeleteDraft(creator, draftId);
+        Assert.False(await db.Cases.AnyAsync(c => c.Id == draftId, TestContext.Current.CancellationToken));
+        Assert.True(await db.Cases.AnyAsync(c => c.Id == submittedId, TestContext.Current.CancellationToken));
     }
 
     public async ValueTask DisposeAsync() {

@@ -33,7 +33,7 @@ public interface IMyCaseService
     /// <param name="caseId">The Id of the case.</param>
     Task Submit(UserActor user, Guid caseId);
 
-    /// <summary>Deletes an owned draft case. Returns false if the case does not exist.</summary>
+    /// <summary>Deletes an owned draft case. Returns false if the case does not exist. A submitted case is a <see cref="BusinessException"/>.</summary>
     /// <param name="user">The customer requesting deletion.</param>
     /// <param name="caseId">The case identifier.</param>
     Task<bool> DeleteDraft(UserActor user, Guid caseId);

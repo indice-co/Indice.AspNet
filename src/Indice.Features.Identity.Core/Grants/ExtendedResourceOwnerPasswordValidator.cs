@@ -45,7 +45,7 @@ public class ExtendedResourceOwnerPasswordValidator<TUser>(
     ILogger<ExtendedResourceOwnerPasswordValidator<TUser>> logger,
     IEventService eventService,
     IHttpContextAccessor httpContextAccessor,
-    IActionRateLimiter? actionRateLimiter) : IResourceOwnerPasswordValidator where TUser : User
+    IActionRateLimiter? actionRateLimiter = null) : IResourceOwnerPasswordValidator where TUser : User
 {
     private readonly ILogger<ExtendedResourceOwnerPasswordValidator<TUser>> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly IEventService _eventService = eventService ?? throw new ArgumentNullException(nameof(eventService));

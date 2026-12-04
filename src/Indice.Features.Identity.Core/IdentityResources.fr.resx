@@ -150,6 +150,15 @@
   <data name="InvalidPhoneNumber" xml:space="preserve">
     <value>Le numero de telephone n'est pas valide '{0}'.</value>
   </data>
+  <data name="TemporaryPasswordValidUntilRequiresTemporaryPassword" xml:space="preserve">
+    <value>Une date d'expiration ne peut être définie que pour un mot de passe temporaire, qui doit être modifié à la prochaine connexion.</value>
+  </data>
+  <data name="TemporaryPasswordValidUntilInThePast" xml:space="preserve">
+    <value>La date d'expiration du mot de passe temporaire doit être dans le futur.</value>
+  </data>
+  <data name="TemporaryPasswordValidUntilTooLate" xml:space="preserve">
+    <value>Un mot de passe temporaire ne peut pas être valide plus de {0:0.##} jours.</value>
+  </data>
   <data name="LargeNumberOfDevices" xml:space="preserve">
     <value>Impossible de definir le nombre maximum d'appareils a {0}. La valeur maximale peut etre {1}.</value>
   </data>

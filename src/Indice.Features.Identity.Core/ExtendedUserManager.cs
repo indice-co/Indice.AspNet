@@ -63,8 +63,10 @@ public partial class ExtendedUserManager<TUser> : UserManager<TUser> where TUser
         EmailAsUserName = configuration.GetIdentityOption<bool?>($"{nameof(IdentityOptions.User)}", nameof(EmailAsUserName)) ?? false;
         RequirePostSignInConfirmedEmail = configuration.GetIdentityOption<bool?>(nameof(IdentityOptions.SignIn), nameof(ExtendedSignInManager<User>.RequirePostSignInConfirmedEmail)) ?? false;
         RequirePostSignInConfirmedPhoneNumber = configuration.GetIdentityOption<bool?>(nameof(IdentityOptions.SignIn), nameof(ExtendedSignInManager<User>.RequirePostSignInConfirmedPhoneNumber)) ?? false;
-        var temporaryPasswordLifetime = configuration.GetIdentityOption<TimeSpan?>(nameof(IdentityOptions.Password), nameof(TemporaryPasswordLifetime));
+        var temporaryPasswordLifetime = configuration.GetIdentityOption<TimeSpan?>(nameof(IdentityOptions.Password), nameof(TemporaryPasswordLifetime)) ?? DefaultTemporaryPasswordLifetime;
         TemporaryPasswordLifetime = temporaryPasswordLifetime > TimeSpan.Zero ? temporaryPasswordLifetime : null;
+        var temporaryPasswordMaxLifetime = configuration.GetIdentityOption<TimeSpan?>(nameof(IdentityOptions.Password), nameof(TemporaryPasswordMaxLifetime)) ?? DefaultTemporaryPasswordMaxLifetime;
+        TemporaryPasswordMaxLifetime = temporaryPasswordMaxLifetime > TimeSpan.Zero ? temporaryPasswordMaxLifetime : null;
         RequirePasswordChangeAfterAdminSet = configuration.GetIdentityOption<bool?>(nameof(IdentityOptions.Password), nameof(RequirePasswordChangeAfterAdminSet)) ?? false;
     }
 
@@ -86,12 +88,23 @@ public partial class ExtendedUserManager<TUser> : UserManager<TUser> where TUser
     public bool RequirePostSignInConfirmedEmail { get; }
     /// <summary>Whether the user should confirm their phone number after signing in.</summary>
     public bool RequirePostSignInConfirmedPhoneNumber { get; }
+    /// <summary>The value of <see cref="TemporaryPasswordLifetime"/> when <c>IdentityOptions:Password:TemporaryPasswordLifetime</c> is not configured.</summary>
+    public static readonly TimeSpan DefaultTemporaryPasswordLifetime = TimeSpan.FromDays(1);
     /// <summary>
-    /// How long a temporary password (set by an administrator and pending a mandatory change) is accepted at sign-in.
-    /// When <see langword="null"/> a temporary password is accepted until the date given by the password expiration policy. 
-    /// Configured via <c>IdentityOptions:Password:TemporaryPasswordLifetime</c>.
+    /// How long a temporary password (set by an administrator and pending a mandatory change) is accepted at sign-in. 
+    /// Configured via <c>IdentityOptions:Password:TemporaryPasswordLifetime</c> and defaults to <see cref="DefaultTemporaryPasswordLifetime"/> (one day). 
+    /// Set it to zero (<c>00:00:00</c>) to accept a temporary password until the date given by the password expiration policy instead, 
+    /// in which case this property is <see langword="null"/>. A temporary password has no cutoff when the policy gives no date either.
     /// </summary>
     public TimeSpan? TemporaryPasswordLifetime { get; }
+    /// <summary>The value of <see cref="TemporaryPasswordMaxLifetime"/> when <c>IdentityOptions:Password:TemporaryPasswordMaxLifetime</c> is not configured.</summary>
+    public static readonly TimeSpan DefaultTemporaryPasswordMaxLifetime = TimeSpan.FromDays(30);
+    /// <summary>
+    /// The latest an administrator can set the end date of a temporary password, counted from now. It only limits a date given explicitly when the password is set, 
+    /// not <see cref="TemporaryPasswordLifetime"/>. Configured via <c>IdentityOptions:Password:TemporaryPasswordMaxLifetime</c> and defaults to 
+    /// <see cref="DefaultTemporaryPasswordMaxLifetime"/> (30 days). Set it to zero (<c>00:00:00</c>) for no limit, in which case this property is <see langword="null"/>.
+    /// </summary>
+    public TimeSpan? TemporaryPasswordMaxLifetime { get; }
     /// <summary>
     /// When enabled, every password set by an administrator must be changed by the user at the next sign-in, regardless of what the administrator requested.
     /// Configured via <c>IdentityOptions:Password:RequirePasswordChangeAfterAdminSet</c>.
@@ -383,8 +396,8 @@ public partial class ExtendedUserManager<TUser> : UserManager<TUser> where TUser
 
     /// <summary>
     /// Marks the current password of the user as temporary. The user is forced to change it at the next sign-in and the password is 
-    /// refused once <see cref="User.PasswordExpirationDate"/> passes. That date is <see cref="TemporaryPasswordLifetime"/> after the password was set, 
-    /// or the date given by the password expiration policy when no lifetime is configured.
+    /// refused once <see cref="User.PasswordExpirationDate"/> passes. That date is <see cref="TemporaryPasswordLifetime"/> (one day by default) after the password was set, 
+    /// or the date given by the password expiration policy when the lifetime is set to zero.
     /// </summary>
     /// <param name="user">The user instance.</param>
     /// <param name="cancellationToken">The <see cref="CancellationToken"/> used to propagate notifications that the operation should be canceled.</param>
@@ -397,11 +410,11 @@ public partial class ExtendedUserManager<TUser> : UserManager<TUser> where TUser
         return await UpdateAsync(user);
     }
 
-    private void SetPasswordAsTemporary(TUser user) {
+    private void SetPasswordAsTemporary(TUser user, DateTimeOffset? validUntil = null) {
         user.PasswordIsTemporary = false;
-        var expirationDate = TemporaryPasswordLifetime.HasValue
+        var expirationDate = validUntil ?? (TemporaryPasswordLifetime.HasValue
             ? (user.LastPasswordChangeDate ?? DateTimeOffset.UtcNow).Add(TemporaryPasswordLifetime.Value)
-            : user.CalculatePasswordExpirationDate();
+            : user.CalculatePasswordExpirationDate());
         user.PasswordIsTemporary = true;
         user.PasswordExpired = true;
         user.PasswordExpirationDate = expirationDate;
@@ -436,20 +449,63 @@ public partial class ExtendedUserManager<TUser> : UserManager<TUser> where TUser
     /// <param name="validatePassword">Whether to validate the password.</param>
     /// <param name="temporaryPassword">Whether the password is temporary (see <see cref="MarkPasswordAsTemporaryAsync"/>). The temporary status is stored together with the user.</param>
     /// <returns>The <see cref="Task"/> that represents the asynchronous operation, containing the <see cref="IdentityResult"/> of the operation.</returns>
-    public async Task<IdentityResult> CreateAsync(TUser user, string password, bool validatePassword, bool temporaryPassword) {
+    public Task<IdentityResult> CreateAsync(TUser user, string password, bool validatePassword, bool temporaryPassword) =>
+        CreateAsync(user, password, validatePassword, temporaryPassword, temporaryPasswordValidUntil: null);
+
+    /// <summary>Creates the specified <paramref name="user"/> in the backing store with given password, as an asynchronous operation.</summary>
+    /// <param name="user">The user to create.</param>
+    /// <param name="password">The password for the user to hash and store.</param>
+    /// <param name="validatePassword">Whether to validate the password.</param>
+    /// <param name="temporaryPassword">Whether the password is temporary (see <see cref="MarkPasswordAsTemporaryAsync"/>). The temporary status is stored together with the user.</param>
+    /// <param name="temporaryPasswordValidUntil">
+    /// The date after which the temporary password is refused, instead of the one given by <see cref="TemporaryPasswordLifetime"/>. 
+    /// Requires <paramref name="temporaryPassword"/>, must be in the future and no later than <see cref="TemporaryPasswordMaxLifetime"/> from now.
+    /// </param>
+    /// <returns>The <see cref="Task"/> that represents the asynchronous operation, containing the <see cref="IdentityResult"/> of the operation.</returns>
+    public async Task<IdentityResult> CreateAsync(TUser user, string password, bool validatePassword, bool temporaryPassword, DateTimeOffset? temporaryPasswordValidUntil) {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(password);
-        var result = await UpdatePasswordHash(user, password, validatePassword);
+        var result = ValidateTemporaryPasswordValidUntil(temporaryPassword, temporaryPasswordValidUntil);
+        if (!result.Succeeded) {
+            return result;
+        }
+        result = await UpdatePasswordHash(user, password, validatePassword);
         if (!result.Succeeded) {
             return result;
         }
         if (temporaryPassword) {
             // The store assigns the default policy on create. Assign it here, so the cutoff can fall back to the policy date.
             user.PasswordExpirationPolicy ??= GetUserStore(throwOnFail: false)?.PasswordExpirationPolicy;
-            SetPasswordAsTemporary(user);
+            SetPasswordAsTemporary(user, temporaryPasswordValidUntil);
         }
         return await CreateAsync(user);
+    }
+
+    private IdentityResult ValidateTemporaryPasswordValidUntil(bool temporaryPassword, DateTimeOffset? validUntil) {
+        if (!validUntil.HasValue) {
+            return IdentityResult.Success;
+        }
+        if (!temporaryPassword) {
+            return IdentityResult.Failed(new IdentityError {
+                Code = nameof(IdentityMessageDescriber.TemporaryPasswordValidUntilRequiresTemporaryPassword),
+                Description = MessageDescriber.TemporaryPasswordValidUntilRequiresTemporaryPassword
+            });
+        }
+        var now = DateTimeOffset.UtcNow;
+        if (validUntil.Value <= now) {
+            return IdentityResult.Failed(new IdentityError {
+                Code = nameof(IdentityMessageDescriber.TemporaryPasswordValidUntilInThePast),
+                Description = MessageDescriber.TemporaryPasswordValidUntilInThePast
+            });
+        }
+        if (TemporaryPasswordMaxLifetime.HasValue && validUntil.Value > now.Add(TemporaryPasswordMaxLifetime.Value)) {
+            return IdentityResult.Failed(new IdentityError {
+                Code = nameof(IdentityMessageDescriber.TemporaryPasswordValidUntilTooLate),
+                Description = MessageDescriber.TemporaryPasswordValidUntilTooLate(TemporaryPasswordMaxLifetime.Value)
+            });
+        }
+        return IdentityResult.Success;
     }
 
     /// <summary>Reset's a user's password.</summary>
@@ -472,15 +528,35 @@ public partial class ExtendedUserManager<TUser> : UserManager<TUser> where TUser
     /// <param name="temporaryPassword">Whether the new password is temporary (see <see cref="MarkPasswordAsTemporaryAsync"/>). The temporary status is stored together with the new password.</param>
     /// <returns>Whether the password was successfully updated.</returns>
     /// <remarks>This overload is used for administrator reset password. Bypasses token requirement of default <see cref="UserManager{TUser}.ResetPasswordAsync(TUser, string, string)"/></remarks>
-    public async Task<IdentityResult> ResetPasswordAsync(TUser user, string newPassword, bool validatePassword, bool suppressNotification, bool selfServicePasswordReset, bool temporaryPassword) {
+    public Task<IdentityResult> ResetPasswordAsync(TUser user, string newPassword, bool validatePassword, bool suppressNotification, bool selfServicePasswordReset, bool temporaryPassword) =>
+        ResetPasswordAsync(user, newPassword, validatePassword, suppressNotification, selfServicePasswordReset, temporaryPassword, temporaryPasswordValidUntil: null);
+
+    /// <summary>Reset's a user's password.</summary>
+    /// <param name="user">The user.</param>
+    /// <param name="newPassword">The new password.</param>
+    /// <param name="validatePassword">Whether to validate the password.</param>
+    /// <param name="suppressNotification">Whether to suppress the security notification triggered after an administrator password reset.</param>
+    /// <param name="selfServicePasswordReset"> Whether the reset was executed by the user themselves</param>
+    /// <param name="temporaryPassword">Whether the new password is temporary (see <see cref="MarkPasswordAsTemporaryAsync"/>). The temporary status is stored together with the new password.</param>
+    /// <param name="temporaryPasswordValidUntil">
+    /// The date after which the temporary password is refused, instead of the one given by <see cref="TemporaryPasswordLifetime"/>. 
+    /// Requires <paramref name="temporaryPassword"/>, must be in the future and no later than <see cref="TemporaryPasswordMaxLifetime"/> from now.
+    /// </param>
+    /// <returns>Whether the password was successfully updated.</returns>
+    /// <remarks>This overload is used for administrator reset password. Bypasses token requirement of default <see cref="UserManager{TUser}.ResetPasswordAsync(TUser, string, string)"/></remarks>
+    public async Task<IdentityResult> ResetPasswordAsync(TUser user, string newPassword, bool validatePassword, bool suppressNotification, bool selfServicePasswordReset, bool temporaryPassword, DateTimeOffset? temporaryPasswordValidUntil) {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(user);
-        var result = await base.UpdatePasswordHash(user, newPassword, validatePassword);
+        var result = ValidateTemporaryPasswordValidUntil(temporaryPassword, temporaryPasswordValidUntil);
+        if (!result.Succeeded) {
+            return result;
+        }
+        result = await base.UpdatePasswordHash(user, newPassword, validatePassword);
         if (!result.Succeeded) {
             return result;
         }
         if (temporaryPassword) {
-            SetPasswordAsTemporary(user);
+            SetPasswordAsTemporary(user, temporaryPasswordValidUntil);
         }
         result = await UpdateAsync(user);
         if (!result.Succeeded) {

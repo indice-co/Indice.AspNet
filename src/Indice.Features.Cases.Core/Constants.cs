@@ -8,6 +8,8 @@ internal class CasesCoreConstants
     public static string SystemUserName = "system_user";
     /// <summary>Cases API scope.</summary>
     public const string DefaultScopeName = "cases";
+    /// <summary>The scope a scanner needs to set the scan status of an attachment.</summary>
+    public const string DefaultScanScopeName = "cases:scan";
 
     /// <summary>The default name for the ReferenceNumber sequence.</summary>
     public const string ReferenceNumberSequence = "ReferenceNumberSequence";

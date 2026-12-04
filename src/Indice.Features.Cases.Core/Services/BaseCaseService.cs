@@ -132,8 +132,30 @@ internal abstract class BaseCaseService
     }
 
     protected void EnsureAttachmentSafe(AttachmentScanStatus status) {
-        if (Options.AttachmentScanningEnabled && status != AttachmentScanStatus.Safe) {
+        if (Options.AttachmentScanning.Enabled && status != AttachmentScanStatus.Safe) {
             throw new AttachmentNotSafeException();
+        }
+    }
+
+    /// <summary>Throws when <paramref name="block"/> applies and the current data of the case reference an attachment that is not marked safe.</summary>
+    /// <param name="caseId">The Id of the case.</param>
+    /// <param name="block">The blocking option of the caller: <see cref="AttachmentScanningOptions.BlockSubmission"/> or <see cref="AttachmentScanningOptions.BlockActions"/>.</param>
+    protected async Task EnsureDataAttachmentsSafe(Guid caseId, bool block) {
+        if (!block || !Options.AttachmentScanning.Enabled) {
+            return;
+        }
+        var notSafe = await DbContext.Attachments.AsNoTracking()
+            .Where(x => x.CaseId == caseId && x.ScanStatus != AttachmentScanStatus.Safe)
+            .Select(x => x.Id)
+            .ToListAsync();
+        if (notSafe.Count == 0) {
+            return;
+        }
+        // A file that was replaced on the form stays on the case, so only the attachments the data still point to count.
+        var data = await DbContext.Cases.AsNoTracking().Where(x => x.Id == caseId).Select(x => x.Data.Data).FirstOrDefaultAsync();
+        var json = JsonSerializer.Serialize((object?)data);
+        if (notSafe.Any(id => json.Contains(id.ToString(), StringComparison.OrdinalIgnoreCase))) {
+            throw new AttachmentNotSafeException("The case has attachments that have not been marked safe.");
         }
     }
 
@@ -143,7 +165,7 @@ internal abstract class BaseCaseService
         if (FileService is null || attachments is null) {
             return;
         }
-        var missing = attachments.Where(x => x.Data is null && (!Options.AttachmentScanningEnabled || x.ScanStatus == AttachmentScanStatus.Safe)).ToList();
+        var missing = attachments.Where(x => x.Data is null && (!Options.AttachmentScanning.Enabled || x.ScanStatus == AttachmentScanStatus.Safe)).ToList();
         if (missing.Count == 0) {
             return;
         }
@@ -190,7 +212,7 @@ internal abstract class BaseCaseService
     /// <param name="includeAttachmentData">Include the attachment binary data to the response.</param>
     /// <param name="schemaKey">The schemaKey for the case type JSON schema/layout. Can be "frontend", "backoffice" or null</param>
     protected IQueryable<Case> GetCasesInternal(bool fetchPublicData, bool includeAttachmentData = false, string? schemaKey = null) {
-        var scanningEnabled = Options.AttachmentScanningEnabled;
+        var scanningEnabled = Options.AttachmentScanning.Enabled;
         var query =
             from c in DbContext.Cases.AsQueryable().AsNoTracking()
             let publicData = !c.Draft && fetchPublicData // if fetchPublicData works only for non-draft cases

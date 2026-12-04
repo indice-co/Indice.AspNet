@@ -6,29 +6,65 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-### Added
-- Optional attachment scan-status download gating for My and Manage case APIs, and a trusted scanner service.
+### Added attachment scan status and antivirus gating
+- Every case attachment has a scan status, `AttachmentScanStatus`: `Pending`, `Safe`, `Unsafe` or `ScanFailed`. It is stored with the time
+  of the scan and a description from the scanner (the name of the threat, why the scan failed).
+- The feature is off by default and nothing changes while it is off. Turn it on with `AttachmentScanning`, in `AddCaseServer` or `AddCasesCore`:
+
+  | Option | Default | Effect |
+  |---|---|---|
+  | `Enabled` | `false` | Only attachments marked `Safe` can be downloaded or inlined. |
+  | `RequiredScope` | `cases:scan` | The scope a scanner needs to call the scan status endpoint. |
+  | `BlockSubmission` | `false` | A draft cannot be submitted while its data reference an attachment that is not `Safe`. |
+  | `BlockActions` | `false` | A case cannot be approved, rejected or have a custom action triggered while its data reference an attachment that is not `Safe`. |
+
+- While scanning is disabled a new attachment is stored as `Safe`. While it is enabled it is stored as `Pending`, until a scanner sets its status.
+- With scanning enabled:
+  - Every download of an attachment that is not `Safe` answers `409 Conflict` with problem details, in the My cases API, the Manage cases API
+    (the back-office included) and the workflow integration API.
+  - The case details never inline the content of an attachment that is not `Safe`. Its metadata and status are still returned.
+  - A customer comment cannot reference an attachment that is not `Safe`.
+  - With `BlockSubmission` or `BlockActions`, the blocked call answers `409 Conflict`. Only the attachments that the current data of the case
+    point to count: a file that was replaced on the form stays on the case and does not block it.
+- The scanner is wired by the host, in either of two ways:
+  - In process: register an `ICaseAttachmentScanner`. It is called after an attachment is stored, with the content, and returns a
+    `CaseAttachmentScanResult`. Return the status `Pending` when the result arrives later. The default implementation does that for every attachment.
+    ```csharp
+    builder.Services.AddTransient<ICaseAttachmentScanner, MyAntivirusScanner>();
+    ```
+  - Out of process: `PUT /manage/attachments/{attachmentId}/scan-status` with `{ "status": "Safe", "description": "..." }`. The caller must be a
+    system client with the `cases:scan` scope. `ICaseAttachmentScanService.SetStatus` does the same from code.
+- New events, handled with `AddCaseEventHandler`:
+  - `CaseAttachmentAddedEvent` is published after a new attachment is stored, whether scanning is enabled or not.
+  - `CaseAttachmentScannedEvent` is published when the scan status of an attachment changes. It carries the previous and new status, the
+    description and the scanner (the client id, or the type name of the `ICaseAttachmentScanner`). The change is also logged.
+- The scan status is returned with the attachments of a case (`scanStatus`), with the attachment of a comment in both timelines (`scanStatus`),
+  and with its description in the back-office attachment list (`scanDescription`).
+- `IAdminCaseService` has a new member, `EnsureActionsAllowed`.
 - Before deploying to an existing database, run the matching one-time script below, even when scanning is disabled.
-  Replace the `case` schema if necessary. Existing attachments are backfilled as Safe (`1`); new rows default to Pending (`0`).
+  Replace the `case` schema if necessary. Existing attachments become `Safe` (`1`).
 
 ```sql
 -- SQL Server
-BEGIN TRANSACTION;
-ALTER TABLE [case].[Attachment] ADD [ScanStatus] int NULL, [ScanStatusChangedAt] datetimeoffset NULL, [ScanStatusChangedBy] nvarchar(max) NULL;
-UPDATE [case].[Attachment] SET [ScanStatus] = 1;
-ALTER TABLE [case].[Attachment] ALTER COLUMN [ScanStatus] int NOT NULL;
-ALTER TABLE [case].[Attachment] ADD CONSTRAINT [DF_Attachment_ScanStatus] DEFAULT 0 FOR [ScanStatus];
-COMMIT;
+ALTER TABLE [case].[Attachment] ADD
+    [ScanStatus] int NOT NULL CONSTRAINT [DF_Attachment_ScanStatus] DEFAULT 1,
+    [ScannedAt] datetimeoffset NULL,
+    [ScanDescription] nvarchar(max) NULL;
 ```
 
 ```sql
 -- PostgreSQL
-BEGIN;
-ALTER TABLE "case"."Attachment" ADD COLUMN "ScanStatus" integer NOT NULL DEFAULT 1,
-    ADD COLUMN "ScanStatusChangedAt" timestamp with time zone NULL,
-    ADD COLUMN "ScanStatusChangedBy" text NULL;
-ALTER TABLE "case"."Attachment" ALTER COLUMN "ScanStatus" SET DEFAULT 0;
-COMMIT;
+ALTER TABLE "case"."Attachment"
+    ADD COLUMN "ScanStatus" integer NOT NULL DEFAULT 1,
+    ADD COLUMN "ScannedAt" timestamp with time zone NULL,
+    ADD COLUMN "ScanDescription" text NULL;
+```
+
+  A host that owns its EF migrations generates one instead, and makes sure the status column is added with `defaultValue: 1`, so that the
+  existing attachments are not left `Pending`:
+
+```csharp
+migrationBuilder.AddColumn<int>(name: "ScanStatus", schema: "case", table: "Attachment", nullable: false, defaultValue: 1);
 ```
 
 ### Added co-owners and contact permissions for cases

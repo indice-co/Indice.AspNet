@@ -70,6 +70,9 @@ A case's history is its list of checkpoints; its status is whatever the current 
   128 characters; legacy `Customer` / `Agent` values count as `External` / `Managed` **(next release)**.
 - **Comments, attachments, timeline** — private or public comments with replies; attachments stored with the case;
   a timeline that merges checkpoints and comments; related cases that share an `ExternalCorrelationKey` metadata value.
+- **Antivirus gating** **(next release)** — every attachment has a scan status (`Pending`, `Safe`, `Unsafe`, `ScanFailed`).
+  With `AttachmentScanning.Enabled`, only `Safe` files are downloaded or inlined, by customers and staff alike; submission
+  and actions can also wait for the scan. Off by default.
 
 ### 🔄 Workflows — Elsa 2
 
@@ -352,8 +355,10 @@ app.MapCases();           // my + manage + workflow-integration + translation en
 
 ### 🧩 Events & integration
 
-- **Platform events** — `CaseSubmittedEvent`, `CaseMessageCreatedEvent`, `CaseMessageSentEvent`, `CaseDownloadedEvent`;
-  subscribe with `AddCaseEventHandler<TEvent, THandler>()`.
+- **Platform events** — `CaseSubmittedEvent`, `CaseMessageCreatedEvent`, `CaseMessageSentEvent`, `CaseDownloadedEvent`,
+  `CaseAttachmentAddedEvent` and `CaseAttachmentScannedEvent` **(next release)**; subscribe with `AddCaseEventHandler<TEvent, THandler>()`.
+- **Scanner integration** **(next release)** — an in-process `ICaseAttachmentScanner`, or
+  `PUT manage/attachments/{attachmentId}/scan-status` for a system client with the `cases:scan` scope.
 - **Workflow integration API** — `manage/workflow-integration/*`: get a case, patch data (merge or JSON Patch) and metadata,
   attach files, add or roll back approvals, assign, send messages, publish data, list subscribers.
 - **`ICasesManager`** — the workflow-side client of that API, for your own activities.
@@ -403,6 +408,9 @@ builder.AddCaseServer(options => {
   Call `options.UseFileServiceAzure()` (Azure Blob Storage, container `{environment}-cases`, connection string `StorageConnection`)
   or `options.UseFileServiceLocal()` (local file system) to store them in a file service instead; only the metadata stay in the
   database. Attachments already stored in the database keep being served from there.
+- **Attachment scanning** **(next release)** — `options.AttachmentScanning.Enabled = true` serves only the attachments a scanner
+  marked `Safe` (anything else answers `409`); `BlockSubmission` and `BlockActions` hold a case back while its data reference
+  a file that is not `Safe`. Needs a scanner: see *Extensibility*.
 
 ### 🔀 Workflows
 
@@ -444,6 +452,8 @@ app.UseCasesUI(o => {
   `openid`, `profile`, `email`, `role`, plus `cases` and `offline_access`.
 - **Roles** — `CasesUser`, `CasesManager`, `CasesAdministrator`; `Admin` passes everything.
 - **Loopback client** — a client-credentials client with the `cases` scope (`General:Api:Secrets:ClientId` / `ClientSecret`).
+- **Scanner client** **(next release)** — only for an out-of-process antivirus scanner: a system client-credentials client
+  with the `cases:scan` scope.
 
 ### 🗄️ Databases & migrations
 
@@ -462,6 +472,7 @@ ICaseDataInitializer          prefill a new case's data from your systems
 ILookupService                named dropdown sources (AddLookupService<T>("name"))
 ICaseAuthorizationService     extra list filtering and membership (AddCaseAuthorizationService<T>())
 ICasePdfService               your HTML-to-PDF engine
+ICaseAttachmentScanner        your antivirus scanner, called after every upload (next release)
 ICaseTemplateService          your PDF template rendering (default: Razor view per case type)
 IPlatformEventHandler<TEvent> react to submitted / message / downloaded events (AddCaseEventHandler)
 CasesMessageDescriber         override the product's messages (AddCasesMessageDescriber<T>())

@@ -11,14 +11,15 @@ interface Problem {
 
 /**
  * Reports failed requests as an error toast, using the server's problem details (validation errors included) when present.
- * Reads are only reported for 400: pages render their own failed / not found / hidden states. 401 is left to the auth flow.
+ * Reads are only reported for 400 and 409 (a download the antivirus scan blocks): pages render their own failed / not found / hidden
+ * states. 401 is left to the auth flow.
  * The original error is rethrown, so callers still reset their busy state or navigate away.
  */
 export const problemDetailsInterceptor: HttpInterceptorFn = (request, next) => {
   const toasts = inject(ToastService);
   return next(request).pipe(
     catchError((error: unknown) => {
-      if (error instanceof HttpErrorResponse && error.status !== 401 && (request.method !== 'GET' || error.status === 400)) {
+      if (error instanceof HttpErrorResponse && error.status !== 401 && (request.method !== 'GET' || error.status === 400 || error.status === 409)) {
         readProblem(error.error).then(problem => toasts.show(ToastType.Error, 'toasts.error.title', toMessage(error.status, problem), 8000));
       }
       return throwError(() => error);

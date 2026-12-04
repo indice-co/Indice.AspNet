@@ -3,7 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { TranslatePipe } from '@ngx-translate/core';
 import { finalize } from 'rxjs/operators';
 import { LucideDownload, LucideExternalLink, LucideFileText, LucidePaperclip, LucideTriangleAlert } from '@lucide/angular';
-import { Case, CaseAttachment, CasesApiService } from 'src/app/core/services/cases-api.service';
+import { AttachmentScanStatus, Case, CaseAttachment, CasesApiService } from 'src/app/core/services/cases-api.service';
 import { canPreview, previewBlob, saveBlob } from 'src/app/shared/services/attachment-preview';
 import { EmptyStateComponent } from 'src/app/ui/list/empty-state.component';
 
@@ -37,11 +37,17 @@ import { EmptyStateComponent } from 'src/app/ui/list/empty-state.component';
           <tbody>
             @for (attachment of items(); track attachment.id) {
               @let busy = pending() === attachment.id;
+              @let blocked = notSafe(attachment);
               <tr class="hover:bg-base-200">
                 <td class="max-w-0 w-full">
                   <span class="flex items-center gap-2">
                     <svg lucideFileText class="size-4 shrink-0 text-base-content/60"></svg>
                     <span class="truncate" [title]="attachment.fileName ?? ''">{{ attachment.fileName || '-' }}</span>
+                    @if (blocked) {
+                      <span class="badge badge-sm shrink-0" [class.badge-warning]="attachment.scanStatus === ScanStatus.Pending" [class.badge-error]="attachment.scanStatus !== ScanStatus.Pending">
+                        {{ ('attachmentScanStatus.' + attachment.scanStatus) | translate }}
+                      </span>
+                    }
                   </span>
                 </td>
                 <td class="whitespace-nowrap">
@@ -50,12 +56,12 @@ import { EmptyStateComponent } from 'src/app/ui/list/empty-state.component';
                 <td class="whitespace-nowrap text-right">
                   <div class="join">
                     @if (previewable(attachment)) {
-                      <button type="button" class="btn btn-ghost btn-xs join-item" [disabled]="busy" (click)="open(attachment)"
+                      <button type="button" class="btn btn-ghost btn-xs join-item" [disabled]="busy || blocked" (click)="open(attachment)"
                         [title]="'common.open' | translate" [attr.aria-label]="('common.open' | translate) + ' ' + attachment.fileName">
                         <svg lucideExternalLink class="size-4"></svg>
                       </button>
                     }
-                    <button type="button" class="btn btn-ghost btn-xs join-item" [disabled]="busy" (click)="download(attachment)"
+                    <button type="button" class="btn btn-ghost btn-xs join-item" [disabled]="busy || blocked" (click)="download(attachment)"
                       [title]="'common.download' | translate" [attr.aria-label]="('common.download' | translate) + ' ' + attachment.fileName">
                       @if (busy) { <span class="loading loading-spinner loading-xs"></span> } @else { <svg lucideDownload class="size-4"></svg> }
                     </button>
@@ -87,6 +93,13 @@ export class CaseAttachmentsComponent {
 
   protected extension(attachment: CaseAttachment): string {
     return (attachment.fileExtension ?? '').replace(/^\./, '').toUpperCase() || '-';
+  }
+
+  protected readonly ScanStatus = AttachmentScanStatus;
+
+  /** Whether the antivirus scan keeps the file from being opened. While scanning is off every attachment is stored as safe. */
+  protected notSafe(attachment: CaseAttachment): boolean {
+    return !!attachment.scanStatus && attachment.scanStatus !== AttachmentScanStatus.Safe;
   }
 
   protected previewable(attachment: CaseAttachment): boolean {

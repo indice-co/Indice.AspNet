@@ -49,7 +49,7 @@ public class MyCaseCommentAttachmentTests
         var attachmentId = Guid.NewGuid();
         var otherAttachmentId = Guid.NewGuid();
         var events = Substitute.For<IPlatformEventService>();
-        using var host = await CreateHost(database, events, options => options.AttachmentScanningEnabled = scanningEnabled);
+        using var host = await CreateHost(database, events, options => options.AttachmentScanning.Enabled = scanningEnabled);
 
         using (var scope = host.Services.CreateScope()) {
             var db = scope.ServiceProvider.GetRequiredService<CasesDbContext>();
@@ -158,6 +158,8 @@ public class MyCaseCommentAttachmentTests
                 services.AddSingleton(Substitute.For<IMyCaseService>());
                 services.AddSingleton(Substitute.For<ICaseTemplateService>());
                 services.AddSingleton(Substitute.For<ICasePdfService>());
+                services.AddSingleton(Substitute.For<ICaseAttachmentScanner>());
+                services.AddSingleton(Substitute.For<ICaseAttachmentScanService>());
                 services.AddTransient<IMyCaseMessageService, MyCaseMessageService>();
             });
             builder.Configure(app => {

@@ -9,5 +9,6 @@ public interface ICaseAttachmentScanService
     /// <param name="attachmentId">The attachment identifier.</param>
     /// <param name="status">The scanner result.</param>
     /// <param name="scannerId">The identity of the trusted scanner for auditing.</param>
-    Task<bool> SetStatus(Guid attachmentId, AttachmentScanStatus status, string scannerId);
+    /// <param name="description">What the scanner reported with the status, for example the name of the threat or why the scan failed.</param>
+    Task<bool> SetStatus(Guid attachmentId, AttachmentScanStatus status, string scannerId, string? description = null);
 }

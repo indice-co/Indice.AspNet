@@ -88,6 +88,7 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
         if (!@case.Draft) {
             throw new BusinessException("Case status is not draft."); // todo proper exception (BadRequest)
         }
+        await EnsureDataAttachmentsSafe(caseId, Options.AttachmentScanning.BlockSubmission);
 
         @case.Draft = false;
         // Add the public data Id to the case so the owner can retrieve her data
@@ -183,7 +184,8 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
                     FileGuid = c.Attachment.Guid,
                     Label = c.Attachment.Name,
                     ContentType = c.Attachment.ContentType,
-                    Size = c.Attachment.ContentLength
+                    Size = c.Attachment.ContentLength,
+                    ScanStatus = c.Attachment.ScanStatus
                 } : null
             })
             .ToListAsync();

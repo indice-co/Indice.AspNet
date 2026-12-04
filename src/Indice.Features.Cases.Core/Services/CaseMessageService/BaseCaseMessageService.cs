@@ -7,29 +7,40 @@ using Indice.Features.Cases.Core.Events;
 using Indice.Events;
 using Indice.Types;
 using Indice.Services;
+using Microsoft.Extensions.Options;
 
 namespace Indice.Features.Cases.Core.Services.CaseMessageService;
 
 internal abstract class BaseCaseMessageService
 {
     protected CasesDbContext DbContext { get; }
+    protected CasesOptions Options { get; }
     private readonly IPlatformEventService _platformEventService;
     private readonly ISchemaValidator _schemaValidator;
+    private readonly ICaseAttachmentScanner _scanner;
+    private readonly ICaseAttachmentScanService _scanService;
     private readonly IFileService? _fileService;
 
     protected BaseCaseMessageService(
         CasesDbContext dbContext,
         IPlatformEventService platformEventService,
         ISchemaValidator schemaValidator,
+        IOptions<CasesOptions> options,
+        ICaseAttachmentScanner scanner,
+        ICaseAttachmentScanService scanService,
         IFileService? fileService = null) {
         DbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
+        Options = options.Value;
         _platformEventService = platformEventService ?? throw new ArgumentNullException(nameof(platformEventService));
         _schemaValidator = schemaValidator ?? throw new ArgumentNullException(nameof(schemaValidator));
+        _scanner = scanner ?? throw new ArgumentNullException(nameof(scanner));
+        _scanService = scanService ?? throw new ArgumentNullException(nameof(scanService));
         _fileService = fileService;
     }
 
     protected async Task<Guid?> SendInternal(DbCase @case, Message message, AuditMeta createdBy, bool isCustomerComment = false) {
         Guid? attachmentId = null;
+        DbAttachment? newAttachment = null;
         var caseId = @case.Id;
         ArgumentNullException.ThrowIfNull(message);
         if (message.FileStreamAccessor == null && message.CheckpointTypeName == null && message.Comment == null && message.Data is null) {
@@ -63,8 +74,8 @@ internal abstract class BaseCaseMessageService
         if (message.FileStreamAccessor == null && message.CheckpointTypeName == null && message.Data is null) {
             await AddComment(createdBy, caseId, message.Comment, message.ReplyToCommentId, message.PrivateComment, message.AttachmentId, isCustomerComment);
         } else if (message.FileStreamAccessor != null && message.CheckpointTypeName == null) {
-            var attachment = await AddAttachment(createdBy, @case, message.Comment, message.FileName!, message.FileStreamAccessor!);
-            attachmentId = attachment.Id;
+            newAttachment = await AddAttachment(createdBy, @case, message.Comment, message.FileName!, message.FileStreamAccessor!);
+            attachmentId = newAttachment.Id;
         } else if (message.FileStreamAccessor == null && message.CheckpointTypeName != null) {
             //TODO: if message has both Data and Checkpoint name, then Data does not save (check 64 line)
             
@@ -80,8 +91,8 @@ internal abstract class BaseCaseMessageService
             }
         } else {
             await AddCheckpoint(createdBy, @case, newCheckpointType!);
-            var attachment = await AddAttachment(createdBy, @case, string.Empty, message.FileName!, message.FileStreamAccessor!);
-            attachmentId = attachment.Id;
+            newAttachment = await AddAttachment(createdBy, @case, string.Empty, message.FileName!, message.FileStreamAccessor!);
+            attachmentId = newAttachment.Id;
         }
         
         if (!string.IsNullOrEmpty(message.CheckpointTypeName)) {
@@ -94,6 +105,31 @@ internal abstract class BaseCaseMessageService
 
         await DbContext.SaveChangesAsync();
         await _platformEventService.Publish(new CaseMessageSentEvent(caseId, message));
+        if (newAttachment is not null) {
+            await _platformEventService.Publish(new CaseAttachmentAddedEvent {
+                CaseId = caseId,
+                AttachmentId = newAttachment.Id,
+                FileName = newAttachment.Name,
+                ContentType = newAttachment.ContentType,
+                ContentLength = newAttachment.ContentLength,
+                ScanStatus = newAttachment.ScanStatus
+            });
+            if (Options.AttachmentScanning.Enabled) {
+                var result = await _scanner.Scan(new CaseAttachmentScanRequest {
+                    CaseId = caseId,
+                    AttachmentId = newAttachment.Id,
+                    Path = _fileService is null ? null : newAttachment.GetPath(),
+                    FileName = newAttachment.Name,
+                    ContentType = newAttachment.ContentType,
+                    ContentLength = newAttachment.ContentLength,
+                    Content = message.FileStreamAccessor!
+                });
+                // A scanner that answers later leaves the attachment pending. A result goes through the scan service, as the one of the scan status endpoint does.
+                if (result.Status != AttachmentScanStatus.Pending) {
+                    await _scanService.SetStatus(newAttachment.Id, result.Status, _scanner.GetType().Name, result.Description);
+                }
+            }
+        }
         return attachmentId;
     }
 
@@ -111,8 +147,11 @@ internal abstract class BaseCaseMessageService
         await DbContext.Comments.AddAsync(newComment);
     }
 
-    private async Task<CasesAttachmentLink> AddAttachment(AuditMeta createdBy, DbCase @case, string? comment, string fileName, Func<Stream> fileStreamAccessor) {
-        var attachment = new DbAttachment(@case.Id);
+    private async Task<DbAttachment> AddAttachment(AuditMeta createdBy, DbCase @case, string? comment, string fileName, Func<Stream> fileStreamAccessor) {
+        var attachment = new DbAttachment(@case.Id) {
+            // An attachment uploaded while scanning is disabled predates scanning, like the rows of the upgrade script.
+            ScanStatus = Options.AttachmentScanning.Enabled ? AttachmentScanStatus.Pending : AttachmentScanStatus.Safe
+        };
         var stream = fileStreamAccessor();
         // When a file service is configured only the metadata are stored in the database.
         attachment.PopulateFrom(fileName, stream, saveData: _fileService is null);
@@ -138,7 +177,7 @@ internal abstract class BaseCaseMessageService
             Text = comment ?? $"{link.Label} {link.SizeText}"
         };
         await DbContext.Comments.AddAsync(commentEntity);
-        return link;
+        return attachment;
     }
 
     private async Task AddCheckpoint(AuditMeta createdBy, DbCase @case, DbCheckpointType checkpointType) {

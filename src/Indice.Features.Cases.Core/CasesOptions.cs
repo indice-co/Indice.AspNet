@@ -31,8 +31,8 @@ public class CasesOptions
     public string CustomerTimelineStaffDisplayName { get; set; } = "Case team";
     /// <summary>Maximum customer comment length in characters. Defaults to 4000.</summary>
     public int CustomerCommentMaxLength { get; set; } = 4000;
-    /// <summary>When enabled, only attachments marked safe can be downloaded or inlined. Defaults to false.</summary>
-    public bool AttachmentScanningEnabled { get; set; }
+    /// <summary>Antivirus scanning of the case attachments. Disabled by default.</summary>
+    public AttachmentScanningOptions AttachmentScanning { get; set; } = new();
     /// <summary>The claim type groupid name</summary>
     public string GroupIdClaimType { get; set; } = CasesCoreConstants.DefaultGroupIdClaimType;
     /// <summary>The claim type name for the Tax Identification number</summary>
@@ -58,6 +58,19 @@ public class CasesOptions
     /// Configuration <see cref="Action"/> for internal seed of the <see cref="CasesDbContext"/>. 
     /// </summary>
     public Action<CasesDbIntialDataOptions>? ConfigureDbSeed { get; set; }
+}
+
+/// <summary>Options for the antivirus scanning of the case attachments.</summary>
+public class AttachmentScanningOptions
+{
+    /// <summary>When enabled, only attachments marked safe can be downloaded or inlined. Defaults to false.</summary>
+    public bool Enabled { get; set; }
+    /// <summary>The scope a scanner needs to set the scan status of an attachment. Defaults to <strong>cases:scan</strong>.</summary>
+    public string RequiredScope { get; set; } = CasesCoreConstants.DefaultScanScopeName;
+    /// <summary>When enabled, a draft cannot be submitted while its data reference an attachment that is not marked safe. Defaults to false.</summary>
+    public bool BlockSubmission { get; set; }
+    /// <summary>When enabled, a case cannot be approved, rejected or have a custom action triggered while its data reference an attachment that is not marked safe. Defaults to false.</summary>
+    public bool BlockActions { get; set; }
 }
 
 /// <summary>Options for configuring <see cref="ContactProviderIdentityServer"/>.</summary>

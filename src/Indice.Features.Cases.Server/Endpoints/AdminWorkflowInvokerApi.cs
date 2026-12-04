@@ -1,4 +1,5 @@
-﻿using Indice.Features.Cases.Core.Models;
+﻿using Indice.Features.Cases.Core.Exceptions;
+using Indice.Features.Cases.Core.Models;
 using Indice.Security;
 using Indice.Types;
 using Microsoft.AspNetCore.Builder;
@@ -28,7 +29,8 @@ internal static class AdminWorkflowInvokerApi
             .RequireClaim(BasicClaimTypes.Scope, allowedScopes)
             .RequireCasesAccess(Authorization.CasesAccessLevel.Manage)
             //TODO: review with Nikos
-        ).WithHandledException<BusinessException>();
+        ).WithHandledException<BusinessException>()
+         .WithHandledException<AttachmentNotSafeException>(StatusCodes.Status409Conflict);
 
         group.WithOpenApiSecurityRequirement("oauth2", allowedScopes);
 

@@ -945,6 +945,15 @@
   <data name="caseStatus.Deleted" xml:space="preserve">
     <value>Deleted</value>
   </data>
+  <data name="attachmentScanStatus.Pending" xml:space="preserve">
+    <value>Scanning</value>
+  </data>
+  <data name="attachmentScanStatus.Unsafe" xml:space="preserve">
+    <value>Blocked</value>
+  </data>
+  <data name="attachmentScanStatus.ScanFailed" xml:space="preserve">
+    <value>Scan failed</value>
+  </data>
   <data name="cases.resultCount" xml:space="preserve">
     <value>{{count}} cases</value>
   </data>

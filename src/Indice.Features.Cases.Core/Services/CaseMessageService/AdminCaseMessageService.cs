@@ -6,6 +6,7 @@ using Indice.Features.Cases.Core.Data.Models;
 using Indice.Features.Cases.Core.Models;
 using Indice.Features.Cases.Core.Services.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Indice.Features.Cases.Core.Services.CaseMessageService;
 
@@ -16,8 +17,11 @@ internal class AdminCaseMessageService : BaseCaseMessageService, IAdminCaseMessa
         CasesDbContext dbContext,
         IPlatformEventService platformEventService,
         ISchemaValidator schemaValidator,
+        IOptions<CasesOptions> options,
+        ICaseAttachmentScanner scanner,
+        ICaseAttachmentScanService scanService,
         [FromKeyedServices(CasesCoreConstants.FileServiceKey)] IFileService? fileService = null)
-        : base(dbContext, platformEventService, schemaValidator, fileService) {
+        : base(dbContext, platformEventService, schemaValidator, options, scanner, scanService, fileService) {
     }
 
     // todo: remove actor

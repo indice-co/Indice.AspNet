@@ -71,6 +71,7 @@ public class MobileSessionIdServerSideSessionsTests : IAsyncLifetime
                     .AddSmsServiceNoop()
                     .AddPushNotificationServiceNoop()
                     .AddLocalization()
+                    .AddActionRateLimiterNoOp()
                     .AddDbContext<ExtendedIdentityDbContext<User, Role>>(builder => builder.UseInMemoryDatabase(_identityDatabaseName));
             services.AddTransient<IUserRequirementProvider<User>, UserRequirementProviderNoOp>();
             services.AddIdentity<User, Role>()

@@ -16,7 +16,7 @@ import { RefreshBus } from 'src/app/ui/list/refresh-bus';
 import { SearchInputComponent } from 'src/app/ui/list/search-input.component';
 import { SortHeaderComponent } from 'src/app/ui/list/sort-header.component';
 import { PageHeaderComponent } from 'src/app/ui/page-header/page-header.component';
-import { STATUS_FILTERS, StatusFilter } from './user-utils';
+import { STATUS_FILTERS, StatusFilter, passwordExpirationReason } from './user-utils';
 
 /** Refresh bus scope for the users list. */
 export const USERS_REFRESH_SCOPE = 'users';
@@ -124,6 +124,9 @@ export const USERS_REFRESH_SCOPE = 'users';
                       @if (user.twoFactorEnabled) { <app-status-badge tone="success">{{ 'Users.Status.Mfa' | translate }}</app-status-badge> }
                       @if (!user.emailConfirmed) { <app-status-badge tone="warning">{{ 'Users.Status.EmailUnverified' | translate }}</app-status-badge> }
                       @if (user.phoneNumber && !user.phoneNumberConfirmed) { <app-status-badge tone="neutral">{{ 'Users.Status.PhoneUnverified' | translate }}</app-status-badge> }
+                      @if (passwordReason(user); as reason) {
+                        <app-status-badge [tone]="reason.tone" [attr.title]="reason.hint | translate">{{ reason.label | translate }}</app-status-badge>
+                      }
                       @if (!user.blocked && !user.isLocked && !user.isAdmin && !user.twoFactorEnabled && user.emailConfirmed && (!user.phoneNumber || user.phoneNumberConfirmed)) {
                         <app-status-badge tone="success">{{ 'Users.Status.Active' | translate }}</app-status-badge>
                       }
@@ -170,6 +173,7 @@ export class UsersComponent implements OnInit {
   private readonly _features = inject(UiFeaturesService);
   protected readonly canEdit = inject(AuthService).isAdminUIUsersWriter();
   protected readonly filters = STATUS_FILTERS;
+  protected readonly passwordReason = passwordExpirationReason;
   protected readonly options = [{ value: '', label: 'Users.List.Any' }, { value: 'true', label: 'Common.Yes' }, { value: 'false', label: 'Common.No' }];
   /** With `EmailAsUserName` the username is the email, so it is not repeated. */
   protected readonly showUserName = computed(() => !this._features.features()?.emailAsUserName);

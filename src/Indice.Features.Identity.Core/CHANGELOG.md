@@ -80,6 +80,55 @@ END $$;
 Counters of unknown identifiers are never deleted by a user delete. Rows with a `ResetDate` in the past are no longer used, so
 they can be removed at any time, for example with a scheduled
 `DELETE FROM [auth].[UserRateCounter] WHERE [ResetDate] < SYSDATETIMEOFFSET();`.
+- Administrators can give a temporary password its own end date, which wins over `TemporaryPasswordLifetime` for that
+  password. The users API accepts the new optional `passwordValidUntil` (a `DateTimeOffset`) on
+  `PUT /api/users/{userId}/set-password` and `POST /api/users`, and the Admin UI shows a *Valid until* field when the
+  password must be changed at the next sign-in. The request is refused with `400` when the date is not in the future,
+  is later than the new `IdentityOptions:Password:TemporaryPasswordMaxLifetime` from now (default 30 days,
+  `ExtendedUserManager.DefaultTemporaryPasswordMaxLifetime`, `00:00:00` for no limit), when the password is not temporary,
+  or, on create user, when no password is given. The limit only applies to a date given this way, not to `TemporaryPasswordLifetime`.
+- `ExtendedUserManager.CreateAsync(user, password, validatePassword, temporaryPassword, temporaryPasswordValidUntil)` and
+  `ExtendedUserManager.ResetPasswordAsync(user, newPassword, validatePassword, suppressNotification, selfServicePasswordReset, temporaryPassword, temporaryPasswordValidUntil)`.
+  The 8.66.0 overloads are unchanged and pass no date. New `IdentityMessageDescriber` messages:
+  `TemporaryPasswordValidUntilRequiresTemporaryPassword`, `TemporaryPasswordValidUntilInThePast` and `TemporaryPasswordValidUntilTooLate`.
+### Changed
+- `IdentityOptions:Password:TemporaryPasswordLifetime` now defaults to one day (`ExtendedUserManager.DefaultTemporaryPasswordLifetime`).
+  Before, a host that did not set it gave temporary passwords the password expiration policy date as their cutoff, for example
+  a year with `Annually`, and no cutoff at all with `Never` or no policy. Set it to `00:00:00` to keep the previous behaviour.
+  Temporary passwords issued before the upgrade keep their stored cutoff.
+### Fixed
+- A user without a password no longer gets a password expiration date. `User.CalculatePasswordExpirationDate()` returns `null`
+  when `PasswordHash` is `null`, so removing the password of a user (`DELETE /api/users/{userId}/password`) now clears
+  `User.PasswordExpirationDate`. Before, the date was recalculated from the password expiration policy, so a user who signs in
+  only with an external provider or a passwordless method was sent to the password expired page once that date passed.
+
+> [!NOTE]
+> **Optional data clean up.** Users whose password was removed before this version can still have a `PasswordExpirationDate`.
+> Saving such a user clears it, or you can clear it for every user with the script below. The `PasswordExpired` flag is not
+> changed: a user without a password and `PasswordExpired = true` must still set a password at the next sign-in, for example
+> users migrated without their password hashes. If you relied on a past expiration date to make migrated users set a password,
+> set `PasswordExpired` for them **before** you run the script.
+
+SQL Server:
+```tsql
+-- Optional: keep forcing users without a password to set one when their expiration date has passed.
+-- UPDATE [auth].[User] SET [PasswordExpired] = 1
+-- WHERE [PasswordHash] IS NULL AND [PasswordExpirationDate] <= SYSDATETIMEOFFSET();
+
+UPDATE [auth].[User] SET [PasswordExpirationDate] = NULL
+WHERE [PasswordHash] IS NULL AND [PasswordExpirationDate] IS NOT NULL;
+GO
+```
+
+PostgreSQL:
+```sql
+-- Optional: keep forcing users without a password to set one when their expiration date has passed.
+-- UPDATE auth."User" SET "PasswordExpired" = true
+-- WHERE "PasswordHash" IS NULL AND "PasswordExpirationDate" <= now();
+
+UPDATE auth."User" SET "PasswordExpirationDate" = NULL
+WHERE "PasswordHash" IS NULL AND "PasswordExpirationDate" IS NOT NULL;
+```
 
 ## [8.66.0]
 ### Security

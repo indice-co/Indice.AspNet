@@ -17,7 +17,7 @@ import { ClaimValueInputComponent } from '../claim-value-input.component';
 import { GeneratePasswordButtonComponent } from '../generate-password-button.component';
 import { PasswordRulesComponent } from '../password-rules.component';
 import { USERS_REFRESH_SCOPE } from '../users.component';
-import { claimValueValidators, isAssignableClaimType } from '../user-utils';
+import { claimValueValidators, isAssignableClaimType, temporaryPasswordValidUntil, toDateTimeLocalInput } from '../user-utils';
 
 /** Three step wizard (details, claims, roles) that creates a user. */
 @Component({
@@ -103,6 +103,13 @@ import { claimValueValidators, isAssignableClaimType } from '../user-utils';
                   <input type="checkbox" class="checkbox checkbox-sm checkbox-primary" formControlName="changePasswordAfterFirstSignIn" />
                   {{ 'Users.Fields.ChangePasswordAtFirstSignIn' | translate }}
                 </label>
+                @if (detailsValue().changePasswordAfterFirstSignIn) {
+                  <fieldset class="fieldset ml-6 py-0">
+                    <legend class="fieldset-legend">{{ 'Users.Password.ValidUntil' | translate }}</legend>
+                    <input type="datetime-local" class="input w-full" formControlName="passwordValidUntil" [min]="now" />
+                    <p class="label whitespace-normal">{{ 'Users.Password.ValidUntilHint' | translate }}</p>
+                  </fieldset>
+                }
                 <label class="label cursor-pointer gap-2 text-sm text-base-content">
                   <input type="checkbox" class="checkbox checkbox-sm checkbox-primary" formControlName="bypassPasswordValidation" />
                   {{ 'Users.Fields.BypassPasswordValidation' | translate }}
@@ -203,8 +210,10 @@ export class UserAddComponent {
     phoneNumberConfirmed: [false],
     password: ['', Validators.required],
     changePasswordAfterFirstSignIn: [false],
+    passwordValidUntil: [''],
     bypassPasswordValidation: [false]
   });
+  protected readonly now = toDateTimeLocalInput(new Date());
   protected readonly detailsValue = toSignal(this.details.valueChanges.pipe(map(() => this.details.getRawValue())), { initialValue: this.details.getRawValue() });
   protected readonly revealPassword = signal(false);
 
@@ -291,6 +300,7 @@ export class UserAddComponent {
       phoneNumberConfirmed: value.phoneNumberConfirmed,
       password: value.password,
       changePasswordAfterFirstSignIn: value.changePasswordAfterFirstSignIn,
+      passwordValidUntil: temporaryPasswordValidUntil(value.changePasswordAfterFirstSignIn, value.passwordValidUntil),
       bypassPasswordValidation: value.bypassPasswordValidation,
       claims: this.claims(),
       roles: this.selectedRoleNames()

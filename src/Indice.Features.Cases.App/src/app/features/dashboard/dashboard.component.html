@@ -192,7 +192,7 @@
               @case ('error') { <ng-container *ngTemplateOutlet="cardError; context: { $implicit: report.loader }" /> }
               @case ('ready') {
                 @if (state.value.length) {
-                  <app-breakdown-list [data]="state.value" [label]="title" />
+                  <app-breakdown-list [data]="state.value" [label]="title" [emptyLabelKey]="report.emptyLabelKey" />
                 } @else {
                   <p class="text-sm text-base-content/70">{{ 'dashboard.noData' | translate }}</p>
                 }

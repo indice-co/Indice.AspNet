@@ -126,7 +126,7 @@ const ADVANCED = ['subject', 'action', 'category', 'resourceType', 'resourceId',
                   <td class="max-w-80">
                     <div class="flex min-w-0 flex-col items-start gap-1">
                       <div class="flex max-w-full min-w-0 items-center gap-2">
-                        <app-status-badge [tone]="entry.severity ? severityTones[entry.severity] : 'neutral'" [title]="entry.actionName ?? ''">
+                        <app-status-badge [tone]="entry.succeeded ? 'success' : 'error'" [title]="entry.actionName ?? ''">
                           <span class="truncate">{{ entry.actionName || ((entry.succeeded ? 'Logs.Outcome.Succeeded' : 'Logs.Outcome.Failed') | translate) }}</span>
                         </app-status-badge>
                         @if (entry.review) {

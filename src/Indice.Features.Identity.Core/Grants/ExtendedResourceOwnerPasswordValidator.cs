@@ -37,7 +37,7 @@ namespace Indice.Features.Identity.Core.Grants;
 /// <param name="logger">Represents a type used to perform logging.</param>
 /// <param name="eventService">Interface for the event service.</param>
 /// <param name="httpContextAccessor">Used to access the <see cref="HttpContext"/> through the <see cref="IHttpContextAccessor"/> interface and its default implementation <see cref="HttpContextAccessor"/>.</param>
-/// <param name="actionRateLimiter">Limits the sign in attempts for user names that do not belong to a user. Optional, when not registered no limit is applied.</param>
+/// <param name="actionRateLimiter">Limits the sign in attempts for user names that do not belong to a user. Register it using AddActionRateLimiter or AddActionRateLimiterNoOp.</param>
 /// <exception cref="ArgumentNullException"></exception>
 public class ExtendedResourceOwnerPasswordValidator<TUser>(
     IEnumerable<IResourceOwnerPasswordValidationFilter<TUser>> filters,
@@ -45,7 +45,7 @@ public class ExtendedResourceOwnerPasswordValidator<TUser>(
     ILogger<ExtendedResourceOwnerPasswordValidator<TUser>> logger,
     IEventService eventService,
     IHttpContextAccessor httpContextAccessor,
-    IActionRateLimiter? actionRateLimiter = null) : IResourceOwnerPasswordValidator where TUser : User
+    IActionRateLimiter actionRateLimiter) : IResourceOwnerPasswordValidator where TUser : User
 {
     private readonly ILogger<ExtendedResourceOwnerPasswordValidator<TUser>> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly IEventService _eventService = eventService ?? throw new ArgumentNullException(nameof(eventService));
@@ -73,7 +73,7 @@ public class ExtendedResourceOwnerPasswordValidator<TUser>(
         if (user is null) {
             // Shares the counter of the login page, so switching between the two does not add attempts.
             var limitReached = false;
-            if (actionRateLimiter is not null && !string.IsNullOrWhiteSpace(context.UserName)) {
+            if (!string.IsNullOrWhiteSpace(context.UserName)) {
                 limitReached = !await actionRateLimiter.CheckAndAdvanceAsync(null, ActionRateLimiterActionNames.ForIdentifier(ActionRateLimiterActionNames.Login, context.UserName),
                                    _httpContextAccessor.HttpContext?.RequestAborted ?? default);
             }

@@ -6,6 +6,7 @@ using Indice.Events;
 using Indice.Features.Cases.Core;
 using Indice.Features.Cases.Core.Data;
 using Indice.Features.Cases.Core.Data.Models;
+using Indice.Features.Cases.Core.Events;
 using Indice.Features.Cases.Core.Exceptions;
 using Indice.Features.Cases.Core.Localization;
 using Indice.Features.Cases.Core.Models;
@@ -136,6 +137,10 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
         client.DefaultRequestHeaders.Remove("X-Test-User");
         client.DefaultRequestHeaders.Add("X-Test-User", "owner");
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/my/cases/{draftId}", TestContext.Current.CancellationToken)).StatusCode);
+        // The event is published once, for the delete that went through and for none of the refused ones.
+        var events = host.Services.GetRequiredService<IPlatformEventService>();
+        await events.Received(1).Publish(Arg.Any<CaseDeletedEvent>());
+        await events.Received(1).Publish(Arg.Is<CaseDeletedEvent>(e => e.CaseId == draftId && e.DeletedBy.Id == "owner"));
 
         using (var scope = host.Services.CreateScope()) {
             var db = scope.ServiceProvider.GetRequiredService<CasesDbContext>();
@@ -233,12 +238,13 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
             new DbCase { Id = draftId, CaseTypeId = caseType.Id, Channel = "web", Draft = true, CreatedBy = CreatedBy() },
             new DbCase { Id = submittedId, CaseTypeId = caseType.Id, Channel = "web", Draft = false, CreatedBy = CreatedBy() });
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var events = Substitute.For<IPlatformEventService>();
         var service = new AdminCaseService(
             db,
             Options.Create(new CasesOptions()),
             Substitute.For<ICaseAuthorizationProvider>(),
             Substitute.For<IAdminCaseMessageService>(),
-            Substitute.For<IPlatformEventService>());
+            events);
         var creator = new UserActor { Id = "creator" };
         var colleague = new UserActor { Id = "colleague" };
 
@@ -249,8 +255,10 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
         var submitted = await Assert.ThrowsAsync<BusinessException>(() => service.DeleteDraft(creator, submittedId));
         Assert.Equal("Cannot delete a submitted case.", submitted.Message);
         Assert.Equal(2, await db.Cases.CountAsync(TestContext.Current.CancellationToken));
+        await events.DidNotReceive().Publish(Arg.Any<CaseDeletedEvent>());
 
         await service.DeleteDraft(creator, draftId);
+        await events.Received(1).Publish(Arg.Is<CaseDeletedEvent>(e => e.CaseId == draftId && e.DeletedBy.Id == "creator"));
         Assert.False(await db.Cases.AnyAsync(c => c.Id == draftId, TestContext.Current.CancellationToken));
         Assert.True(await db.Cases.AnyAsync(c => c.Id == submittedId, TestContext.Current.CancellationToken));
     }

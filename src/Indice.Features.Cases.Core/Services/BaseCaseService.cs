@@ -80,8 +80,8 @@ internal abstract class BaseCaseService
         }
 
         if (deleted) {
-            foreach (var path in attachmentPaths) {
-                await DeleteAttachmentFile(caseId, path);
+            foreach (var batch in attachmentPaths.Chunk(5)) {
+                await Task.WhenAll(batch.Select(path => DeleteAttachmentFile(caseId, path)));
             }
         }
         return deleted;

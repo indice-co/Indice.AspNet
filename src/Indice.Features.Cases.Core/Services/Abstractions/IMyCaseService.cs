@@ -61,6 +61,11 @@ public interface IMyCaseService
     Task<CaseAttachment?> GetAttachment(Guid caseId, Guid attachmentId) =>
         throw new NotSupportedException("This case service does not support attachment downloads.");
 
+    /// <summary>Gets the attachments of the case, without their content and whatever their scan status. The caller must authorize case access.</summary>
+    /// <param name="caseId">The case identifier.</param>
+    /// <returns>The attachments, empty when the case has none or does not exist.</returns>
+    Task<ResultSet<CaseAttachment>> GetAttachments(Guid caseId);
+
     /// <summary>Returns public timeline entries, or null if the case does not exist. The caller must authorize case access.</summary>
     /// <param name="caseId">The case identifier.</param>
     /// <param name="user">The current customer, whose own audit information is preserved.</param>

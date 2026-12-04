@@ -35,12 +35,6 @@ internal class MyCaseMessageService : BaseCaseMessageService, IMyCaseMessageServ
     public async Task AddComment(Guid caseId, UserActor user, CustomerCommentRequest request) {
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(request);
-        if (_options.CustomerCommentMaxLength <= 0) {
-            throw new InvalidOperationException("CustomerCommentMaxLength must be positive.");
-        }
-        if (string.IsNullOrWhiteSpace(request.Comment) || request.Comment.Length > _options.CustomerCommentMaxLength) {
-            throw new BusinessException($"Comment is required and must not exceed {_options.CustomerCommentMaxLength} characters.");
-        }
         var @case = await DbContext.Cases
             .Include(c => c.Checkpoint).ThenInclude(c => c.CheckpointType)
             .Where(c => c.Id == caseId)

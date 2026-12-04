@@ -135,6 +135,23 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
     public Task<CaseAttachment?> GetAttachment(Guid caseId, Guid attachmentId) =>
         GetAttachmentInternal(caseId, attachmentId, DbCase.CustomerChannelPredicate());
 
+    /// <inheritdoc/>
+    public async Task<ResultSet<CaseAttachment>> GetAttachments(Guid caseId) {
+        var cases = DbContext.Cases.Where(DbCase.CustomerChannelPredicate());
+        var attachments = await DbContext.Attachments
+            .AsNoTracking()
+            .Where(x => x.CaseId == caseId && cases.Any(c => c.Id == x.CaseId))
+            .Select(x => new CaseAttachment {
+                Id = x.Id,
+                ContentType = x.ContentType,
+                FileName = x.Name,
+                FileExtension = x.FileExtension,
+                ScanStatus = x.ScanStatus
+            })
+            .ToListAsync();
+        return attachments.ToResultSet();
+    }
+
     public async Task<List<MyTimelineEntry>?> GetTimeline(Guid caseId, UserActor user, TimelineFilter filter = TimelineFilter.All) {
         ArgumentNullException.ThrowIfNull(user);
         if (!Enum.IsDefined(filter)) {
@@ -142,7 +159,6 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
         }
         var draft = await DbContext.Cases.AsNoTracking()
             .Where(c => c.Id == caseId)
-            // the customer does not reach a case of the Managed channel, as in GetCaseById
             .Where(DbCase.CustomerChannelPredicate())
             .Select(c => (bool?)c.Draft)
             .FirstOrDefaultAsync();

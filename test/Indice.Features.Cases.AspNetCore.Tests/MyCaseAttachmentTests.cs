@@ -157,6 +157,15 @@ public class MyCaseAttachmentTests
             if (scanningEnabled) {
                 Assert.Equal("application/problem+json", blockedDownload.Content.Headers.ContentType!.MediaType);
             }
+            // The list shows every uploaded file with its status and never the content, whether scanning is on or off.
+            var listResponse = await client.GetAsync($"/my/cases/{caseId}/attachments");
+            Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
+            var listed = Assert.Single((await listResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray());
+            Assert.Equal(attachmentId, listed.GetProperty("id").GetGuid());
+            Assert.Equal("document.txt", listed.GetProperty("fileName").GetString());
+            Assert.Equal("text/plain", listed.GetProperty("contentType").GetString());
+            Assert.Equal(status.ToString(), listed.GetProperty("scanStatus").GetString());
+            Assert.True(!listed.TryGetProperty("data", out var listedData) || listedData.ValueKind == JsonValueKind.Null);
             var detailsResponse = await client.GetAsync($"/my/cases/{caseId}");
             Assert.Equal(HttpStatusCode.OK, detailsResponse.StatusCode);
             var details = await detailsResponse.Content.ReadFromJsonAsync<JsonElement>();
@@ -230,6 +239,7 @@ public class MyCaseAttachmentTests
         client.DefaultRequestHeaders.Remove("X-Test-User");
         client.DefaultRequestHeaders.Add("X-Test-User", "other");
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/my/cases/{caseId}/attachments/{attachmentId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/my/cases/{caseId}/attachments")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/my/cases/{caseId}?includeAttachmentData=false")).StatusCode);
     }
 

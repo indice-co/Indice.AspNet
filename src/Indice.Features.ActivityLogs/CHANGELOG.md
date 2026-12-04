@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [8.62.0]
+## [8.67.0]
 ### Added
 - Activity log severity (`Information = 0`, `Warning = 1`, `Error = 2`, `Critical = 3`), independent of the action outcome. The EF Core mapping adds a required integer `Severity` column with default `0` and an `IX_ActivityLog_Severity` index.
 - Severity filtering, sorting, and badges in the Admin UI activity logs, including each user's activity tab.
@@ -44,6 +44,8 @@ CREATE INDEX IF NOT EXISTS "IX_ActivityLog_Severity"
 ```
 
 The scripts use the default `auth` schema; adjust it if `ActivityLogOptions.DatabaseSchema` is configured differently. Existing rows become `Information`; historical severities are not inferred from outcome or event type. Schedule the update off-peak for large tables because adding the column and building the index can block writes.
+
+## [8.62.0]
 
 ### Fixed
 - The activity log cleanup (`IActivityLogStore.Cleanup`) now works on PostgreSQL. It used `EF.Functions.DateDiffDay`, which only SQL Server can translate. The query is now chosen by `Database.ProviderName`: SQL Server keeps `DATEDIFF(day, ...)`, and PostgreSQL compares `CreatedAt` with a UTC midnight cutoff. Both delete the same rows.

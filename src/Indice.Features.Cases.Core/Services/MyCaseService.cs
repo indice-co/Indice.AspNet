@@ -73,8 +73,13 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
         await _caseMessageService.Send(caseId, user, new Message { Data = data });
     }
 
-    public Task<bool> DeleteDraft(UserActor user, Guid caseId) =>
-        DeleteDraftInternal(caseId, user, requireCaseOwner: true);
+    public async Task<bool> DeleteDraft(UserActor user, Guid caseId) {
+        if (!await DeleteDraftInternal(caseId, user, requireCaseOwner: true)) {
+            return false;
+        }
+        await _platformEventService.Publish(new CaseDeletedEvent { CaseId = caseId, DeletedBy = AuditMeta.Create(user) });
+        return true;
+    }
 
     public async Task Submit(UserActor user, Guid caseId) {
         if (caseId == default) throw new ArgumentNullException(nameof(caseId));

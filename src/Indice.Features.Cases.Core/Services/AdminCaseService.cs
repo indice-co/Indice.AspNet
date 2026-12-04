@@ -489,6 +489,7 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
             }
             throw new CaseNotFoundException();
         }
+        await _platformEventService.Publish(new CaseDeletedEvent { CaseId = caseId, DeletedBy = AuditMeta.Create(user) });
     }
 
     public async Task<CaseAttachment?> GetAttachmentById(Guid attachmentId) {

@@ -46,7 +46,9 @@ internal abstract class BaseCaseService
         }
     }
 
-protected async Task<bool> DeleteDraftInternal(Guid caseId, UserActor user, bool requireCaseOwner) {
+    /// <summary>Deletes a draft case the user may discard. Returns false when there is no such case for the user.</summary>
+    /// <exception cref="BusinessException">The case is submitted.</exception>
+    protected async Task<bool> DeleteDraftInternal(Guid caseId, UserActor user, bool requireCaseOwner) {
         ArgumentNullException.ThrowIfNull(user);
         var cases = DbContext.Cases.Where(x => x.Id == caseId);
         // A customer discards a draft as its owner, or as a co-owner that was given the owner permission. A case of the Managed channel is out of reach.
@@ -72,6 +74,10 @@ protected async Task<bool> DeleteDraftInternal(Guid caseId, UserActor user, bool
             await transaction.CommitAsync();
             return true;
         });
+
+        if (!deleted && await authorizedCases.AnyAsync()) {
+            throw new BusinessException("Cannot delete a submitted case.");
+        }
 
         if (deleted) {
             foreach (var path in attachmentPaths) {

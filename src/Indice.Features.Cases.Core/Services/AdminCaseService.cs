@@ -484,6 +484,9 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
 
     public async Task DeleteDraft(UserActor user, Guid caseId) {
         if (!await DeleteDraftInternal(caseId, user, requireCaseOwner: false)) {
+            if (await DbContext.Cases.AnyAsync(x => x.Id == caseId)) {
+                throw new ResourceUnauthorizedException();
+            }
             throw new CaseNotFoundException();
         }
     }

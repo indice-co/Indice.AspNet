@@ -71,8 +71,8 @@ public class TemporaryPasswordTests : IAsyncLifetime
     [Theory]
     [InlineData(null)]
     [InlineData(PasswordExpirationPolicy.Monthly)]
-    public async Task MarkPasswordAsTemporary_WithoutLifetime_UsesPolicyDate(PasswordExpirationPolicy? policy) {
-        var (host, _) = CreateHost([]);
+    public async Task MarkPasswordAsTemporary_WithZeroLifetime_UsesPolicyDate(PasswordExpirationPolicy? policy) {
+        var (host, _) = CreateHost(new() { ["IdentityOptions:Password:TemporaryPasswordLifetime"] = "00:00:00" });
         using var scope = host.Services.CreateScope();
         var userManager = scope.ServiceProvider.GetRequiredService<ExtendedUserManager<User>>();
         var user = await CreateUserAsync(userManager, policy);
@@ -85,6 +85,24 @@ public class TemporaryPasswordTests : IAsyncLifetime
         Assert.True(user.PasswordExpired);
         Assert.Equal(policyDate, user.PasswordExpirationDate);
         Assert.Equal(policy.HasValue, user.HasExpiredTemporaryPassword(DateTimeOffset.UtcNow.AddYears(1)));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(PasswordExpirationPolicy.Never)]
+    [InlineData(PasswordExpirationPolicy.Annually)]
+    public async Task MarkPasswordAsTemporary_WithoutLifetime_DefaultsToOneDay(PasswordExpirationPolicy? policy) {
+        var (host, _) = CreateHost([]);
+        using var scope = host.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<ExtendedUserManager<User>>();
+        var user = await CreateUserAsync(userManager, policy);
+
+        await userManager.MarkPasswordAsTemporaryAsync(user, TestContext.Current.CancellationToken);
+
+        Assert.Equal(TimeSpan.FromDays(1), userManager.TemporaryPasswordLifetime);
+        Assert.Equal(user.LastPasswordChangeDate!.Value.AddDays(1), user.PasswordExpirationDate);
+        Assert.False(user.HasExpiredTemporaryPassword(DateTimeOffset.UtcNow.AddHours(23)));
+        Assert.True(user.HasExpiredTemporaryPassword(DateTimeOffset.UtcNow.AddDays(1).AddMinutes(1)));
     }
 
     [Fact]
@@ -341,8 +359,11 @@ public class TemporaryPasswordTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CreateUserApi_WithoutLifetime_UsesDefaultPolicyDateAsCutoff() {
-        var (_, httpClient) = CreateHost(new() { ["IdentityOptions:Password:PasswordExpirationPolicy"] = nameof(PasswordExpirationPolicy.Monthly) });
+    public async Task CreateUserApi_WithZeroLifetime_UsesDefaultPolicyDateAsCutoff() {
+        var (_, httpClient) = CreateHost(new() {
+            ["IdentityOptions:Password:PasswordExpirationPolicy"] = nameof(PasswordExpirationPolicy.Monthly),
+            ["IdentityOptions:Password:TemporaryPasswordLifetime"] = "00:00:00"
+        });
         var id = Guid.NewGuid().ToString();
 
         var response = await httpClient.PostAsJsonAsync("/api/users", new CreateUserRequest {

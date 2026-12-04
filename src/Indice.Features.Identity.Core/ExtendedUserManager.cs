@@ -63,7 +63,7 @@ public partial class ExtendedUserManager<TUser> : UserManager<TUser> where TUser
         EmailAsUserName = configuration.GetIdentityOption<bool?>($"{nameof(IdentityOptions.User)}", nameof(EmailAsUserName)) ?? false;
         RequirePostSignInConfirmedEmail = configuration.GetIdentityOption<bool?>(nameof(IdentityOptions.SignIn), nameof(ExtendedSignInManager<User>.RequirePostSignInConfirmedEmail)) ?? false;
         RequirePostSignInConfirmedPhoneNumber = configuration.GetIdentityOption<bool?>(nameof(IdentityOptions.SignIn), nameof(ExtendedSignInManager<User>.RequirePostSignInConfirmedPhoneNumber)) ?? false;
-        var temporaryPasswordLifetime = configuration.GetIdentityOption<TimeSpan?>(nameof(IdentityOptions.Password), nameof(TemporaryPasswordLifetime));
+        var temporaryPasswordLifetime = configuration.GetIdentityOption<TimeSpan?>(nameof(IdentityOptions.Password), nameof(TemporaryPasswordLifetime)) ?? DefaultTemporaryPasswordLifetime;
         TemporaryPasswordLifetime = temporaryPasswordLifetime > TimeSpan.Zero ? temporaryPasswordLifetime : null;
         RequirePasswordChangeAfterAdminSet = configuration.GetIdentityOption<bool?>(nameof(IdentityOptions.Password), nameof(RequirePasswordChangeAfterAdminSet)) ?? false;
     }
@@ -86,10 +86,13 @@ public partial class ExtendedUserManager<TUser> : UserManager<TUser> where TUser
     public bool RequirePostSignInConfirmedEmail { get; }
     /// <summary>Whether the user should confirm their phone number after signing in.</summary>
     public bool RequirePostSignInConfirmedPhoneNumber { get; }
+    /// <summary>The value of <see cref="TemporaryPasswordLifetime"/> when <c>IdentityOptions:Password:TemporaryPasswordLifetime</c> is not configured.</summary>
+    public static readonly TimeSpan DefaultTemporaryPasswordLifetime = TimeSpan.FromDays(1);
     /// <summary>
-    /// How long a temporary password (set by an administrator and pending a mandatory change) is accepted at sign-in.
-    /// When <see langword="null"/> a temporary password is accepted until the date given by the password expiration policy. 
-    /// Configured via <c>IdentityOptions:Password:TemporaryPasswordLifetime</c>.
+    /// How long a temporary password (set by an administrator and pending a mandatory change) is accepted at sign-in. 
+    /// Configured via <c>IdentityOptions:Password:TemporaryPasswordLifetime</c> and defaults to <see cref="DefaultTemporaryPasswordLifetime"/> (one day). 
+    /// Set it to zero (<c>00:00:00</c>) to accept a temporary password until the date given by the password expiration policy instead, 
+    /// in which case this property is <see langword="null"/>. A temporary password has no cutoff when the policy gives no date either.
     /// </summary>
     public TimeSpan? TemporaryPasswordLifetime { get; }
     /// <summary>
@@ -383,8 +386,8 @@ public partial class ExtendedUserManager<TUser> : UserManager<TUser> where TUser
 
     /// <summary>
     /// Marks the current password of the user as temporary. The user is forced to change it at the next sign-in and the password is 
-    /// refused once <see cref="User.PasswordExpirationDate"/> passes. That date is <see cref="TemporaryPasswordLifetime"/> after the password was set, 
-    /// or the date given by the password expiration policy when no lifetime is configured.
+    /// refused once <see cref="User.PasswordExpirationDate"/> passes. That date is <see cref="TemporaryPasswordLifetime"/> (one day by default) after the password was set, 
+    /// or the date given by the password expiration policy when the lifetime is set to zero.
     /// </summary>
     /// <param name="user">The user instance.</param>
     /// <param name="cancellationToken">The <see cref="CancellationToken"/> used to propagate notifications that the operation should be canceled.</param>

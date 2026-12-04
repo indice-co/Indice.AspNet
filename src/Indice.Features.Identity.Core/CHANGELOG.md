@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [8.67.0]
+### Changed
+- `IdentityOptions:Password:TemporaryPasswordLifetime` now defaults to one day (`ExtendedUserManager.DefaultTemporaryPasswordLifetime`).
+  Before, a host that did not set it gave temporary passwords the password expiration policy date as their cutoff, for example
+  a year with `Annually`, and no cutoff at all with `Never` or no policy. Set it to `00:00:00` to keep the previous behaviour.
+  Temporary passwords issued before the upgrade keep their stored cutoff.
 ### Fixed
 - A user without a password no longer gets a password expiration date. `User.CalculatePasswordExpirationDate()` returns `null`
   when `PasswordHash` is `null`, so removing the password of a user (`DELETE /api/users/{userId}/password`) now clears

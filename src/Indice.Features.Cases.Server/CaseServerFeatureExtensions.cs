@@ -42,7 +42,7 @@ public static class CaseServerFeatureExtensions
             options.ReferenceNumberEnabled = serverOptions.ReferenceNumberEnabled;
             options.CustomerTimelineStaffDisplayName = serverOptions.CustomerTimelineStaffDisplayName;
             options.CustomerCommentMaxLength = serverOptions.CustomerCommentMaxLength;
-            options.AttachmentScanningEnabled = serverOptions.AttachmentScanningEnabled;
+            options.AttachmentScanning = serverOptions.AttachmentScanning;
         });
         // must run last in order not to override any explicit service declarations.
         builder.Services.AddCasesManagement(options => {
@@ -54,7 +54,7 @@ public static class CaseServerFeatureExtensions
             options.ReferenceNumberEnabled = serverOptions.ReferenceNumberEnabled;
             options.CustomerTimelineStaffDisplayName = serverOptions.CustomerTimelineStaffDisplayName;
             options.CustomerCommentMaxLength = serverOptions.CustomerCommentMaxLength;
-            options.AttachmentScanningEnabled = serverOptions.AttachmentScanningEnabled;
+            options.AttachmentScanning = serverOptions.AttachmentScanning;
             options.ByPassAccessRulesForElevatedUsers = serverOptions.ByPassAccessRulesForElevatedUsers;
         });
         builder.Services.Configure<CaseServerOptions>(options => {
@@ -66,6 +66,7 @@ public static class CaseServerFeatureExtensions
             options.GroupName = serverOptions.GroupName;
             options.ConfigureLimitUpload = serverOptions.ConfigureLimitUpload;
             options.ByPassAccessRulesForElevatedUsers = serverOptions.ByPassAccessRulesForElevatedUsers;
+            options.AttachmentScanning = serverOptions.AttachmentScanning;
             options.MapTranslations = serverOptions.MapTranslations;
         });
         builder.Services.AddLimitUpload(serverOptions.ConfigureLimitUpload);

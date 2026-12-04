@@ -1,4 +1,5 @@
 using Indice.AspNetCore.Configuration;
+using Indice.Features.Cases.Core.Exceptions;
 using Indice.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -22,7 +23,9 @@ internal static class IntegrationApi
         group.RequireAuthorization(policy => policy
                 .RequireAuthenticatedUser()
                 .RequireAssertion(ctx=> ctx.User.IsSystemClient() || ctx.User.IsAdmin())
-            ).WithHandledException<Exception>();
+            ).WithHandledException<Exception>()
+             // Registered after the catch-all, so it runs inside it and answers first.
+             .WithHandledException<AttachmentNotSafeException>(StatusCodes.Status409Conflict);
         
         group.WithOpenApiSecurityRequirement("oauth2", allowedScopes);
         group.ProducesProblem(StatusCodes.Status401Unauthorized)

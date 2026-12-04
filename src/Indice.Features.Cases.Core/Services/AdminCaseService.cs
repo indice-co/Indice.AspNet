@@ -112,6 +112,7 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
         if (!@case.Draft) {
             throw new BusinessException("Case is submitted."); // todo proper exception (BadRequest)
         }
+        await EnsureDataAttachmentsSafe(caseId, Options.AttachmentScanning.BlockSubmission);
 
         @case.Draft = false;
         await SaveDraftSubmission();
@@ -130,6 +131,8 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
             CurrentCulture = CultureInfo.CurrentCulture.TwoLetterISOLanguageName,
         }));
     }
+
+    public Task EnsureActionsAllowed(Guid caseId) => EnsureDataAttachmentsSafe(caseId, Options.AttachmentScanning.BlockActions);
 
     public async Task<ResultSet<CasePartial>> GetCases(UserActor user, ListOptions<GetCasesListFilter> options) {
 
@@ -525,7 +528,8 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
                 ContentType = db.ContentType,
                 FileName = db.Name,
                 FileExtension = db.FileExtension,
-                ScanStatus = db.ScanStatus
+                ScanStatus = db.ScanStatus,
+                ScanDescription = db.ScanDescription
             })
             .ToListAsync();
         return attachments.ToResultSet();
@@ -637,6 +641,12 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
             .Where(c => c.CaseId == caseId)
             .ToListAsync();
 
+        // Read on its own, so the binaries of the attachments are not loaded with the comments.
+        var scanStatuses = await DbContext.Attachments
+            .AsNoTracking()
+            .Where(a => a.CaseId == caseId)
+            .ToDictionaryAsync(a => a.Id, a => a.ScanStatus);
+
         var timeline = comments
             .Select(c => new TimelineEntry {
                 Timestamp = c.CreatedBy.When!.Value,
@@ -646,7 +656,8 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
                     IsCustomer = c.IsCustomer,
                     Attachment = c.AttachmentId.HasValue
                         ? new CasesAttachmentLink {
-                            Id = c.AttachmentId.Value
+                            Id = c.AttachmentId.Value,
+                            ScanStatus = scanStatuses.TryGetValue(c.AttachmentId.Value, out var scanStatus) ? scanStatus : null
                         }
                         : null,
                     Private = c.Private,

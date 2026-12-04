@@ -13,8 +13,10 @@ public class CaseAttachmentScannedEvent : ICaseEvent
     public AttachmentScanStatus PreviousStatus { get; set; }
     /// <summary>The new status.</summary>
     public AttachmentScanStatus Status { get; set; }
+    /// <summary>What the scanner reported with the status, for example the name of the threat or why the scan failed.</summary>
+    public string? Description { get; set; }
     /// <summary>The trusted scanner identity.</summary>
     public string ScannerId { get; set; } = null!;
     /// <summary>The time of the status change.</summary>
-    public DateTimeOffset ChangedAt { get; set; }
+    public DateTimeOffset ScannedAt { get; set; }
 }

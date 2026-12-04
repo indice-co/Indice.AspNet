@@ -65,6 +65,13 @@ public interface IAdminCaseService
     /// <returns>A <see cref="Task"/> representing an asynchronous operation</returns>
     Task Submit(UserActor user, Guid caseId);
 
+    /// <summary>
+    /// Throws <see cref="Exceptions.AttachmentNotSafeException"/> when actions are blocked because the data of the case reference an attachment that is not marked safe.
+    /// Does nothing unless attachment scanning and <see cref="AttachmentScanningOptions.BlockActions"/> are enabled.
+    /// </summary>
+    /// <param name="caseId">The Id of the case.</param>
+    Task EnsureActionsAllowed(Guid caseId);
+
     /// <summary>Get a list of cases as defined by <see cref="GetCasesListFilter"/> and the role of the user.</summary>
     /// <param name="user">The user that initiated the request</param>
     /// <param name="options">The case list filters.</param>

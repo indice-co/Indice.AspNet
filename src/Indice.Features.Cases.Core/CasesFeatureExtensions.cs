@@ -39,7 +39,7 @@ public static class CasesFeatureExtensions
             options.ReferenceNumberEnabled = casesOptions.ReferenceNumberEnabled;
             options.CustomerTimelineStaffDisplayName = casesOptions.CustomerTimelineStaffDisplayName;
             options.CustomerCommentMaxLength = casesOptions.CustomerCommentMaxLength;
-            options.AttachmentScanningEnabled = casesOptions.AttachmentScanningEnabled;
+            options.AttachmentScanning = casesOptions.AttachmentScanning;
             options.RequiredScope = casesOptions.RequiredScope;
             options.ByPassAccessRulesForElevatedUsers = casesOptions.ByPassAccessRulesForElevatedUsers;
             options.ConfigureDbSeed = casesOptions.ConfigureDbSeed;
@@ -57,6 +57,7 @@ public static class CasesFeatureExtensions
         services.TryAddTransient<IContactProvider, NoOpContactProvider>();
         services.TryAddTransient<ICasePdfService, NoOpCasePdfService>();
         services.TryAddTransient<ICaseDataInitializer, NoOpCaseDataInitializer>();
+        services.TryAddTransient<ICaseAttachmentScanner, NoOpCaseAttachmentScanner>();
         services.AddHtmlRenderingEngineNoop(); // used by the CasesTemplate service
 
         // Register LookupService Factory

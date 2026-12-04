@@ -945,6 +945,15 @@
   <data name="caseStatus.Deleted" xml:space="preserve">
     <value>Διαγράφηκε</value>
   </data>
+  <data name="attachmentScanStatus.Pending" xml:space="preserve">
+    <value>Σε έλεγχο</value>
+  </data>
+  <data name="attachmentScanStatus.Unsafe" xml:space="preserve">
+    <value>Αποκλείστηκε</value>
+  </data>
+  <data name="attachmentScanStatus.ScanFailed" xml:space="preserve">
+    <value>Ο έλεγχος απέτυχε</value>
+  </data>
   <data name="cases.resultCount" xml:space="preserve">
     <value>{{count}} υποθέσεις</value>
   </data>

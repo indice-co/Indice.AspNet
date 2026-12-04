@@ -21,10 +21,10 @@ public class DbAttachment
     public long ContentLength { get; set; }
     /// <summary>The scan status. New attachments are pending.</summary>
     public AttachmentScanStatus ScanStatus { get; set; } = AttachmentScanStatus.Pending;
-    /// <summary>The time of the last scan status change.</summary>
-    public DateTimeOffset? ScanStatusChangedAt { get; set; }
-    /// <summary>The scanner responsible for the last scan status change.</summary>
-    public string? ScanStatusChangedBy { get; set; }
+    /// <summary>When the scanner last reported a status. Null for an attachment that was never scanned.</summary>
+    public DateTimeOffset? ScannedAt { get; set; }
+    /// <summary>What the scanner reported with the status, for example the name of the threat or why the scan failed.</summary>
+    public string? ScanDescription { get; set; }
     /// <summary>The binary data of the attachment. Left empty (null) when the binary is persisted to a file service.</summary>
     public byte[]? Data { get; set; }
     public virtual DbCase Case { get; set; } = null!;

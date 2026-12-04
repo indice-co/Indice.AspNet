@@ -51,7 +51,7 @@ public class MyCaseAttachmentTests
             builder.ConfigureServices(services => {
                 services.AddRouting();
                 services.AddOptions();
-                services.Configure<CasesOptions>(options => options.AttachmentScanningEnabled = scanningEnabled);
+                services.Configure<CasesOptions>(options => options.AttachmentScanning.Enabled = scanningEnabled);
                 services.AddLogging();
                 services.AddHttpContextAccessor();
                 services.AddDistributedMemoryCache();
@@ -179,21 +179,22 @@ public class MyCaseAttachmentTests
         }
         using (var scope = host.Services.CreateScope()) {
             var scanner = scope.ServiceProvider.GetRequiredService<ICaseAttachmentScanService>();
-            Assert.True(await scanner.SetStatus(attachmentId, AttachmentScanStatus.Safe, "scanner"));
+            Assert.True(await scanner.SetStatus(attachmentId, AttachmentScanStatus.Safe, "scanner", "clean"));
             Assert.True(await scanner.SetStatus(attachmentId, AttachmentScanStatus.Safe, "scanner"));
             Assert.False(await scanner.SetStatus(Guid.NewGuid(), AttachmentScanStatus.Safe, "scanner"));
             await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => scanner.SetStatus(attachmentId, (AttachmentScanStatus)999, "scanner"));
             await Assert.ThrowsAsync<ArgumentException>(() => scanner.SetStatus(attachmentId, AttachmentScanStatus.Safe, " "));
             var db = scope.ServiceProvider.GetRequiredService<CasesDbContext>();
             var scanned = await db.Attachments.SingleAsync(x => x.Id == attachmentId);
-            Assert.Equal("scanner", scanned.ScanStatusChangedBy);
-            Assert.NotNull(scanned.ScanStatusChangedAt);
+            Assert.Equal("clean", scanned.ScanDescription);
+            Assert.NotNull(scanned.ScannedAt);
             var events = scope.ServiceProvider.GetRequiredService<IPlatformEventService>();
             await events.Received(1).Publish(Arg.Is<IPlatformEvent>(e => e is CaseAttachmentScannedEvent &&
                 ((CaseAttachmentScannedEvent)e).AttachmentId == attachmentId &&
                 ((CaseAttachmentScannedEvent)e).CaseId == caseId &&
                 ((CaseAttachmentScannedEvent)e).PreviousStatus == AttachmentScanStatus.ScanFailed &&
                 ((CaseAttachmentScannedEvent)e).Status == AttachmentScanStatus.Safe &&
+                ((CaseAttachmentScannedEvent)e).Description == "clean" &&
                 ((CaseAttachmentScannedEvent)e).ScannerId == "scanner"));
         }
         var download = await client.GetAsync($"/my/cases/{caseId}/attachments/{attachmentId}");

@@ -516,6 +516,8 @@ public class CaseCoOwnerTests : IAsyncDisposable
                 services.AddSingleton(new CaseSharedResourceService(Substitute.For<IStringLocalizerFactory>()));
                 services.AddTransient<ISchemaValidator, CasesJsonSchemaValidator>();
                 services.AddTransient<IMyCaseService, MyCaseService>();
+                services.AddSingleton(Substitute.For<ICaseAttachmentScanner>());
+                services.AddSingleton(Substitute.For<ICaseAttachmentScanService>());
                 services.AddTransient<IMyCaseMessageService, MyCaseMessageService>();
                 services.AddTransient<IAdminCaseService, AdminCaseService>();
             });

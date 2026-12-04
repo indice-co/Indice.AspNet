@@ -21,8 +21,10 @@ internal class MyCaseMessageService : BaseCaseMessageService, IMyCaseMessageServ
         IPlatformEventService platformEventService,
         ISchemaValidator schemaValidator,
         IOptions<CasesOptions> options,
+        ICaseAttachmentScanner scanner,
+        ICaseAttachmentScanService scanService,
         [FromKeyedServices(CasesCoreConstants.FileServiceKey)] IFileService? fileService = null)
-        : base(dbContext, platformEventService, schemaValidator, fileService) {
+        : base(dbContext, platformEventService, schemaValidator, options, scanner, scanService, fileService) {
         _options = options.Value;
     }
 
@@ -60,7 +62,7 @@ internal class MyCaseMessageService : BaseCaseMessageService, IMyCaseMessageServ
             if (attachment is null) {
                 throw new BusinessException("Invalid attachment id. Not found on the current case.");
             }
-            if (_options.AttachmentScanningEnabled && attachment.ScanStatus != AttachmentScanStatus.Safe) {
+            if (_options.AttachmentScanning.Enabled && attachment.ScanStatus != AttachmentScanStatus.Safe) {
                 throw new BusinessException("The attachment must be marked safe before it can be referenced by a customer comment.");
             }
         }

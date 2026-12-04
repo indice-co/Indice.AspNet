@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Other users see the card once the case has a co-owner or an owner without the full permission.
   Co-owners are picked with the contact search of the case type; a contact without a user id cannot be added.
   Translation keys: `customerAccess.*`, `contactPermissions.*`, `breadcrumb.caseCustomerAccess`.
+- Attachment scanning: the attachments tab of the case details marks the files that are not safe ("Scanning", "Blocked", "Scan failed")
+  and disables their open and download buttons. A download that the server refuses with `409` is reported as a toast, wherever it starts.
+  Translation keys: `attachmentScanStatus.*`.
 
 ## [8.62.0]
 ### Added

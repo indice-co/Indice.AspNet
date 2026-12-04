@@ -212,8 +212,16 @@ public class CaseCoOwnerTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Contributor, HttpMethod.Delete, $"/my/cases/{_draftId}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Contributor, HttpMethod.Post, $"/my/cases/{_secondDraftId}/submit")).StatusCode);
 
+        // the file a participant uploaded is listed for the others, without its content
+        var attachmentsResponse = await Send(client, Reader, HttpMethod.Get, $"/my/cases/{_draftId}/attachments");
+        Assert.Equal(HttpStatusCode.OK, attachmentsResponse.StatusCode);
+        var attachments = (await attachmentsResponse.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("items");
+        var uploaded = Assert.Single(attachments.EnumerateArray());
+        Assert.True(!uploaded.TryGetProperty("data", out var uploadedData) || uploadedData.ValueKind == JsonValueKind.Null);
+
         // someone that takes no part in the case sees nothing of it
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Get, $"/my/cases/{_submittedId}?includeAttachmentData=false")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Get, $"/my/cases/{_draftId}/attachments")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Get, $"/my/cases/{_submittedId}/co-owners")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(client, Stranger, HttpMethod.Get, $"/my/cases/{Guid.NewGuid()}?includeAttachmentData=false")).StatusCode);
 

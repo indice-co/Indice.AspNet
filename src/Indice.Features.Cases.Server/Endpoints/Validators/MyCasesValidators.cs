@@ -1,5 +1,7 @@
 ﻿using FluentValidation;
+using Indice.Features.Cases.Core;
 using Indice.Features.Cases.Core.Models;
+using Microsoft.Extensions.Options;
 
 namespace Indice.Features.Cases.Server.Endpoints.Validators;
 
@@ -30,5 +32,17 @@ public class UpdateCaseRequestValidator : AbstractValidator<UpdateCaseRequest>
     /// <inheritdoc/>
     public UpdateCaseRequestValidator() {
         RuleFor(x => x.Data).NotNull();
+    }
+}
+
+/// <summary>
+/// Validator for <see cref="CustomerCommentRequest"/>.
+/// </summary>
+/// <remarks>The state of the case, the comment being replied to and the attachment are checked by the message service, since they require database access.</remarks>
+public class CustomerCommentRequestValidator : AbstractValidator<CustomerCommentRequest>
+{
+    /// <inheritdoc/>
+    public CustomerCommentRequestValidator(IOptions<CasesOptions> options) {
+        RuleFor(x => x.Comment).NotEmpty().MaximumLength(options.Value.CustomerCommentMaxLength);
     }
 }

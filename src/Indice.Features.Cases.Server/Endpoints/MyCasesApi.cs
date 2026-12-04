@@ -56,6 +56,11 @@ internal static class MyCasesApi
             .WithSummary("Get case details. Checkpoint text is translated; set includeAttachmentData=false to omit attachment content.")
             .RequireAuthorization(policy => policy.RequireCasesOwnershipAccess());
 
+        group.MapGet("{caseId}/attachments", MyCasesHandlers.GetMyCaseAttachments)
+            .WithName(nameof(MyCasesHandlers.GetMyCaseAttachments))
+            .WithSummary("Get the attachments of the case, without their content. All uploaded files are listed, whatever their scan status.")
+            .RequireAuthorization(policy => policy.RequireCasesOwnershipAccess());
+
         group.MapGet("{caseId}/attachments/{attachmentId:guid}", MyCasesHandlers.GetMyCaseAttachment)
             .WithName(nameof(MyCasesHandlers.GetMyCaseAttachment))
             .WithSummary("Download an attachment belonging to the case.")
@@ -69,6 +74,7 @@ internal static class MyCasesApi
         group.MapPost("{caseId}/comments", MyCasesHandlers.AddMyCaseComment)
             .WithName(nameof(MyCasesHandlers.AddMyCaseComment))
             .WithSummary("Add a public comment or reply to a submitted, non-final case.")
+            .WithParameterValidation<CustomerCommentRequest>()
             .RequireAuthorization(policy => policy.RequireCasesOwnershipAccess(ContactPermission.Contributor));
 
         group.MapPost("{caseId}/attachments", MyCasesHandlers.UploadCaseAttachment)

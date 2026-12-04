@@ -38,6 +38,10 @@ internal static class MyCasesHandlers
         return @case is null ? TypedResults.NotFound() : TypedResults.Ok(@case);
     }
 
+    /// <summary>Get the attachments of the case, without their content.</summary>
+    public static async Task<Ok<ResultSet<CaseAttachment>>> GetMyCaseAttachments(Guid caseId, IMyCaseService myCaseService) =>
+        TypedResults.Ok(await myCaseService.GetAttachments(caseId));
+
     /// <summary>Download an attachment belonging to the case.</summary>
     public static async Task<Results<FileContentHttpResult, NotFound>> GetMyCaseAttachment(Guid caseId, Guid attachmentId, IMyCaseService myCaseService) {
         var attachment = await myCaseService.GetAttachment(caseId, attachmentId);

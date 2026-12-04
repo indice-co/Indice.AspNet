@@ -361,6 +361,9 @@ public class UserHandlersTests : IAsyncLifetime
         var createdUser = await identityDbContext.Users.FirstOrDefaultAsync(u => u.Email == "test.user5@indice.gr", cancellationToken: TestContext.Current.CancellationToken);
         var orgiginalPasswordHash = createdUser?.PasswordHash;
         Assert.NotNull(createdUser);
+        if (createdUser is null) {
+            throw new InvalidOperationException("Test setup failed: created user was not found.");
+        }
 
         // Remove users password via the api
         var platformEvents = _serviceProvider.GetRequiredService<IPlatformEventService>();

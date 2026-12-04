@@ -1,5 +1,5 @@
 import { ValidatorFn, Validators } from '@angular/forms';
-import { ClaimInfo, ClaimTypeInfo, MfaPolicy, PasswordExpirationPolicy } from 'src/app/core/services/identity-api.service';
+import { ClaimInfo, ClaimTypeInfo, MfaPolicy, PasswordExpirationPolicy, PasswordExpirationReason } from 'src/app/core/services/identity-api.service';
 import { StatusTone } from 'src/app/ui/badges/badges';
 
 /** Claims that are managed through dedicated user fields and should not be added as additional details. */
@@ -20,6 +20,39 @@ export const PASSWORD_EXPIRATION_POLICIES: { value: PasswordExpirationPolicy; la
   { value: PasswordExpirationPolicy.Biannually, label: 'Users.Policies.PasswordExpiration.Biannually' },
   { value: PasswordExpirationPolicy.Never, label: 'Users.Policies.PasswordExpiration.Never' }
 ];
+
+export interface PasswordExpirationReasonInfo {
+  /** Translation keys. */
+  label: string;
+  hint: string;
+  tone: StatusTone;
+  /** Literal daisyUI class, kept whole so that Tailwind picks it up. */
+  alertClass: string;
+}
+
+/** How each password expiration reason is presented. */
+export const PASSWORD_EXPIRATION_REASONS: Record<PasswordExpirationReason, PasswordExpirationReasonInfo> = {
+  [PasswordExpirationReason.TemporaryPassword]: {
+    label: 'Users.Status.TemporaryPassword', hint: 'Users.PasswordStatus.TemporaryPasswordHint', tone: 'info', alertClass: 'alert-info'
+  },
+  [PasswordExpirationReason.TemporaryPasswordExpired]: {
+    label: 'Users.Status.TemporaryPasswordExpired', hint: 'Users.PasswordStatus.TemporaryPasswordExpiredHint', tone: 'error', alertClass: 'alert-error'
+  },
+  [PasswordExpirationReason.PolicyExpired]: {
+    label: 'Users.Status.PasswordExpired', hint: 'Users.PasswordStatus.PolicyExpiredHint', tone: 'warning', alertClass: 'alert-warning'
+  },
+  [PasswordExpirationReason.ChangeRequired]: {
+    label: 'Users.Status.PasswordChangeRequired', hint: 'Users.PasswordStatus.ChangeRequiredHint', tone: 'warning', alertClass: 'alert-warning'
+  },
+  [PasswordExpirationReason.PasswordSetupRequired]: {
+    label: 'Users.Status.PasswordSetRequired', hint: 'Users.PasswordStatus.SetRequiredHint', tone: 'warning', alertClass: 'alert-warning'
+  }
+};
+
+/** Presentation of the reason the user's password is expired, if it is. */
+export function passwordExpirationReason(user: { passwordExpirationReason?: PasswordExpirationReason }): PasswordExpirationReasonInfo | undefined {
+  return user.passwordExpirationReason ? PASSWORD_EXPIRATION_REASONS[user.passwordExpirationReason] : undefined;
+}
 
 /** Claim types an administrator may add as additional details. */
 export function isAssignableClaimType(type: ClaimTypeInfo): boolean {
@@ -55,6 +88,17 @@ export function claimDateToInput(value: string | null | undefined): string {
 export function inputDateToClaim(value: string | null | undefined): string {
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? '');
   return iso ? `${iso[2]}-${iso[3]}-${iso[1]}` : '';
+}
+
+/** The `yyyy-MM-ddTHH:mm` value of a `datetime-local` input for the given date, in local time. */
+export function toDateTimeLocalInput(date: Date): string {
+  const pad = (value: number) => `${value}`.padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** The end date of a temporary password from a `datetime-local` input value (local time); `undefined` when the password is not temporary or no date is given. */
+export function temporaryPasswordValidUntil(temporary: boolean, value: string): Date | undefined {
+  return temporary && value ? new Date(value) : undefined;
 }
 
 export interface StatusFilter {

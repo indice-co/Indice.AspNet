@@ -150,6 +150,15 @@
   <data name="InvalidPhoneNumber" xml:space="preserve">
     <value>Phone number is not valid '{0}'.</value>
   </data>
+  <data name="TemporaryPasswordValidUntilRequiresTemporaryPassword" xml:space="preserve">
+    <value>An end date can only be given to a temporary password, that must be changed at the next sign-in.</value>
+  </data>
+  <data name="TemporaryPasswordValidUntilInThePast" xml:space="preserve">
+    <value>The end date of the temporary password must be in the future.</value>
+  </data>
+  <data name="TemporaryPasswordValidUntilTooLate" xml:space="preserve">
+    <value>A temporary password cannot be valid for more than {0:0.##} days.</value>
+  </data>
   <data name="LargeNumberOfDevices" xml:space="preserve">
     <value>Cannot set max number of devices to {0}. Maximum value can be {1}.</value>
   </data>

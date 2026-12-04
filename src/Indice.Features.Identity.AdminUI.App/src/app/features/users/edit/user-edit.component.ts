@@ -22,6 +22,7 @@ import { RouteTab, RouteTabsComponent } from 'src/app/ui/tabs/route-tabs.compone
 import { ToastService } from 'src/app/ui/toast/toast.service';
 import { USERS_REFRESH_SCOPE } from '../users.component';
 import { UserStore } from '../user-store';
+import { passwordExpirationReason } from '../user-utils';
 import { ProfilePictureDialogComponent, ProfilePictureDialogData } from './profile-picture-dialog.component';
 
 /** User page: identity card with quick actions on top, routed tabs below. */
@@ -75,7 +76,9 @@ import { ProfilePictureDialogComponent, ProfilePictureDialogData } from './profi
                 @if (user.isAdmin) { <app-status-badge tone="primary">{{ 'Users.Status.GlobalAdmin' | translate }}</app-status-badge> }
                 @if (user.blocked) { <app-status-badge tone="error">{{ 'Users.Status.Blocked' | translate }}</app-status-badge> }
                 @if (user.isLocked) { <app-status-badge tone="warning">{{ 'Users.Status.LockedOut' | translate }}</app-status-badge> }
-                @if (user.passwordIsTemporary) { <app-status-badge tone="warning">{{ 'Users.Status.TemporaryPassword' | translate }}</app-status-badge> }
+                @if (passwordReason(user); as reason) {
+                  <app-status-badge [tone]="reason.tone" [attr.title]="reason.hint | translate">{{ reason.label | translate }}</app-status-badge>
+                }
                 @if (user.twoFactorEnabled) { <app-status-badge tone="success">{{ 'Users.Status.Mfa' | translate }}</app-status-badge> }
               </div>
               <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-base-content/70">
@@ -107,7 +110,9 @@ import { ProfilePictureDialogComponent, ProfilePictureDialogData } from './profi
                     @if (user.email) {
                       <li><button type="button" [disabled]="isSelf()" (click)="sendPasswordReset()"><svg lucideMail class="size-4"></svg>{{ 'Users.Actions.SendPasswordReset' | translate }}</button></li>
                     }
-                    <li><button type="button" [disabled]="isSelf()" (click)="removePassword()"><svg lucideEraser class="size-4"></svg>{{ 'Users.Actions.RemovePassword' | translate }}</button></li>
+                    @if (user.hasPassword) {
+                      <li><button type="button" [disabled]="isSelf()" (click)="removePassword()"><svg lucideEraser class="size-4"></svg>{{ 'Users.Actions.RemovePassword' | translate }}</button></li>
+                    }
                     @if (!user.emailConfirmed) {
                       <li><button type="button" (click)="resendConfirmation()"><svg lucideSend class="size-4"></svg>{{ 'Users.Actions.ResendConfirmation' | translate }}</button></li>
                     }
@@ -158,6 +163,7 @@ export class UserEditComponent {
   protected readonly canEdit = this._auth.isAdminUIUsersWriter();
   protected readonly user = this.store.user;
   protected readonly pictureVersion = signal(0);
+  protected readonly passwordReason = passwordExpirationReason;
   protected readonly isSelf = computed(() => this.store.id() === this._auth.getSubjectId());
 
   protected readonly tabs = computed<RouteTab[]>(() => {
@@ -230,7 +236,7 @@ export class UserEditComponent {
   protected removePassword(): void {
     const t = this._translate;
     this.confirmAndRun(t.instant('Users.Edit.RemovePasswordTitle'), t.instant('Users.Edit.RemovePasswordMessage', { name: this.label }), t.instant('Common.Remove'),
-      () => this._api.removePassword(this.store.id()), t.instant('Users.Edit.PasswordRemovedToast'), undefined, true);
+      () => this._api.removePassword(this.store.id()), t.instant('Users.Edit.PasswordRemovedToast'), () => this.store.reload(), true);
   }
 
   protected resendConfirmation(): void {

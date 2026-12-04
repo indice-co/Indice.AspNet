@@ -150,6 +150,15 @@
   <data name="InvalidPhoneNumber" xml:space="preserve">
     <value>Ο αριθμός τηλεφώνου '{0}' δεν είναι έγκυρος,</value>
   </data>
+  <data name="TemporaryPasswordValidUntilRequiresTemporaryPassword" xml:space="preserve">
+    <value>Ημερομηνία λήξης μπορεί να οριστεί μόνο σε προσωρινό κωδικό, που πρέπει να αλλάξει στην επόμενη σύνδεση.</value>
+  </data>
+  <data name="TemporaryPasswordValidUntilInThePast" xml:space="preserve">
+    <value>Η ημερομηνία λήξης του προσωρινού κωδικού πρέπει να είναι στο μέλλον.</value>
+  </data>
+  <data name="TemporaryPasswordValidUntilTooLate" xml:space="preserve">
+    <value>Ένας προσωρινός κωδικός δεν μπορεί να ισχύει για περισσότερες από {0:0.##} ημέρες.</value>
+  </data>
   <data name="LargeNumberOfDevices" xml:space="preserve">
     <value>Δεν μπορείτε να ορίσετε τον μέγιστο αριθμό συσκευών σε {0}. Η μέγιστη επιτρεπτή τιμή είναι {1}.</value>
   </data>

@@ -123,8 +123,8 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
 
         using var client = host.GetTestClient();
         client.DefaultRequestHeaders.Add("X-Test-User", "owner");
-        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/my/cases/{Guid.NewGuid()}", TestContext.Current.CancellationToken)).StatusCode);
-        // A submitted case cannot be discarded, and it is told apart from an unknown one.
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync($"/my/cases/{Guid.NewGuid()}", TestContext.Current.CancellationToken)).StatusCode);
+        // A submitted case cannot be discarded, and its owner is told so.
         Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync($"/my/cases/{submittedId}", TestContext.Current.CancellationToken)).StatusCode);
         client.DefaultRequestHeaders.Remove("X-Test-User");
         client.DefaultRequestHeaders.Add("X-Test-User", "unauthorized");

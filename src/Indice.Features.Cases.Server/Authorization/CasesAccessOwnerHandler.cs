@@ -65,11 +65,8 @@ public class CasesAccessOwnerHandler : AuthorizationHandler<CasesOwnerAccessRequ
 
         var isOwner = await CheckOwnershipAsync(actor, caseId, requirement);
         if (!isOwner) {
-            var caseExists = await dbContext.Cases.AnyAsync(c => c.Id == caseId);
-            if (caseExists) {
-                _logger.LogInformation("User {UserId} is not a member.", actor.Id);
-                return;
-            }
+            _logger.LogInformation("User {UserId} is not a member.", actor.Id);
+            return;
         }
         context.Succeed(requirement);
     }

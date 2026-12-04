@@ -12,6 +12,7 @@ import { ToastService } from 'src/app/ui/toast/toast.service';
 import { GeneratePasswordButtonComponent } from '../generate-password-button.component';
 import { PasswordRulesComponent } from '../password-rules.component';
 import { USER_REFRESH_SCOPE } from '../user-store';
+import { temporaryPasswordValidUntil, toDateTimeLocalInput } from '../user-utils';
 
 /** Side pane that sets a new password for the user in `userId`. */
 @Component({
@@ -41,6 +42,13 @@ import { USER_REFRESH_SCOPE } from '../user-store';
             <input type="checkbox" class="checkbox checkbox-sm checkbox-primary mt-0.5" formControlName="changePasswordAfterFirstSignIn" />
             <span>{{ 'Users.Password.RequireChange' | translate }}</span>
           </label>
+          @if (value().changePasswordAfterFirstSignIn) {
+            <fieldset class="fieldset ml-7 py-0">
+              <legend class="fieldset-legend">{{ 'Users.Password.ValidUntil' | translate }}</legend>
+              <input type="datetime-local" class="input w-full" formControlName="passwordValidUntil" [min]="now" />
+              <p class="label whitespace-normal">{{ 'Users.Password.ValidUntilHint' | translate }}</p>
+            </fieldset>
+          }
           <label class="flex cursor-pointer items-start gap-3 text-sm">
             <input type="checkbox" class="checkbox checkbox-sm checkbox-primary mt-0.5" formControlName="bypassPasswordValidation" />
             <span>{{ 'Users.Fields.BypassPasswordValidation' | translate }}</span>
@@ -73,9 +81,11 @@ export class UserPasswordComponent {
 
   protected readonly reveal = signal(false);
   protected readonly saving = signal(false);
+  protected readonly now = toDateTimeLocalInput(new Date());
   protected readonly form = inject(NonNullableFormBuilder).group({
     password: ['', Validators.required],
     changePasswordAfterFirstSignIn: [false],
+    passwordValidUntil: [''],
     bypassPasswordValidation: [false],
     suppressNotification: [false]
   });
@@ -94,7 +104,9 @@ export class UserPasswordComponent {
       return;
     }
     this.saving.set(true);
-    this._api.setPassword(this.userId(), new SetPasswordRequest(this.form.getRawValue())).subscribe({
+    const { passwordValidUntil, ...value } = this.form.getRawValue();
+    const request = new SetPasswordRequest({ ...value, passwordValidUntil: temporaryPasswordValidUntil(value.changePasswordAfterFirstSignIn, passwordValidUntil) });
+    this._api.setPassword(this.userId(), request).subscribe({
       next: () => {
         this._toast.success(this._translate.instant('Users.Password.SetToast'), this._translate.instant('Users.Password.SetMessage'));
         this._refresh.notify(USER_REFRESH_SCOPE);

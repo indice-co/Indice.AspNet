@@ -15771,6 +15771,7 @@ export class CreateUserRequest implements ICreateUserRequest {
     phoneNumberConfirmed?: boolean | undefined;
     passwordExpirationPolicy?: PasswordExpirationPolicy | undefined;
     changePasswordAfterFirstSignIn?: boolean | undefined;
+    passwordValidUntil?: Date | undefined;
     bypassPasswordValidation?: boolean | undefined;
     twoFactorEnabled?: boolean | undefined;
     twoFactorPolicy?: MfaPolicy | undefined;
@@ -15798,6 +15799,7 @@ export class CreateUserRequest implements ICreateUserRequest {
             this.phoneNumberConfirmed = _data["phoneNumberConfirmed"];
             this.passwordExpirationPolicy = _data["passwordExpirationPolicy"];
             this.changePasswordAfterFirstSignIn = _data["changePasswordAfterFirstSignIn"];
+            this.passwordValidUntil = _data["passwordValidUntil"] ? new Date(_data["passwordValidUntil"].toString()) : undefined as any;
             this.bypassPasswordValidation = _data["bypassPasswordValidation"];
             this.twoFactorEnabled = _data["twoFactorEnabled"];
             this.twoFactorPolicy = _data["twoFactorPolicy"];
@@ -15833,6 +15835,7 @@ export class CreateUserRequest implements ICreateUserRequest {
         data["phoneNumberConfirmed"] = this.phoneNumberConfirmed;
         data["passwordExpirationPolicy"] = this.passwordExpirationPolicy;
         data["changePasswordAfterFirstSignIn"] = this.changePasswordAfterFirstSignIn;
+        data["passwordValidUntil"] = this.passwordValidUntil ? this.passwordValidUntil.toISOString() : undefined as any;
         data["bypassPasswordValidation"] = this.bypassPasswordValidation;
         data["twoFactorEnabled"] = this.twoFactorEnabled;
         data["twoFactorPolicy"] = this.twoFactorPolicy;
@@ -15861,6 +15864,7 @@ export interface ICreateUserRequest {
     phoneNumberConfirmed?: boolean | undefined;
     passwordExpirationPolicy?: PasswordExpirationPolicy | undefined;
     changePasswordAfterFirstSignIn?: boolean | undefined;
+    passwordValidUntil?: Date | undefined;
     bypassPasswordValidation?: boolean | undefined;
     twoFactorEnabled?: boolean | undefined;
     twoFactorPolicy?: MfaPolicy | undefined;
@@ -17708,6 +17712,7 @@ export interface IServerSideSessionInfoResultSet {
 export class SetPasswordRequest implements ISetPasswordRequest {
     password!: string;
     changePasswordAfterFirstSignIn?: boolean | undefined;
+    passwordValidUntil?: Date | undefined;
     bypassPasswordValidation?: boolean | undefined;
     suppressNotification?: boolean | undefined;
 
@@ -17724,6 +17729,7 @@ export class SetPasswordRequest implements ISetPasswordRequest {
         if (_data) {
             this.password = _data["password"];
             this.changePasswordAfterFirstSignIn = _data["changePasswordAfterFirstSignIn"];
+            this.passwordValidUntil = _data["passwordValidUntil"] ? new Date(_data["passwordValidUntil"].toString()) : undefined as any;
             this.bypassPasswordValidation = _data["bypassPasswordValidation"];
             this.suppressNotification = _data["suppressNotification"];
         }
@@ -17740,6 +17746,7 @@ export class SetPasswordRequest implements ISetPasswordRequest {
         data = typeof data === 'object' ? data : {};
         data["password"] = this.password;
         data["changePasswordAfterFirstSignIn"] = this.changePasswordAfterFirstSignIn;
+        data["passwordValidUntil"] = this.passwordValidUntil ? this.passwordValidUntil.toISOString() : undefined as any;
         data["bypassPasswordValidation"] = this.bypassPasswordValidation;
         data["suppressNotification"] = this.suppressNotification;
         return data;
@@ -17749,6 +17756,7 @@ export class SetPasswordRequest implements ISetPasswordRequest {
 export interface ISetPasswordRequest {
     password: string;
     changePasswordAfterFirstSignIn?: boolean | undefined;
+    passwordValidUntil?: Date | undefined;
     bypassPasswordValidation?: boolean | undefined;
     suppressNotification?: boolean | undefined;
 }

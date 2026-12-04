@@ -2900,6 +2900,12 @@
   <data name="Users.Password.RequireChange" xml:space="preserve">
     <value>Απαίτηση επιλογής νέου κωδικού πρόσβασης κατά την επόμενη σύνδεση του χρήστη</value>
   </data>
+  <data name="Users.Password.ValidUntil" xml:space="preserve">
+    <value>Ο προσωρινός κωδικός ισχύει έως</value>
+  </data>
+  <data name="Users.Password.ValidUntilHint" xml:space="preserve">
+    <value>Προαιρετικό. Μετά από αυτήν την ημερομηνία ο προσωρινός κωδικός δεν γίνεται δεκτός. Αφήστε το κενό για να ισχύσει η ρυθμισμένη διάρκεια (μία ημέρα από προεπιλογή).</value>
+  </data>
   <data name="Users.Password.RuleMet" xml:space="preserve">
     <value>ικανοποιείται</value>
   </data>

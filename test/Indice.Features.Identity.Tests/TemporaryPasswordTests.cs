@@ -626,6 +626,139 @@ public class TemporaryPasswordTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ResetPassword_WithValidUntil_OverridesLifetime_And_SurvivesUpdates() {
+        var (host, _) = CreateHost(new() { ["IdentityOptions:Password:TemporaryPasswordLifetime"] = "1.00:00:00" });
+        var validUntil = DateTimeOffset.UtcNow.AddDays(5);
+        string userId;
+        using (var scope = host.Services.CreateScope()) {
+            var userManager = scope.ServiceProvider.GetRequiredService<ExtendedUserManager<User>>();
+            var user = await CreateUserAsync(userManager, PasswordExpirationPolicy.Annually);
+            userId = user.Id;
+
+            var result = await userManager.ResetPasswordAsync(user, NewPassword, validatePassword: true, suppressNotification: false, selfServicePasswordReset: false, temporaryPassword: true, temporaryPasswordValidUntil: validUntil);
+
+            Assert.True(result.Succeeded, string.Join(", ", result.Errors.Select(x => x.Description)));
+            await userManager.SetPasswordExpirationPolicyAsync(user, PasswordExpirationPolicy.Monthly, TestContext.Current.CancellationToken);
+            await userManager.UpdateAsync(user);
+        }
+        using (var scope = host.Services.CreateScope()) {
+            var userManager = scope.ServiceProvider.GetRequiredService<ExtendedUserManager<User>>();
+            var user = await userManager.FindByIdAsync(userId);
+            Assert.NotNull(user);
+            Assert.True(user.PasswordIsTemporary);
+            Assert.True(user.PasswordExpired);
+            Assert.Equal(validUntil, user.PasswordExpirationDate);
+            Assert.False(user.HasExpiredTemporaryPassword(DateTimeOffset.UtcNow.AddDays(4)));
+            Assert.True(user.HasExpiredTemporaryPassword(validUntil.AddMinutes(1)));
+        }
+    }
+
+    [Theory]
+    [InlineData(false, 2, nameof(IdentityMessageDescriber.TemporaryPasswordValidUntilRequiresTemporaryPassword))]
+    [InlineData(true, -1, nameof(IdentityMessageDescriber.TemporaryPasswordValidUntilInThePast))]
+    [InlineData(true, 31 * 24, nameof(IdentityMessageDescriber.TemporaryPasswordValidUntilTooLate))]
+    public async Task ResetPassword_WithInvalidValidUntil_IsRejected_And_KeepsPassword(bool temporaryPassword, int validForHours, string expectedCode) {
+        var (host, _) = CreateHost([]);
+        using var scope = host.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<ExtendedUserManager<User>>();
+        var user = await CreateUserAsync(userManager);
+
+        var result = await userManager.ResetPasswordAsync(user, NewPassword, validatePassword: true, suppressNotification: false, selfServicePasswordReset: false, temporaryPassword, DateTimeOffset.UtcNow.AddHours(validForHours));
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(expectedCode, Assert.Single(result.Errors).Code);
+        Assert.Equal(TimeSpan.FromDays(30), userManager.TemporaryPasswordMaxLifetime);
+        Assert.False(user.PasswordIsTemporary);
+        Assert.True(await userManager.CheckPasswordAsync(user, InitialPassword));
+    }
+
+    [Fact]
+    public async Task CreateUser_WithValidUntil_AndZeroMaxLifetime_HasNoLimit() {
+        var (host, _) = CreateHost(new() { ["IdentityOptions:Password:TemporaryPasswordMaxLifetime"] = "00:00:00" });
+        using var scope = host.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<ExtendedUserManager<User>>();
+        var id = Guid.NewGuid().ToString();
+        var user = new User($"{id}@indice.gr", id) { Email = $"{id}@indice.gr" };
+        var validUntil = DateTimeOffset.UtcNow.AddYears(1);
+
+        var result = await userManager.CreateAsync(user, InitialPassword, validatePassword: true, temporaryPassword: true, temporaryPasswordValidUntil: validUntil);
+
+        Assert.True(result.Succeeded, string.Join(", ", result.Errors.Select(x => x.Description)));
+        Assert.Null(userManager.TemporaryPasswordMaxLifetime);
+        Assert.True(user.PasswordIsTemporary);
+        Assert.Equal(validUntil, user.PasswordExpirationDate);
+    }
+
+    [Theory]
+    [InlineData(true, false, HttpStatusCode.NoContent)]
+    [InlineData(false, true, HttpStatusCode.NoContent)]
+    [InlineData(false, false, HttpStatusCode.BadRequest)]
+    public async Task SetPasswordApi_WithPasswordValidUntil_SetsCutoff_OnlyForTemporaryPassword(bool changePasswordAfterFirstSignIn, bool requireChangeAfterAdminSet, HttpStatusCode expectedStatus) {
+        var (host, httpClient) = CreateHost(new() { ["IdentityOptions:Password:RequirePasswordChangeAfterAdminSet"] = requireChangeAfterAdminSet.ToString() });
+        var userId = await CreateUserAsync(host);
+        var validUntil = DateTimeOffset.UtcNow.AddDays(3);
+
+        var response = await httpClient.PutAsJsonAsync($"/api/users/{userId}/set-password", new SetPasswordRequest {
+            Password = NewPassword,
+            ChangePasswordAfterFirstSignIn = changePasswordAfterFirstSignIn,
+            PasswordValidUntil = validUntil
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedStatus, response.StatusCode);
+        using var scope = host.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<ExtendedUserManager<User>>();
+        var user = await userManager.FindByIdAsync(userId);
+        Assert.NotNull(user);
+        if (expectedStatus == HttpStatusCode.NoContent) {
+            Assert.True(user.PasswordIsTemporary);
+            Assert.Equal(validUntil, user.PasswordExpirationDate);
+        } else {
+            Assert.Contains(nameof(IdentityMessageDescriber.TemporaryPasswordValidUntilRequiresTemporaryPassword), await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+            Assert.False(user.PasswordIsTemporary);
+            Assert.True(await userManager.CheckPasswordAsync(user, InitialPassword));
+        }
+    }
+
+    [Fact]
+    public async Task CreateUserApi_WithPasswordValidUntil_ReturnsCutoff() {
+        var (_, httpClient) = CreateHost([]);
+        var id = Guid.NewGuid().ToString();
+        var validUntil = DateTimeOffset.UtcNow.AddDays(7);
+
+        var response = await httpClient.PostAsJsonAsync("/api/users", new CreateUserRequest {
+            Email = $"{id}@indice.gr",
+            UserName = $"{id}@indice.gr",
+            Password = InitialPassword,
+            ChangePasswordAfterFirstSignIn = true,
+            PasswordValidUntil = validUntil
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var user = await response.Content.ReadFromJsonAsync<SingleUserInfo>(TestContext.Current.CancellationToken);
+        Assert.NotNull(user);
+        Assert.True(user.PasswordIsTemporary);
+        Assert.Equal(validUntil, user.PasswordExpirationDate);
+    }
+
+    [Fact]
+    public async Task CreateUserApi_WithPasswordValidUntil_WithoutPassword_ReturnsBadRequest() {
+        var (host, httpClient) = CreateHost([]);
+        var id = Guid.NewGuid().ToString();
+
+        var response = await httpClient.PostAsJsonAsync("/api/users", new CreateUserRequest {
+            Email = $"{id}@indice.gr",
+            UserName = $"{id}@indice.gr",
+            ChangePasswordAfterFirstSignIn = true,
+            PasswordValidUntil = DateTimeOffset.UtcNow.AddDays(1)
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(nameof(CreateUserRequest.PasswordValidUntil), await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using var scope = host.Services.CreateScope();
+        Assert.Null(await scope.ServiceProvider.GetRequiredService<ExtendedUserManager<User>>().FindByEmailAsync($"{id}@indice.gr"));
+    }
+
+    [Fact]
     public async Task SendPasswordResetApi_SendsEmailToUser() {
         var (host, httpClient) = CreateHost([]);
         var userId = await CreateUserAsync(host);

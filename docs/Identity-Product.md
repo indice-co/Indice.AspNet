@@ -122,7 +122,8 @@ either sends the user to a page or passes to the next.
   (`MaxAllowedUserNameSubset`), `NonCommonPasswordValidator`, allowed / Unicode character validators.
 - **Temporary passwords** — a password set by an administrator can be forced to change at the next sign-in
   (`RequirePasswordChangeAfterAdminSet`). If it is never used, it stops working after `TemporaryPasswordLifetime`
-  (one day by default). Admins see it as *Temporary password* on the user page.
+  (one day by default). The administrator can give a single password its own end date (*Valid until*, at most
+  `TemporaryPasswordMaxLifetime` ahead, 30 days by default). Admins see it as *Temporary password* on the user page.
 - **Credential revocation** — `RevokeGrantsOnPasswordChange` removes the user's refresh tokens, reference tokens and
   consents whenever the password is changed, reset or set.
 - **Back-office password reset** — an administrator can email the user a password reset link
@@ -457,6 +458,7 @@ Everything that can be a setting is a setting. Code is for the seams: grants, ac
     "MaxAllowedUserNameSubset": 4,
     "RequirePasswordChangeAfterAdminSet": true,   // admin-set passwords are always temporary
     "TemporaryPasswordLifetime": "3.00:00:00",    // an unused temporary password expires after 3 days (default 1 day)
+    "TemporaryPasswordMaxLifetime": "14.00:00:00", // latest end date an admin can pick for one password (default 30 days)
     "RevokeGrantsOnPasswordChange": true          // a password change signs the user out of every app
   },
   "Lockout": { "AllowedForNewUsers": true, "MaxFailedAccessAttempts": 5, "DefaultLockoutTimeSpan": "00.00:05:00" }
@@ -471,7 +473,10 @@ Everything that can be a setting is a setting. Code is for the seams: grants, ac
   `invalid_grant` with `error_description` `110`. That date is `TemporaryPasswordLifetime` after the password was set,
   one day when the setting is missing. Set it to `00:00:00` to use the expiration policy date instead; with a policy
   that never expires (`Never` or no policy), the temporary password then has no cutoff and is only forced to change.
-  The policy never moves the date. The same date reaches tokens through
+  The policy never moves the date. An administrator can override the date for one password with `passwordValidUntil`
+  on `set-password` or create user (the *Valid until* field of the Admin UI). It must be in the future, no later than
+  `TemporaryPasswordMaxLifetime` from now (30 days by default, `00:00:00` for no limit), and is refused with `400`
+  when the password is not temporary. The same date reaches tokens through
   the existing `password_expiration_date` claim, and `passwordIsTemporary` is returned by the users API. The flag and the
   forced change are cleared as soon as the password changes. `RequirePasswordChangeAfterAdminSet` and
   `RevokeGrantsOnPasswordChange` are off by default.

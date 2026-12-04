@@ -90,6 +90,17 @@ export function inputDateToClaim(value: string | null | undefined): string {
   return iso ? `${iso[2]}-${iso[3]}-${iso[1]}` : '';
 }
 
+/** The `yyyy-MM-ddTHH:mm` value of a `datetime-local` input for the given date, in local time. */
+export function toDateTimeLocalInput(date: Date): string {
+  const pad = (value: number) => `${value}`.padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** The end date of a temporary password from a `datetime-local` input value (local time); `undefined` when the password is not temporary or no date is given. */
+export function temporaryPasswordValidUntil(temporary: boolean, value: string): Date | undefined {
+  return temporary && value ? new Date(value) : undefined;
+}
+
 export interface StatusFilter {
   /** Query param (and API filter) name. */
   param: 'admin' | 'blocked' | 'lockedOut' | 'emailConfirmed' | 'phoneNumberConfirmed' | 'twoFactorEnabled' | 'passwordExpired' | 'signedIn';

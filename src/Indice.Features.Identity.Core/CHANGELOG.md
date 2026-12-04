@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [8.67.0]
+### Added
+- Administrators can give a temporary password its own end date, which wins over `TemporaryPasswordLifetime` for that
+  password. The users API accepts the new optional `passwordValidUntil` (a `DateTimeOffset`) on
+  `PUT /api/users/{userId}/set-password` and `POST /api/users`, and the Admin UI shows a *Valid until* field when the
+  password must be changed at the next sign-in. The request is refused with `400` when the date is not in the future,
+  is later than the new `IdentityOptions:Password:TemporaryPasswordMaxLifetime` from now (default 30 days,
+  `ExtendedUserManager.DefaultTemporaryPasswordMaxLifetime`, `00:00:00` for no limit), when the password is not temporary,
+  or, on create user, when no password is given. The limit only applies to a date given this way, not to `TemporaryPasswordLifetime`.
+- `ExtendedUserManager.CreateAsync(user, password, validatePassword, temporaryPassword, temporaryPasswordValidUntil)` and
+  `ExtendedUserManager.ResetPasswordAsync(user, newPassword, validatePassword, suppressNotification, selfServicePasswordReset, temporaryPassword, temporaryPasswordValidUntil)`.
+  The 8.66.0 overloads are unchanged and pass no date. New `IdentityMessageDescriber` messages:
+  `TemporaryPasswordValidUntilRequiresTemporaryPassword`, `TemporaryPasswordValidUntilInThePast` and `TemporaryPasswordValidUntilTooLate`.
 ### Changed
 - `IdentityOptions:Password:TemporaryPasswordLifetime` now defaults to one day (`ExtendedUserManager.DefaultTemporaryPasswordLifetime`).
   Before, a host that did not set it gave temporary passwords the password expiration policy date as their cutoff, for example

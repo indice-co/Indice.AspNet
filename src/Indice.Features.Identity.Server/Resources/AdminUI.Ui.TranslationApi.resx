@@ -2900,6 +2900,12 @@
   <data name="Users.Password.RequireChange" xml:space="preserve">
     <value>Require the user to choose a new password at their next sign in</value>
   </data>
+  <data name="Users.Password.ValidUntil" xml:space="preserve">
+    <value>Temporary password valid until</value>
+  </data>
+  <data name="Users.Password.ValidUntilHint" xml:space="preserve">
+    <value>Optional. The temporary password is refused after this date. Leave it empty to use the configured lifetime (one day by default).</value>
+  </data>
   <data name="Users.Password.RuleMet" xml:space="preserve">
     <value>met</value>
   </data>

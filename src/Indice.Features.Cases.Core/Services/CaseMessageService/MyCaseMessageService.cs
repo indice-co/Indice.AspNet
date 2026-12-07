@@ -40,7 +40,7 @@ internal class MyCaseMessageService : BaseCaseMessageService, IMyCaseMessageServ
         var @case = await DbContext.Cases
             .Include(c => c.Checkpoint).ThenInclude(c => c.CheckpointType)
             .Where(c => c.Id == caseId)
-            .Where(DbCase.ContactAccessPredicate(user.Id, ContactPermission.Contributor))
+            .Where(DbCase.OwnerAccessPredicate(user.Id, ContactPermission.Contributor))
             .Where(DbCase.CustomerChannelPredicate())
             .FirstOrDefaultAsync();
         if (@case is null || string.IsNullOrEmpty(user.Id)) {
@@ -85,7 +85,7 @@ internal class MyCaseMessageService : BaseCaseMessageService, IMyCaseMessageServ
         // Updating the data and uploading attachments need the contributor permission, as the owner or a co-owner of the case.
         var @case = await DbContext.Cases
             .Where(c => c.Id == caseId)
-            .Where(DbCase.ContactAccessPredicate(userId, ContactPermission.Contributor))
+            .Where(DbCase.OwnerAccessPredicate(userId, ContactPermission.Contributor))
             .Where(DbCase.CustomerChannelPredicate())
             .FirstOrDefaultAsync();
         if (@case == null) {

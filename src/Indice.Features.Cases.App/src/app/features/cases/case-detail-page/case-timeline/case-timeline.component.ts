@@ -2,7 +2,7 @@ import { Component, inject, input } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDownload, LucideGlobe, LucideMessageSquare, LucideMilestone, LucidePaperclip } from '@lucide/angular';
-import { CaseStatus, CasesApiService, TimelineEntry } from 'src/app/core/services/cases-api.service';
+import { AttachmentScanStatus, CaseStatus, CasesApiService, TimelineEntry } from 'src/app/core/services/cases-api.service';
 import { previewBlob } from 'src/app/shared/services/attachment-preview';
 
 /**
@@ -68,10 +68,20 @@ import { previewBlob } from 'src/app/shared/services/attachment-preview';
                   <p class="mt-2 whitespace-pre-line rounded-field bg-base-200 px-3 py-2 text-sm">{{ entry.comment?.text }}</p>
                 }
                 @if (hasAttachment) {
-                  <button type="button" class="btn btn-sm mt-2" (click)="onAttachmentClick(entry.comment!.attachment!.id!)">
-                    <svg lucideDownload class="size-4"></svg>
-                    {{ 'common.download' | translate }}
-                  </button>
+                  @let scanStatus = entry.comment!.attachment!.scanStatus;
+                  <!-- while scanning is off every attachment is stored as safe -->
+                  @let blocked = !!scanStatus && scanStatus !== ScanStatus.Safe;
+                  <div class="mt-2 flex flex-wrap items-center gap-2">
+                    <button type="button" class="btn btn-sm" [disabled]="blocked" (click)="onAttachmentClick(entry.comment!.attachment!.id!)">
+                      <svg lucideDownload class="size-4"></svg>
+                      {{ 'common.download' | translate }}
+                    </button>
+                    @if (blocked) {
+                      <span class="badge badge-sm" [class.badge-warning]="scanStatus === ScanStatus.Pending" [class.badge-error]="scanStatus !== ScanStatus.Pending">
+                        {{ ('attachmentScanStatus.' + scanStatus) | translate }}
+                      </span>
+                    }
+                  </div>
                 }
               </div>
             </li>
@@ -87,6 +97,8 @@ export class CaseTimelineComponent {
   private readonly _api = inject(CasesApiService);
   public readonly timelineEntries = input<TimelineEntry[]>([]);
   public readonly hideStatuses = input(false);
+
+  protected readonly ScanStatus = AttachmentScanStatus;
 
   protected statusClass(status: CaseStatus): string {
     return {

@@ -4,15 +4,13 @@ export interface ContactPermissionOption {
   value: ContactPermission;
   /** Translation key of the name of the permission. */
   label: string;
-  /** Translation key of what the permission adds to the one before it. */
-  hint: string;
 }
 
-/** What the owner or a co-owner of a case can do as a customer, from the least to the most. */
+/** What a co-owner of a case can do as a customer, from the least to the most. */
 export const CONTACT_PERMISSIONS: ContactPermissionOption[] = [
-  { value: ContactPermission.Reader, label: 'contactPermissions.reader.label', hint: 'contactPermissions.reader.hint' },
-  { value: ContactPermission.Contributor, label: 'contactPermissions.contributor.label', hint: 'contactPermissions.contributor.hint' },
-  { value: ContactPermission.Owner, label: 'contactPermissions.owner.label', hint: 'contactPermissions.owner.hint' }
+  { value: ContactPermission.Reader, label: 'contactPermissions.reader.label' },
+  { value: ContactPermission.Contributor, label: 'contactPermissions.contributor.label' },
+  { value: ContactPermission.Owner, label: 'contactPermissions.owner.label' }
 ];
 
 /** Translation key of the name of a permission. A contact without one is a reader, as on the server. */

@@ -146,12 +146,12 @@ export class CaseDetailPageComponent {
 
   /** Opens the relations side pane; administrators only. */
   protected readonly relationsLink = computed(() => this.paneLink('case-relations'));
-  /** Opens the customer access side pane; administrators only. */
+  /** Opens the side pane that adds a co-owner; administrators only. */
   protected readonly customerAccessLink = computed(() => this.paneLink('case-customer-access'));
-  /** The customer access card is shown to administrators, who edit it, and to everyone once it differs from a single full owner. */
+  /** The co-owners card is shown to administrators, who edit it, and to everyone once the case has a co-owner. */
   protected readonly showCustomerAccess = computed(() => {
-    const { ownerPermission, coOwners } = this.adminFields();
-    return this.canAdminister || coOwners.length > 0 || (!!ownerPermission && ownerPermission !== ContactPermission.Owner);
+    const { coOwners } = this.adminFields();
+    return this.canAdminister || coOwners.length > 0;
   });
 
   protected readonly caseFacts = computed<InfoEntry[]>(() => {
@@ -336,11 +336,10 @@ export class CaseDetailPageComponent {
 interface AdminFields {
   groupId?: string;
   relationKey?: string;
-  ownerPermission?: ContactPermission;
   coOwners: CaseCoOwner[];
 }
 
 function adminFieldsOf(model: Case | undefined): AdminFields {
-  return { groupId: model?.groupId, relationKey: model?.relationKey, ownerPermission: model?.ownerPermission, coOwners: model?.coOwners ?? [] };
+  return { groupId: model?.groupId, relationKey: model?.relationKey, coOwners: model?.coOwners ?? [] };
 }
 

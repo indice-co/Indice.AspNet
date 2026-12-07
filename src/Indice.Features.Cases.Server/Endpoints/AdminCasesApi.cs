@@ -99,7 +99,7 @@ internal static class AdminCasesApi
 
         group.MapGet("{caseId}", AdminCasesHandlers.GetCaseById)
             .WithName(nameof(AdminCasesHandlers.GetCaseById))
-            .WithSummary("Gets a case with the specified id, with its co-owners and the permission of its owner.")
+            .WithSummary("Gets a case with the specified id, with its co-owners.")
             .RequireAuthorization(policy => policy.RequireCasesRecordAccess());
 
         group.MapDelete("{caseId}", AdminCasesHandlers.DeleteDraftCase)
@@ -180,12 +180,6 @@ internal static class AdminCasesApi
         group.MapDelete("{caseId}/co-owners/{userId}", AdminCasesHandlers.RemoveCoOwnerFromCase)
             .WithName(nameof(AdminCasesHandlers.RemoveCoOwnerFromCase))
             .WithSummary("Removes a co-owner from the case, by the user id of the co-owner.")
-            .RequireAuthorization(policy => policy.RequireCasesAccess(CasesAccessLevel.Administer));
-
-        group.MapPut("{caseId}/owner/permission", AdminCasesHandlers.UpdateCaseOwnerPermission)
-            .WithName(nameof(AdminCasesHandlers.UpdateCaseOwnerPermission))
-            .WithSummary("Changes the permission of the owner of the case, which decides what the owner can do with it.")
-            .WithParameterValidation<UpdateCaseOwnerPermissionRequest>()
             .RequireAuthorization(policy => policy.RequireCasesAccess(CasesAccessLevel.Administer));
         return group;
     }

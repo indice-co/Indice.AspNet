@@ -21,28 +21,8 @@ public static class CasesDbInitalizerExtesnions
     /// <returns>The Task</returns>
     public async static Task InitializeAsync(this CasesDbContext dbContext, IOptions<CasesDbIntialDataOptions> options) {
         if (await dbContext.Database.EnsureCreatedAsync()) {
-            await dbContext.AddCoOwnerUniqueIndexAsync();
             await dbContext.SeedAsync(options);
         }
-    }
-
-    /// <summary>
-    /// Adds the unique index that allows a customer only once among the co-owners of a case.
-    /// The model cannot hold it, so a database created from the model does not have it. Works on a relational database only.
-    /// </summary>
-    /// <param name="dbContext">The database context</param>
-    /// <returns>The Task</returns>
-    public async static Task AddCoOwnerUniqueIndexAsync(this CasesDbContext dbContext) {
-        var commands = dbContext.GetService<IMigrationsSqlGenerator>().Generate([
-            new CreateIndexOperation {
-                Schema = CasesCoreConstants.DatabaseSchema,
-                Table = "CaseCoOwner",
-                Name = "IX_CaseCoOwner_CaseId_CoOwnerUserId",
-                Columns = ["CaseId", "CoOwnerUserId"],
-                IsUnique = true
-            }
-        ]);
-        await dbContext.GetService<IMigrationCommandExecutor>().ExecuteNonQueryAsync(commands, dbContext.GetService<IRelationalConnection>());
     }
 
     /// <summary>
@@ -89,7 +69,6 @@ public static class CasesDbInitalizerExtesnions
                 UserId = "6a4bbee1-53c9-404c-b09f-db134688df6f",
                 Reference = "0000000",
                 Tin = "999999999",
-                Permission = ContactPermission.Owner
             }
         };
         var sampleCaseData = new DbCaseData() {

@@ -91,5 +91,5 @@ public interface IMyCaseService
     /// </summary>
     /// <param name="caseId">The Id of the case.</param>
     /// <returns>The co-owners, empty when the case has none or does not exist.</returns>
-    Task<ResultSet<MyCaseCoOwner>> GetCoOwners(Guid caseId);
+    Task<ResultSet<CaseCoOwnerBase>> GetCoOwners(Guid caseId);
 }

@@ -44,7 +44,7 @@ import { EmptyStateComponent } from 'src/app/ui/list/empty-state.component';
                     <svg lucideFileText class="size-4 shrink-0 text-base-content/60"></svg>
                     <span class="truncate" [title]="attachment.fileName ?? ''">{{ attachment.fileName || '-' }}</span>
                     @if (blocked) {
-                      <span class="badge badge-sm shrink-0" [class.badge-warning]="attachment.scanStatus === ScanStatus.Pending" [class.badge-error]="attachment.scanStatus !== ScanStatus.Pending">
+                      <span class="badge badge-sm shrink-0" [title]="attachment.scanDescription ?? ''" [class.badge-warning]="attachment.scanStatus === ScanStatus.Pending" [class.badge-error]="attachment.scanStatus !== ScanStatus.Pending">
                         {{ ('attachmentScanStatus.' + attachment.scanStatus) | translate }}
                       </span>
                     }

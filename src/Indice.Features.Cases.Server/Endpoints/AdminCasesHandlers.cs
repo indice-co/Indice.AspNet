@@ -129,7 +129,7 @@ internal static class AdminCasesHandlers
         if (@case is null) {
             return TypedResults.NotFound();
         }
-        // the back-office sees who co-owns the case, next to the permission of its owner
+        // the back-office sees who co-owns the case
         @case.CoOwners = [.. (await adminCareService.GetCoOwners(caseId)).Items];
         return TypedResults.Ok(@case);
     }
@@ -350,7 +350,7 @@ internal static class AdminCasesHandlers
     /// <param name="casesOptions"></param>
     /// <param name="adminCaseService"></param>
     public static async Task<Results<NoContent, NotFound>> AssignCoOwner(Guid caseId, AssignCoOwnerRequest request, ClaimsPrincipal currentUser, IOptions<CasesOptions> casesOptions, IAdminCaseService adminCaseService) =>
-        await adminCaseService.AssignCoOwner(currentUser.UserToActor(casesOptions.Value), caseId, request.CoOwner) ? TypedResults.NoContent() : TypedResults.NotFound();
+        await adminCaseService.AssignCoOwner(currentUser.UserToActor(casesOptions.Value), caseId, request.CoOwner, request.Permission) ? TypedResults.NoContent() : TypedResults.NotFound();
 
     /// <summary>Removes a co-owner from the case.</summary>
     /// <param name="caseId">The Id of the case.</param>
@@ -366,13 +366,4 @@ internal static class AdminCasesHandlers
     /// <param name="adminCaseService"></param>
     public static async Task<Ok<ResultSet<CaseCoOwner>>> GetCaseCoOwners(Guid caseId, IAdminCaseService adminCaseService) =>
         TypedResults.Ok(await adminCaseService.GetCoOwners(caseId));
-
-    /// <summary>Changes the permission of the owner of the case.</summary>
-    /// <param name="caseId">The Id of the case.</param>
-    /// <param name="request">The new permission.</param>
-    /// <param name="currentUser"></param>
-    /// <param name="casesOptions"></param>
-    /// <param name="adminCaseService"></param>
-    public static async Task<Results<NoContent, NotFound>> UpdateCaseOwnerPermission(Guid caseId, UpdateCaseOwnerPermissionRequest request, ClaimsPrincipal currentUser, IOptions<CasesOptions> casesOptions, IAdminCaseService adminCaseService) =>
-        await adminCaseService.UpdateOwnerPermission(currentUser.UserToActor(casesOptions.Value), caseId, request.Permission) ? TypedResults.NoContent() : TypedResults.NotFound();
 }

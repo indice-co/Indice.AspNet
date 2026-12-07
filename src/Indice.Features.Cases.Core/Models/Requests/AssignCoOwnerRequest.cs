@@ -7,7 +7,12 @@ namespace Indice.Features.Cases.Core.Models.Requests;
 public class AssignCoOwnerRequest
 {
     /// <summary>
-    /// The co-owner to assign to the case. The <see cref="ContactMeta.Permission"/> defaults to <see cref="ContactPermission.Reader"/>.
+    /// The co-owner to assign to the case.
     /// </summary>
     public ContactMeta CoOwner { get; set; } = null!;
+
+    /// <summary>
+    /// The permission to give to the co-owner. Defaults to <see cref="ContactPermission.Reader"/>.
+    /// </summary>
+    public ContactPermission Permission { get; set; } = ContactPermission.Reader;
 }

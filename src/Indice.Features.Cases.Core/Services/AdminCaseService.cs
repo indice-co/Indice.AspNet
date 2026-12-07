@@ -808,12 +808,12 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
             .Where(x => x.CaseId == caseId)
             .OrderBy(x => x.AddedBy.When)
             .Select(x => new CaseCoOwner {
-                UserId = x.CoOwner.UserId,
-                Reference = x.CoOwner.Reference,
-                FirstName = x.CoOwner.FirstName,
-                LastName = x.CoOwner.LastName,
-                Tin = x.CoOwner.Tin,
-                Permission = x.CoOwner.Permission,
+                UserId = x.UserId,
+                Reference = x.Reference,
+                FirstName = x.FirstName,
+                LastName = x.LastName,
+                Tin = x.Tin,
+                Permission = x.Permission,
                 AddedBy = new AuditMeta {
                     Id = x.AddedBy.Id,
                     Name = x.AddedBy.Name,
@@ -826,12 +826,12 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
     }
 
     /// <inheritdoc/>
-    public async Task<bool> AssignCoOwner(UserActor user, Guid caseId, ContactMeta coOwner) {
+    public async Task<bool> AssignCoOwner(UserActor user, Guid caseId, ContactMeta contact, ContactPermission permission) {
         var @case = await DbContext.Cases
             .Where(c => c.Id == caseId)
             .Select(c => new {
-                IsOwner = c.Owner.UserId == coOwner.UserId,
-                IsCoOwner = c.CoOwners.Any(x => x.CoOwner.UserId == coOwner.UserId)
+                IsOwner = c.Owner.UserId == contact.UserId,
+                IsCoOwner = c.CoOwners.Any(x => x.UserId == contact.UserId)
             })
             .FirstOrDefaultAsync();
         if (@case is null) {
@@ -842,32 +842,38 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
         }
         if (@case.IsCoOwner) {
             await DbContext.CaseCoOwners
-                .Where(x => x.CaseId == caseId && x.CoOwner.UserId == coOwner.UserId)
+                .Where(x => x.CaseId == caseId && x.UserId == contact.UserId)
                 .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(x => x.CoOwner.Reference, coOwner.Reference)
-                    .SetProperty(x => x.CoOwner.FirstName, coOwner.FirstName)
-                    .SetProperty(x => x.CoOwner.LastName, coOwner.LastName)
-                    .SetProperty(x => x.CoOwner.Tin, coOwner.Tin)
-                    .SetProperty(x => x.CoOwner.Permission, coOwner.Permission));
-            await _platformEventService.Publish(new CaseContactPermissionChangedEvent { CaseId = caseId, UserId = coOwner.UserId, Permission = coOwner.Permission, ChangedBy = AuditMeta.Create(user) });
+                    .SetProperty(x => x.Reference, contact.Reference)
+                    .SetProperty(x => x.FirstName, contact.FirstName)
+                    .SetProperty(x => x.LastName, contact.LastName)
+                    .SetProperty(x => x.Tin, contact.Tin)
+                    .SetProperty(x => x.Permission, permission));
+            await _platformEventService.Publish(new CaseContactPermissionChangedEvent { CaseId = caseId, UserId = contact.UserId, Permission = permission, ChangedBy = AuditMeta.Create(user) });
             return true;
         }
         var addedBy = AuditMeta.Create(user);
-        var entry = DbContext.CaseCoOwners.Add(new DbCoownsCase { Id = Guid.NewGuid(), CaseId = caseId, CoOwner = coOwner, AddedBy = addedBy });
+        var entry = DbContext.CaseCoOwners.Add(new DbCaseCoOwner { CaseId = caseId, 
+            UserId = contact.UserId,
+            Reference = contact.Reference, 
+            FirstName = contact.FirstName, 
+            LastName = contact.LastName, 
+            Tin = contact.Tin, 
+            Permission = permission, AddedBy = addedBy });
         try {
             await DbContext.SaveChangesAsync();
-        } catch (DbUpdateException exception) when (exception.InnerException?.Message.Contains("IX_CaseCoOwner_CaseId_CoOwnerUserId", StringComparison.OrdinalIgnoreCase) == true) {
-            // Another request added the same co-owner in the meantime, and the unique index refused this one.
+        } catch (DbUpdateException exception) when (exception.InnerException?.Message.Contains("PK_CaseCoOwner", StringComparison.OrdinalIgnoreCase) == true) {
+            // Another request added the same co-owner in the meantime, and the primary key refused this one.
             entry.State = EntityState.Detached;
             return true;
         }
-        await _platformEventService.Publish(new CaseCoOwnerAddedEvent { CaseId = caseId, UserId = coOwner.UserId, Permission = coOwner.Permission, AddedBy = addedBy });
+        await _platformEventService.Publish(new CaseCoOwnerAddedEvent { CaseId = caseId, UserId = contact.UserId, Permission = permission, AddedBy = addedBy });
         return true;
     }
 
     /// <inheritdoc/>
     public async Task<bool> RemoveCoOwner(UserActor user, Guid caseId, string coOwnerUserId) {
-        var removed = await DbContext.CaseCoOwners.Where(x => x.CaseId == caseId && x.CoOwner.UserId == coOwnerUserId).ExecuteDeleteAsync();
+        var removed = await DbContext.CaseCoOwners.Where(x => x.CaseId == caseId && x.UserId == coOwnerUserId).ExecuteDeleteAsync();
         if (removed == 0) {
             return false;
         }
@@ -875,15 +881,4 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
         return true;
     }
 
-    /// <inheritdoc/>
-    public async Task<bool> UpdateOwnerPermission(UserActor user, Guid caseId, ContactPermission permission) {
-        var updated = await DbContext.Cases.Where(c => c.Id == caseId).ExecuteUpdateAsync(setters => setters.SetProperty(c => c.Owner.Permission, permission));
-        if (updated == 0) {
-            return false;
-        }
-        // The event names the owner, so that the cached access of that user is removed.
-        var ownerUserId = await DbContext.Cases.Where(c => c.Id == caseId).Select(c => c.Owner.UserId).FirstOrDefaultAsync();
-        await _platformEventService.Publish(new CaseContactPermissionChangedEvent { CaseId = caseId, UserId = ownerUserId, Permission = permission, ChangedBy = AuditMeta.Create(user) });
-        return true;
-    }
 }

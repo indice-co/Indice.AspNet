@@ -50,41 +50,41 @@ internal abstract class BaseCaseService
     /// <exception cref="BusinessException">The case is submitted.</exception>
     protected async Task<bool> DeleteDraftInternal(Guid caseId, UserActor user, bool requireCaseOwner) {
         ArgumentNullException.ThrowIfNull(user);
-        var cases = DbContext.Cases.Where(x => x.Id == caseId);
+        var deletableDraft = await DbContext.Cases
+                                            .AsNoTracking()
+                                            .Include(x => x.CoOwners)
+                                            .Include(x => x.Attachments)
+                                            .SingleOrDefaultAsync(x => x.Id == caseId && x.Draft);
+        if(deletableDraft is null) {
+            return false;
+        }
         // A customer discards a draft as its owner, or as a co-owner that was given the owner permission. A case of the Managed channel is out of reach.
-        var authorizedCases = requireCaseOwner
-            ? cases.Where(DbCase.ContactAccessPredicate(user.Id, ContactPermission.Owner)).Where(DbCase.CustomerChannelPredicate())
-            : cases.Where(x => !string.IsNullOrEmpty(user.Id) && x.CreatedBy.Id == user.Id);
-        var deletableDrafts = authorizedCases.Where(x => x.Draft);
+        var canDelete = false;
+        var canAccess = DbCase.OwnerAccessPredicate(user.Id, ContactPermission.Owner).Compile();
+        var isCustomerChannel = DbCase.CustomerChannelPredicate().Compile();
+        if (requireCaseOwner) {
+            canDelete = canAccess(deletableDraft) && isCustomerChannel(deletableDraft);
+        }
+        else {
+            canDelete = deletableDraft.CreatedBy.Id?.Equals(user.Id) ?? false;
+        }
+        if(!canDelete) {
+            return false;
+        }
 
         // Read before the cascade removes the attachment rows.
         var attachmentPaths = FileService is null
             ? []
-            : await DbContext.Attachments.AsNoTracking()
-                .Where(x => x.CaseId == caseId && x.Data == null && deletableDrafts.Any())
-                .Select(x => DbAttachment.GetPath(x.Guid, x.FileExtension))
-                .ToListAsync();
+            : deletableDraft.Attachments.Select(x => DbAttachment.GetPath(x.Guid, x.FileExtension)).ToList();
 
-        var deleted = await DbContext.Database.CreateExecutionStrategy().ExecuteAsync(async () => {
-            await using var transaction = await DbContext.Database.BeginTransactionAsync();
-            await DbContext.CaseAccessRules.Where(x => x.RuleCaseId == caseId && deletableDrafts.Any()).ExecuteDeleteAsync();
-            if (await deletableDrafts.ExecuteDeleteAsync() == 0) {
-                return false;
-            }
-            await transaction.CommitAsync();
-            return true;
-        });
+        var deleted = await DbContext.Cases.Where(x => x.Id == caseId && x.Draft).ExecuteDeleteAsync();
 
-        if (!deleted && await authorizedCases.AnyAsync()) {
-            throw new BusinessException("Cannot delete a submitted case.");
-        }
-
-        if (deleted) {
+        if (deleted > 0) {
             foreach (var batch in attachmentPaths.Chunk(5)) {
                 await Task.WhenAll(batch.Select(path => DeleteAttachmentFile(caseId, path)));
             }
         }
-        return deleted;
+        return deleted > 0;
     }
 
     /// <summary>Saves a draft submission, reporting a draft that was discarded or submitted concurrently as a business error.</summary>
@@ -248,7 +248,6 @@ internal abstract class BaseCaseService
                 OwnerName = c.Owner.FullName,
                 OwnerTin = c.Owner.Tin,
                 UserId = c.Owner.UserId,
-                OwnerPermission = c.Owner.Permission,
                 GroupId = c.GroupId,
                 Metadata = c.Metadata,
                 Attachments = c.Attachments.Select(attachment => new CaseAttachment {
@@ -282,7 +281,7 @@ internal abstract class BaseCaseService
         var @case = await DbContext.Cases
             .Include(c => c.CaseType)
             .Where(p => p.Id == caseId)
-            .Where(DbCase.ContactAccessPredicate(customer.Id, minimumPermission))
+            .Where(DbCase.OwnerAccessPredicate(customer.Id, minimumPermission))
             .Where(DbCase.CustomerChannelPredicate())
             .FirstOrDefaultAsync();
         if (@case == null) {
@@ -334,8 +333,7 @@ internal abstract class BaseCaseService
                 Reference = customer?.Reference,
                 FirstName = customer?.FirstName,
                 LastName = customer?.LastName,
-                Tin = customer?.Tin,
-                Permission = ContactPermission.Owner
+                Tin = customer?.Tin
             },
             CreatedBy = userMeta,
             Metadata = metadata,

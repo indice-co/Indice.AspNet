@@ -7,10 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
-- Customer access on the case details page: a card lists the owner of the case and its co-owners, each with their permission
-  (`Reader`, `Contributor`, `Owner`). Administrators see it on every case and get a pen that opens the new "Customer access"
-  side pane (`case-customer-access;caseId=`), where they change the permission of the owner and add, change or remove co-owners.
-  Other users see the card once the case has a co-owner or an owner without the full permission.
+- Co-owners on the case details page: a card lists the co-owners of the case, each with their permission
+  (`Reader`, `Contributor`, `Owner`). Administrators see it on every case; other users see it once the case has a co-owner.
+  For administrators the card has a plus that opens the new "Add a co-owner" side pane (`case-customer-access;caseId=`), and
+  each co-owner has a pen that changes the permission in a dialog and a remove button that asks first. Nothing is saved
+  before it is confirmed, and every change ends with a toast.
   Co-owners are picked with the contact search of the case type; a contact without a user id cannot be added.
   Translation keys: `customerAccess.*`, `contactPermissions.*`, `breadcrumb.caseCustomerAccess`.
 - Attachment scanning: the attachments tab of the case details marks the files that are not safe ("Scanning", "Blocked", "Scan failed")

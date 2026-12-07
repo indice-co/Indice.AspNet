@@ -142,7 +142,7 @@ internal static class MyCasesHandlers
     /// </summary>
     /// <param name="caseId">The Id of the case.</param>
     /// <param name="myCaseService"></param>
-    public static async Task<Ok<ResultSet<MyCaseCoOwner>>> GetMyCaseCoOwners(Guid caseId, IMyCaseService myCaseService) =>
+    public static async Task<Ok<ResultSet<CaseCoOwnerBase>>> GetMyCaseCoOwners(Guid caseId, IMyCaseService myCaseService) =>
         TypedResults.Ok(await myCaseService.GetCoOwners(caseId));
 
     /// <summary>

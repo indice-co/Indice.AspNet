@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { tap } from 'rxjs/operators';
-import { CasesApiService } from 'src/app/core/services/cases-api.service';
+import { AttachmentScanStatus, CasesApiService } from 'src/app/core/services/cases-api.service';
 import { FileUploadService } from 'src/app/core/services/file-upload.service';
 import { previewBlob, saveBlob } from 'src/app/shared/services/attachment-preview';
+import { scanBlock } from 'src/app/shared/services/attachment-scan';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDownload, LucidePaperclip, LucideTrash } from '@lucide/angular';
 import { TranslatedToasterService, ToastType } from 'src/app/shared/services/translated-toaster.service';
@@ -32,10 +33,16 @@ import { TailwindControl } from './tailwind-control';
             <p class="text-sm text-base-content/60">{{ 'common.noDocumentSubmitted' | translate }}</p>
           }
         } @else {
+          @let blocked = blockedBy;
           <div class="flex flex-wrap items-center gap-2 rounded-field border border-base-300 bg-base-200/50 px-3 py-2">
             <svg lucidePaperclip class="size-4 text-base-content/60"></svg>
             <span class="min-w-0 flex-1 truncate text-sm">{{ 'jsonforms.attachedFile' | translate }}</span>
-            <button type="button" class="btn btn-sm" (click)="onDownload()">
+            @if (blocked) {
+              <span class="badge badge-sm" [class.badge-warning]="blocked === ScanStatus.Pending" [class.badge-error]="blocked !== ScanStatus.Pending">
+                {{ ('attachmentScanStatus.' + blocked) | translate }}
+              </span>
+            }
+            <button type="button" class="btn btn-sm" [disabled]="!!blocked" (click)="onDownload()">
               <svg lucideDownload class="size-4"></svg>
               {{ 'common.download' | translate }}
             </button>
@@ -58,6 +65,13 @@ export class FileControlComponent extends TailwindControl {
     private toaster = inject(TranslatedToasterService);
     private api = inject(CasesApiService);
     private fileUploadService = inject(FileUploadService);
+
+    protected readonly ScanStatus = AttachmentScanStatus;
+
+    /** The antivirus scan status that keeps the attached file from being downloaded, if any. Read from the attachments of the open case. */
+    get blockedBy(): AttachmentScanStatus | undefined {
+        return scanBlock(this.caseDetailsService.caseDetails?.attachments?.find(attachment => attachment.id === this.data)?.scanStatus);
+    }
 
     get accept(): string {
         return this.options.accept !== undefined ? this.options.accept.join(', ') : '*.*';

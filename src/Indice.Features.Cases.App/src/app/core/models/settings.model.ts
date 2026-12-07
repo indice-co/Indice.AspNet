@@ -11,6 +11,8 @@ export interface IAppSettings {
     dashboardChannels: string;
     caseListColumns: string;
     caseListFilters: string;
+    /** The API scans the attachments for viruses: the files that are not safe are marked and cannot be opened. */
+    attachmentScanningEnabled: boolean;
 }
 
 export interface IAuthSettings {

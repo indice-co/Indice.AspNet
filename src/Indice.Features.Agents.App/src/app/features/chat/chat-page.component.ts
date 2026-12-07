@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { AgentInfo, ChatMessagePart, ChatTopic, DexApiService, DexChatResponse, IChatMessagePart, LikeRequest } from '../../core/services/dex-api.service';
+import { AuthGuestService } from '../../core/auth/auth-guest.service';
 import { ChatStreamFrame, ChatStreamService } from '../../core/services/chat-stream.service';
 import { EmbedBridgeService } from '../../core/embed/embed-bridge.service';
 import { EMBED_MODE } from '../../core/embed/embed-mode';
@@ -37,6 +38,7 @@ export class ChatPageComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly store = inject(ConversationsStore);
   private readonly router = inject(Router);
+  private readonly guest = inject(AuthGuestService);
   /** The widget frame's channel to the hosting page — only in embed mode, where the shell has already created it. */
   private readonly bridge = inject(EMBED_MODE) ? inject(EmbedBridgeService) : null;
 
@@ -44,12 +46,13 @@ export class ChatPageComponent {
   protected readonly threadLoading = signal(false);
 
   protected readonly examplePrompts = EXAMPLE_PROMPTS;
-  /** A brand-new, unsent chat — the hero and composer render centered, ChatGPT-style. */
+  /** A brand-new, unsent chat — the hero and composer render centered, ChatGPT-style. Never while there is an error to show. */
   protected readonly isEmptySession = computed(
     () =>
       this.messages().length === 0 &&
       !this.isStreaming() &&
       !this.threadLoading() &&
+      !this.error() &&
       !this.store.activeId(),
   );
 
@@ -87,6 +90,16 @@ export class ChatPageComponent {
    * about. Follow-up turns carry nothing: the conversation is already grounded.
    */
   private readonly externalReference = signal<ChatTopic | null>(readExternalReference());
+  /** The deep-linked conversation could not be started — the error offers to try again. */
+  protected readonly startupFailed = signal(false);
+  /**
+   * The reference of the conversation being started by itself, kept until its first turn completes: the address bar no
+   * longer carries it once the conversation exists, and a failed start must still be retryable.
+   */
+  private startupReference: ChatTopic | null = null;
+  /** Whether the deep link may still start its conversation — until the visitor opens or starts another one. */
+  private autostartArmed = !!this.externalReference()?.referenceId;
+  private destroyed = false;
 
   /** The raw patch target for the turn's `delta` frames — plain JSON; `streamResponse` is its typed projection. */
   private streamDocument: Record<string, any> = {};
@@ -97,18 +110,36 @@ export class ChatPageComponent {
   private loadedId: string | null = null;
 
   constructor() {
+    this.destroyRef.onDestroy(() => (this.destroyed = true));
+    let firstRun = true;
     effect(() => {
       const id = this.store.activeId();
       if (id === this.loadedId) {
         // Already on screen, or a session this page just streamed into existence.
+        firstRun = false;
         return;
       }
+      if (!firstRun) {
+        // The visitor opened another conversation or a new chat: the deep link no longer starts one by itself.
+        this.autostartArmed = false;
+      }
+      firstRun = false;
       this.loadedId = id;
       if (id) {
         this.loadThread(id);
       } else {
         this.resetThread();
       }
+    });
+    // The widget resumes the chat it had open for this record; when that chat's guest turns out to be dead, the guest is
+    // dropped (and the chat with it) — start the record's conversation afresh rather than leave an empty page.
+    this.guest.cleared$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      if (!this.autostartArmed || this.isStreaming() || this.store.activeId() || !this.externalReference()?.referenceId) {
+        return;
+      }
+      this.loadedId = null;
+      this.resetThread();
+      this.autostart();
     });
     this.loadAgents();
     this.autostart();
@@ -142,6 +173,9 @@ export class ChatPageComponent {
     }
     this.cancelStream();
     this.error.set(null);
+    // The visitor has taken over from a deep-linked start that failed; the create below still carries the reference.
+    this.startupReference = null;
+    this.startupFailed.set(false);
     // Read before the turn is appended: once it is, this message is no longer the latest and the request is spent.
     // The answer rides on whatever the next turn is, so typing in the composer answers just as the inline form does.
     const pending = this.pendingHitlRequest();
@@ -163,23 +197,55 @@ export class ChatPageComponent {
    * left to the server's default, which routes a grounded conversation to its workflow.
    */
   private autostart(): void {
-    if (!this.externalReference()?.referenceId || this.store.activeId()) {
+    if (!this.canAutostart()) {
       return;
     }
     if (!this.bridge) {
-      this.startTurn([], null);
+      this.startGrounded();
       return;
     }
     // In the widget the create mints the guest, and the visitor's name only counts then: wait for the hosting page to
     // say who the visitor is (or that it does not know) before starting.
-    let destroyed = false;
-    this.destroyRef.onDestroy(() => (destroyed = true));
     void this.bridge.configured.then(() => {
-      if (destroyed || this.isStreaming() || this.store.activeId() || !this.externalReference()?.referenceId) {
-        return;
+      if (!this.destroyed && this.canAutostart()) {
+        this.startGrounded();
       }
-      this.startTurn([], null);
     });
+  }
+
+  private canAutostart(): boolean {
+    return this.autostartArmed && !!this.externalReference()?.referenceId && !this.store.activeId() && !this.isStreaming();
+  }
+
+  private startGrounded(): void {
+    this.startupReference = this.externalReference();
+    this.startupFailed.set(false);
+    this.startTurn([], null);
+  }
+
+  /**
+   * Tries the deep-linked start again after it failed. A failure after the server created the conversation leaves that
+   * conversation behind; a fresh one is grounded rather than replaying the reference into it.
+   */
+  protected retryStartup(): void {
+    const reference = this.startupReference;
+    if (!reference || this.isStreaming()) {
+      return;
+    }
+    if (this.store.activeId()) {
+      // Claim the change first, so the effect neither reloads nor resets what is started below.
+      this.loadedId = null;
+      this.store.startNew();
+    }
+    this.resetThread();
+    this.externalReference.set(reference);
+    this.startGrounded();
+  }
+
+  /** The deep-linked start did not complete: say so, and offer to try again. */
+  private failStartup(message: string): void {
+    this.error.set(message);
+    this.startupFailed.set(true);
   }
 
   /** Opens the stream for a turn — creating the conversation when none is open — and feeds its frames to the thread. */
@@ -199,9 +265,19 @@ export class ChatPageComponent {
       error: (err: unknown) => {
         this.isStreaming.set(false);
         this.currentStep.set(null);
-        this.error.set(err instanceof Error ? err.message : 'The request failed.');
+        const message = err instanceof Error ? err.message : 'The request failed.';
+        if (this.startupReference) {
+          this.failStartup(message);
+        } else {
+          this.error.set(message);
+        }
       },
-      complete: () => this.finalizeIfStreaming(),
+      complete: () => {
+        if (this.isStreaming() && this.startupReference) {
+          this.failStartup('The connection closed before the conversation could start.');
+        }
+        this.finalizeIfStreaming();
+      },
     });
   }
 
@@ -236,7 +312,11 @@ export class ChatPageComponent {
         break;
       case 'error':
         // The document is abandoned per protocol — the server persisted no answer.
-        this.error.set(frame.reason ?? 'The assistant could not complete the answer.');
+        if (this.startupReference) {
+          this.failStartup(frame.reason ?? 'The assistant could not start the conversation.');
+        } else {
+          this.error.set(frame.reason ?? 'The assistant could not complete the answer.');
+        }
         this.resetStreamingState();
         break;
       case 'done':
@@ -247,6 +327,9 @@ export class ChatPageComponent {
 
   /** Terminal success: the assembled document is complete — settle it into the thread. */
   private finalize(): void {
+    // The deep-linked conversation has started: nothing is left to retry.
+    this.startupReference = null;
+    this.startupFailed.set(false);
     const answer = this.streamingMessage();
     if (answer) {
       this.messages.update((list) => [...list, answer]);
@@ -281,6 +364,7 @@ export class ChatPageComponent {
     this.threadSub?.unsubscribe();
     this.threadLoading.set(true);
     this.error.set(null);
+    this.startupFailed.set(false);
     this.streamResponse.set(null);
     this.currentStep.set(null);
     this.isStreaming.set(false);
@@ -311,6 +395,7 @@ export class ChatPageComponent {
     this.streamResponse.set(null);
     this.currentStep.set(null);
     this.error.set(null);
+    this.startupFailed.set(false);
     this.isStreaming.set(false);
     this.threadLoading.set(false);
     this.questionsTotal.set(null);

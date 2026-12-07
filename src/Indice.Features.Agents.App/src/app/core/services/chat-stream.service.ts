@@ -106,21 +106,20 @@ export class ChatStreamService {
 
       void (async () => {
         const userHeader = this.embed ? '' : this.auth.getAuthorizationHeaderValue();
-        const authorization = userHeader || this.guest.getAuthorizationHeaderValue();
-        // The visitor's self-declared name only means something on the anonymous create, where it becomes the minted
-        // guest's name; a signed-in or already-minted caller is named by its token.
-        const authorName = create && !authorization ? this.guest.displayName : null;
-        const headers: Record<string, string> = {
-          'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
-        };
-        if (authorization) {
-          headers['Authorization'] = authorization;
-        }
+        const guestHeader = userHeader ? '' : this.guest.getAuthorizationHeaderValue();
 
-        let response: Response;
-        try {
-          response = await fetch(url, {
+        const send = (authorization: string): Promise<Response> => {
+          // The visitor's self-declared name only means something on the anonymous create, where it becomes the minted
+          // guest's name; a signed-in or already-minted caller is named by its token.
+          const authorName = create && !authorization ? this.guest.displayName : null;
+          const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            Accept: 'text/event-stream',
+          };
+          if (authorization) {
+            headers['Authorization'] = authorization;
+          }
+          return fetch(url, {
             method: 'POST',
             headers,
             // `parts` rather than `text`: the server's `ChatRequest.Text` is a facade over the first text part, and
@@ -136,6 +135,18 @@ export class ChatStreamService {
             }),
             signal: controller.signal,
           });
+        };
+
+        let response: Response;
+        try {
+          response = await send(userHeader || guestHeader);
+          if (response.status === 401 && create && guestHeader) {
+            // A returning visitor's guest credential is dead (revoked, or from an earlier deployment). Creating a
+            // conversation needs no credential, so drop it and create anonymously: the server mints a new guest. Without
+            // this, a deep link (`?refid=`) opened in such a tab would fail to start its conversation.
+            this.guest.reject(guestHeader);
+            response = await send('');
+          }
         } catch (err) {
           if (!controller.signal.aborted) {
             subscriber.error(err);
@@ -148,13 +159,14 @@ export class ChatStreamService {
           return;
         }
         if (response.status === 401 && !userHeader) {
-          if (this.guest.isActive) {
+          if (guestHeader && !create) {
             // The guest credential was rejected (expired or revoked) — forget it; the next send starts a new chat.
-            this.guest.clear();
+            this.guest.reject(guestHeader);
             subscriber.error(new Error('Your guest session has expired. Start a new chat to continue.'));
           } else {
             subscriber.error(new Error('Unauthorized.'));
           }
+          return;
         }
         if (!response.ok || !response.body) {
           subscriber.error(new Error(`Streaming request failed (${response.status}).`));

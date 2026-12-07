@@ -20,8 +20,6 @@ public class ContactMeta
     public string? LastName { get; set; }
     /// <summary>The Tax identification number</summary>
     public string? Tin { get; set; }
-    /// <summary>The permission level of the contact</summary>
-    public ContactPermission Permission { get; set; } = ContactPermission.Reader;
     /// <summary>full name</summary>
     public string FullName => $"{FirstName} {LastName}"; // this is an unmapped EFCore property, do not use for querying
 }

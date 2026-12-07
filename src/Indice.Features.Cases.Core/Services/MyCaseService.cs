@@ -261,7 +261,7 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
         var dbCaseQueryable = DbContext.Cases
             .AsQueryable()
             // the cases the user owns, co-owns at any permission, or created
-            .Where(DbCase.ContactAccessPredicate(user.Id, ContactPermission.Reader))
+            .Where(DbCase.OwnerAccessPredicate(user.Id, ContactPermission.Reader))
             // the customer does not reach a case of the Managed channel, as in GetCaseById
             .Where(DbCase.CustomerChannelPredicate())
             .Where(p => p.PublicCheckpoint.CheckpointType.Status != CaseStatus.Deleted);
@@ -463,17 +463,17 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
     }
 
     /// <inheritdoc/>
-    public async Task<ResultSet<MyCaseCoOwner>> GetCoOwners(Guid caseId) {
+    public async Task<ResultSet<CaseCoOwnerBase>> GetCoOwners(Guid caseId) {
         var cases = DbContext.Cases.Where(DbCase.CustomerChannelPredicate());
         var coOwners = await DbContext.CaseCoOwners
             .AsNoTracking()
             .Where(x => x.CaseId == caseId && cases.Any(c => c.Id == x.CaseId))
             .OrderBy(x => x.AddedBy.When)
-            .Select(x => new MyCaseCoOwner {
-                UserId = x.CoOwner.UserId,
-                FirstName = x.CoOwner.FirstName,
-                LastName = x.CoOwner.LastName,
-                Permission = x.CoOwner.Permission
+            .Select(x => new CaseCoOwnerBase {
+                UserId = x.UserId,
+                FirstName = x.FirstName,
+                LastName = x.LastName,
+                Permission = x.Permission
             })
             .ToListAsync();
         return coOwners.ToResultSet();

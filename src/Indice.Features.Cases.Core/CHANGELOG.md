@@ -70,7 +70,7 @@ migrationBuilder.AddColumn<int>(name: "ScanStatus", schema: "case", table: "Atta
 ### Added co-owners and contact permissions for cases
 - A case can have co-owners: other customers that work on the same case next to its owner. The back-office adds and removes them;
   customers cannot do that themselves.
-- The owner and every co-owner have a permission on the case, `ContactPermission`, that decides what they can do through the My cases API:
+- Every co-owner has a permission on the case, `ContactPermission`, that decides what the co-owner can do through the My cases API:
 
   | Permission | Allows |
   |---|---|
@@ -78,19 +78,19 @@ migrationBuilder.AddColumn<int>(name: "ScanStatus", schema: "case", table: "Atta
   | `Contributor` | Everything a reader can, plus comment, edit the data, upload attachments and submit. |
   | `Owner` | Everything a contributor can, plus discard the case while it is a draft. |
 
-  The owner of a case has the `Owner` permission unless an administrator lowers it. A co-owner gets `Reader` unless the request says otherwise.
+  The owner of a case can always do everything and has no permission to set. A co-owner gets `Reader` unless the request says otherwise.
   Only the owner and the co-owners take part in a case. Having created it gives no permission on its own.
 - The customer's list of cases (`GET /my/cases`) now includes the cases that the customer co-owns.
-- New and changed endpoints in the Manage cases API. The first three need the administrator access level (`CasesAdministrator` role, admin or system client):
+- New and changed endpoints in the Manage cases API. The first two need the administrator access level (`CasesAdministrator` role, admin or system client):
   - `PUT /manage/cases/{caseId}/co-owners` adds a co-owner, or updates the permission and contact details of that user when already a co-owner.
+    The request carries the contact as `coOwner` and the `permission` next to it.
   - `DELETE /manage/cases/{caseId}/co-owners/{userId}` removes a co-owner.
-  - `PUT /manage/cases/{caseId}/owner/permission` changes the permission of the owner.
   - `GET /manage/cases/{caseId}/co-owners` lists the co-owners with their contact details, permission and who added them.
-  - `GET /manage/cases/{caseId}` now returns the `coOwners` of the case and the `ownerPermission`.
+  - `GET /manage/cases/{caseId}` now returns the `coOwners` of the case.
 - New endpoint in the My cases API: `GET /my/cases/{caseId}/co-owners` lists the co-owners with their names and permission.
 - A co-owner cannot be the owner of the case.
 - The `CaseCoOwnerAddedEvent` and `CaseCoOwnerRemovedEvent` are published when a co-owner is added and removed, and the
-  `CaseContactPermissionChangedEvent` when the back-office sets the permission of the owner or updates a co-owner. They carry the case id,
+  `CaseContactPermissionChangedEvent` when the back-office updates a co-owner. They carry the case id,
   the user id of the customer and who made the change. Handle them with `AddCaseEventHandler`.
 - `CasesAccessOwnerHandler` caches whether a customer may call an endpoint of a case, in the registered `IDistributedCache`, for five
   minutes. Using the answer does not extend it. The case server handles the three events above to remove what is cached for that customer,
@@ -99,62 +99,52 @@ migrationBuilder.AddColumn<int>(name: "ScanStatus", schema: "case", table: "Atta
   one instance, the other instances keep their answer until it expires. Register a shared distributed cache to avoid that. A request that
   is being authorized at the moment of the change can still cache the previous answer, for five minutes at most.
 - Changes that can affect existing code:
-  - The owner permission is now enforced. A case created through `IMyCaseService.CreateDraft` or `IAdminCaseService.CreateDraft` always gets a full owner.
-    Code that inserts a `DbCase` itself must set `Owner.Permission` to `ContactPermission.Owner`, because a new `ContactMeta` starts as `Reader`.
   - The owner of a case that someone else created can now edit its data and upload attachments. That used to work for the creator only.
   - The user that created a case no longer reaches it through the My cases API unless that user is also its owner or a co-owner.
-  - `IAdminCaseService` has the new members `GetCoOwners`, `AssignCoOwner`, `RemoveCoOwner` and `UpdateOwnerPermission`, and `IMyCaseService` has `GetCoOwners`.
+  - `IAdminCaseService` has the new members `GetCoOwners`, `AssignCoOwner` and `RemoveCoOwner`, and `IMyCaseService` has `GetCoOwners`.
 - Before deploying to an existing database, run the matching one-time script below. Replace the `case` schema if necessary.
-  Existing cases are backfilled with the `Owner` permission (`2`). The column keeps that default, so cases inserted by an instance of the
-  previous version during the rollout also get a full owner.
 
 ```sql
 -- SQL Server
 BEGIN TRANSACTION;
-ALTER TABLE [case].[Case] ADD [OwnerPermission] int NOT NULL CONSTRAINT [DF_Case_OwnerPermission] DEFAULT 2;
 CREATE TABLE [case].[CaseCoOwner] (
-    [Id] uniqueidentifier NOT NULL,
     [CaseId] uniqueidentifier NOT NULL,
+    [UserId] nvarchar(64) NOT NULL,
+    [Reference] nvarchar(128) NULL,
+    [FirstName] nvarchar(128) NULL,
+    [LastName] nvarchar(128) NULL,
+    [Tin] nvarchar(32) NULL,
+    [Permission] int NOT NULL,
     [AddedById] nvarchar(64) NOT NULL,
     [AddedByName] nvarchar(128) NOT NULL,
     [AddedByEmail] nvarchar(128) NOT NULL,
     [AddedByWhen] datetimeoffset NOT NULL,
-    [CoOwnerUserId] nvarchar(64) NOT NULL,
-    [CoOwnerReference] nvarchar(128) NULL,
-    [CoOwnerFirstName] nvarchar(128) NULL,
-    [CoOwnerLastName] nvarchar(128) NULL,
-    [CoOwnerTin] nvarchar(32) NULL,
-    [CoOwnerPermission] int NOT NULL,
-    CONSTRAINT [PK_CaseCoOwner] PRIMARY KEY ([Id]),
+    CONSTRAINT [PK_CaseCoOwner] PRIMARY KEY ([UserId], [CaseId]),
     CONSTRAINT [FK_CaseCoOwner_Case_CaseId] FOREIGN KEY ([CaseId]) REFERENCES [case].[Case] ([Id]) ON DELETE CASCADE
 );
-CREATE UNIQUE INDEX [IX_CaseCoOwner_CaseId_CoOwnerUserId] ON [case].[CaseCoOwner] ([CaseId], [CoOwnerUserId]);
-CREATE INDEX [IX_CaseCoOwner_CoOwnerUserId] ON [case].[CaseCoOwner] ([CoOwnerUserId]);
+CREATE INDEX [IX_CaseCoOwner_CaseId] ON [case].[CaseCoOwner] ([CaseId]);
 COMMIT;
 ```
 
 ```sql
 -- PostgreSQL
 BEGIN;
-ALTER TABLE "case"."Case" ADD COLUMN "OwnerPermission" integer NOT NULL DEFAULT 2;
 CREATE TABLE "case"."CaseCoOwner" (
-    "Id" uuid NOT NULL,
     "CaseId" uuid NOT NULL,
+    "UserId" character varying(64) NOT NULL,
+    "Reference" character varying(128) NULL,
+    "FirstName" character varying(128) NULL,
+    "LastName" character varying(128) NULL,
+    "Tin" character varying(32) NULL,
+    "Permission" integer NOT NULL,
     "AddedById" character varying(64) NOT NULL,
     "AddedByName" character varying(128) NOT NULL,
     "AddedByEmail" character varying(128) NOT NULL,
     "AddedByWhen" timestamp with time zone NOT NULL,
-    "CoOwnerUserId" character varying(64) NOT NULL,
-    "CoOwnerReference" character varying(128) NULL,
-    "CoOwnerFirstName" character varying(128) NULL,
-    "CoOwnerLastName" character varying(128) NULL,
-    "CoOwnerTin" character varying(32) NULL,
-    "CoOwnerPermission" integer NOT NULL,
-    CONSTRAINT "PK_CaseCoOwner" PRIMARY KEY ("Id"),
+    CONSTRAINT "PK_CaseCoOwner" PRIMARY KEY ("UserId", "CaseId"),
     CONSTRAINT "FK_CaseCoOwner_Case_CaseId" FOREIGN KEY ("CaseId") REFERENCES "case"."Case" ("Id") ON DELETE CASCADE
 );
-CREATE UNIQUE INDEX "IX_CaseCoOwner_CaseId_CoOwnerUserId" ON "case"."CaseCoOwner" ("CaseId", "CoOwnerUserId");
-CREATE INDEX "IX_CaseCoOwner_CoOwnerUserId" ON "case"."CaseCoOwner" ("CoOwnerUserId");
+CREATE INDEX "IX_CaseCoOwner_CaseId" ON "case"."CaseCoOwner" ("CaseId");
 COMMIT;
 ```
 

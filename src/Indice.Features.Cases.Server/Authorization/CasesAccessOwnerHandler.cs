@@ -84,7 +84,7 @@ public class CasesAccessOwnerHandler : AuthorizationHandler<CasesOwnerAccessRequ
         // The cached answer of a user is removed by CasesAccessOwnerCacheInvalidationHandler
         // when the user is added to or removed from the co-owners, or when the permission of the user changes.
         var caseQuery = dbContext.Cases.Where(c => c.Id == caseId).Where(DbCase.CustomerChannelPredicate());
-        isOwner = await caseQuery.AnyAsync(DbCase.ContactAccessPredicate(actor.Id, requirement.MinimumPermission));
+        isOwner = await caseQuery.AnyAsync(DbCase.OwnerAccessPredicate(actor.Id, requirement.MinimumPermission));
         // Add to cache. The expiration is absolute, so an answer that was cached after its removal cannot outlive it by being used.
         var cacheEntryOptions = new DistributedCacheEntryOptions().SetAbsoluteExpiration(TimeSpan.FromMinutes(5));
         await _cache.SetStringAsync(cacheKey, $"{isOwner}", cacheEntryOptions);

@@ -36,7 +36,7 @@ public class DbCase
     /// <summary>Correlates cases. Mirrors the <c>ExternalCorrelationKey</c> metadata entry.</summary>
     public string? RelationKey { get; set; }
     /// <summary>The coowners of the case</summary>
-    public virtual List<DbCoownsCase> CoOwners { get; set; } = [];
+    public virtual List<DbCaseCoOwner> CoOwners { get; set; } = [];
 
     /// <summary>
     /// Matches the cases on which a customer has at least the given permission.
@@ -45,13 +45,13 @@ public class DbCase
     /// </summary>
     /// <param name="userId">The id of the customer.</param>
     /// <param name="minimumPermission">The minimum permission required.</param>
-    public static Expression<Func<DbCase, bool>> ContactAccessPredicate(string? userId, ContactPermission minimumPermission) {
+    public static Expression<Func<DbCase, bool>> OwnerAccessPredicate(string? userId, ContactPermission minimumPermission) {
         if (string.IsNullOrEmpty(userId)) {
             return @case => false;
         }
         return @case =>
-            (@case.Owner.UserId == userId && @case.Owner.Permission >= minimumPermission) ||
-            @case.CoOwners.Any(x => x.CoOwner.UserId == userId && x.CoOwner.Permission >= minimumPermission);
+            (@case.Owner.UserId == userId) ||
+            @case.CoOwners.Any(x => x.UserId == userId && x.Permission >= minimumPermission);
     }
 
     /// <summary>
@@ -59,6 +59,7 @@ public class DbCase
     /// under its current or its legacy name. Managed is the default channel of the cases created through the Manage API.
     /// </summary>
     public static Expression<Func<DbCase, bool>> CustomerChannelPredicate() =>
-        @case => @case.Channel != CasesCoreConstants.Channels.Managed && @case.Channel != CasesCoreConstants.Channels.Agent;
+        @case => @case.Channel != CasesCoreConstants.Channels.Managed &&
+                 @case.Channel != CasesCoreConstants.Channels.Agent;
 }
 #pragma warning restore 1591

@@ -13,8 +13,7 @@ internal class DbCaseConfiguration : IEntityTypeConfiguration<DbCase>
         builder
             .HasKey(p => p.Id);
         builder
-            .Property(p => p.Draft)
-            .IsConcurrencyToken();
+            .Property(p => p.Draft);
         builder
             .OwnsOneAudit(p => p.CreatedBy, required: true)
             .OwnsOneAudit(p => p.CompletedBy)
@@ -44,9 +43,6 @@ internal class DbCaseConfiguration : IEntityTypeConfiguration<DbCase>
                         .Property(p => p.Tin)
                         .HasColumnName($"{prefix}{nameof(DbCase.Owner.Tin)}")
                         .HasMaxLength(TextSizePresets.S32);
-                    actionBuilder
-                        .Property(p => p.Permission)
-                        .HasColumnName($"{prefix}{nameof(DbCase.Owner.Permission)}");
                     actionBuilder
                         .Ignore(p => p.FullName);
                 });

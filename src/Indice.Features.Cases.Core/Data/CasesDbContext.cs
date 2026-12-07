@@ -41,7 +41,7 @@ public class CasesDbContext : DbContext
     public DbSet<DbCategory> Categories { get; set; } = null!;
 
     /// <summary>Case co-owners</summary>
-    public DbSet<DbCoownsCase> CaseCoOwners { get; set; } = null!;
+    public DbSet<DbCaseCoOwner> CaseCoOwners { get; set; } = null!;
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder) {

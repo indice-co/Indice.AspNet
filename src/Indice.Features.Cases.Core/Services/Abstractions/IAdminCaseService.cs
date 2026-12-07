@@ -203,9 +203,10 @@ public interface IAdminCaseService
     /// </summary>
     /// <param name="user">The back-office user that makes the change.</param>
     /// <param name="caseId">The Id of the case.</param>
-    /// <param name="coOwner">The co-owner and the permission to give.</param>
+    /// <param name="contact">The contact and the permission to give.</param>
+    /// <param name="permission">The permission to give.</param>
     /// <returns>False when the case does not exist.</returns>
-    Task<bool> AssignCoOwner(UserActor user, Guid caseId, ContactMeta coOwner);
+    Task<bool> AssignCoOwner(UserActor user, Guid caseId, ContactMeta contact, ContactPermission permission);
 
     /// <summary>Removes a co-owner from a case and publishes a <c>CaseCoOwnerRemovedEvent</c>.</summary>
     /// <param name="user">The back-office user that makes the change.</param>
@@ -213,13 +214,6 @@ public interface IAdminCaseService
     /// <param name="coOwnerUserId">The user id of the co-owner to remove.</param>
     /// <returns>False when the case does not exist or the user is not one of its co-owners.</returns>
     Task<bool> RemoveCoOwner(UserActor user, Guid caseId, string coOwnerUserId);
-
-    /// <summary>Changes the permission of the owner of a case and publishes a <c>CaseContactPermissionChangedEvent</c>.</summary>
-    /// <param name="user">The back-office user that makes the change.</param>
-    /// <param name="caseId">The Id of the case.</param>
-    /// <param name="permission">The new permission of the owner.</param>
-    /// <returns>False when the case does not exist.</returns>
-    Task<bool> UpdateOwnerPermission(UserActor user, Guid caseId, ContactPermission permission);
 }
 
 /// <summary>

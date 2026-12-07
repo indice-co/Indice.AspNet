@@ -20,16 +20,7 @@ public class AssignCoOwnerRequestValidators : AbstractValidator<AssignCoOwnerReq
             RuleFor(x => x.CoOwner.FirstName).MaximumLength(TextSizePresets.M128);
             RuleFor(x => x.CoOwner.LastName).MaximumLength(TextSizePresets.M128);
             RuleFor(x => x.CoOwner.Tin).MaximumLength(TextSizePresets.S32);
-            RuleFor(x => x.CoOwner.Permission).IsInEnum();
+            RuleFor(x => x.Permission).IsInEnum();
         });
-    }
-}
-
-/// <summary>Validator for <see cref="UpdateCaseOwnerPermissionRequest"/>.</summary>
-public class UpdateCaseOwnerPermissionRequestValidator : AbstractValidator<UpdateCaseOwnerPermissionRequest>
-{
-    /// <inheritdoc/>
-    public UpdateCaseOwnerPermissionRequestValidator() {
-        RuleFor(x => x.Permission).IsInEnum();
     }
 }

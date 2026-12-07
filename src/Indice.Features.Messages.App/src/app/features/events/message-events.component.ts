@@ -128,24 +128,26 @@ const EVENT_TYPES: Record<string, { label: string; badge: string }> = {
                   </td>
                   <td class="whitespace-nowrap text-sm">{{ item.createdOn | date: 'medium' }}</td>
                   <td class="text-right whitespace-nowrap">
-                    <span class="tooltip" [attr.data-tip]="'Contacts.CampaignDetails' | translate">
-                      <a class="btn btn-ghost btn-xs btn-square" [routerLink]="['/campaigns', item.campaignId, 'campaign-details']"
-                        [attr.aria-label]="'Contacts.CampaignDetails' | translate">
-                        <svg lucideMegaphone class="size-4"></svg>
-                      </a>
-                    </span>
-                    <span class="tooltip" [attr.data-tip]="'Events.MessageDetails' | translate">
-                      <a class="btn btn-ghost btn-xs btn-square" [routerLink]="['/campaigns', item.campaignId, 'campaign-message-timeline', item.contactId]"
-                        [attr.aria-label]="'Events.MessageDetails' | translate">
-                        <svg lucideMail class="size-4"></svg>
-                      </a>
-                    </span>
-                    <span class="tooltip tooltip-left" [attr.data-tip]="'Events.ContactDetails' | translate">
-                      <a class="btn btn-ghost btn-xs btn-square" [routerLink]="['/contacts', item.contactId, 'contact-details']"
-                        [attr.aria-label]="'Events.ContactDetails' | translate">
-                        <svg lucideUser class="size-4"></svg>
-                      </a>
-                    </span>
+                    @if (!item.orphan) {
+                      <span class="tooltip" [attr.data-tip]="'Contacts.CampaignDetails' | translate">
+                        <a class="btn btn-ghost btn-xs btn-square" [routerLink]="['/campaigns', item.campaignId, 'campaign-details']"
+                          [attr.aria-label]="'Contacts.CampaignDetails' | translate">
+                          <svg lucideMegaphone class="size-4"></svg>
+                        </a>
+                      </span>
+                      <span class="tooltip" [attr.data-tip]="'Events.MessageDetails' | translate">
+                        <a class="btn btn-ghost btn-xs btn-square" [routerLink]="['/campaigns', item.campaignId, 'campaign-message-timeline', item.contactId]"
+                          [attr.aria-label]="'Events.MessageDetails' | translate">
+                          <svg lucideMail class="size-4"></svg>
+                        </a>
+                      </span>
+                      <span class="tooltip tooltip-left" [attr.data-tip]="'Events.ContactDetails' | translate">
+                        <a class="btn btn-ghost btn-xs btn-square" [routerLink]="['/contacts', item.contactId, 'contact-details']"
+                          [attr.aria-label]="'Events.ContactDetails' | translate">
+                          <svg lucideUser class="size-4"></svg>
+                        </a>
+                      </span>
+                    }
                   </td>
                 </tr>
               } @empty {

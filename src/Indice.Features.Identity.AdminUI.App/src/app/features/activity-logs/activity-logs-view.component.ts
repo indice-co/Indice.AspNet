@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, input, signal } from '@angular/cor
 import { ActivatedRoute } from '@angular/router';
 import { LucideActivity, LucideFlag, LucideRotateCcw, LucideSlidersHorizontal } from '@lucide/angular';
 import { TranslatePipe } from '@ngx-translate/core';
-import { ActivityLogEntry, IdentityApiService, SubjectFilterMode } from 'src/app/core/services/identity-api.service';
+import { ActivityLogEntry, ActivityLogSeverity, IdentityApiService, SubjectFilterMode } from 'src/app/core/services/identity-api.service';
 import { StatusBadgeComponent } from 'src/app/ui/badges/badges';
 import { DialogService } from 'src/app/ui/dialog/dialog.service';
 import { EmptyStateComponent } from 'src/app/ui/list/empty-state.component';
@@ -12,9 +12,10 @@ import { SearchInputComponent } from 'src/app/ui/list/search-input.component';
 import { SortHeaderComponent } from 'src/app/ui/list/sort-header.component';
 import { LogDeviceComponent, LogIpComponent, LogTimeComponent, toDate, toDateInput } from '../sign-in-logs/log-parts';
 import { ActivityLogDetailsComponent } from './activity-log-details.component';
+import { ACTIVITY_LOG_SEVERITY_TONES } from './activity-log-severity';
 
 /** Query params the activity log list reacts to (besides paging, sorting and `search`). */
-const PARAMS = ['succeeded', 'from', 'to', 'review', 'subject', 'subjectMode', 'action', 'category', 'resourceType', 'resourceId', 'application'];
+const PARAMS = ['severity', 'succeeded', 'from', 'to', 'review', 'subject', 'subjectMode', 'action', 'category', 'resourceType', 'resourceId', 'application'];
 const ADVANCED = ['subject', 'action', 'category', 'resourceType', 'resourceId', 'application'];
 
 /**
@@ -31,6 +32,13 @@ const ADVANCED = ['subject', 'action', 'category', 'resourceType', 'resourceId',
   template: `
     <div class="mb-3 flex flex-wrap items-end gap-2">
       <app-search-input class="w-full sm:w-64" [value]="list.search()" [placeholder]="'ActivityLogs.Filters.SearchPlaceholder' | translate" (search)="list.setSearch($event)" />
+      <select class="select select-sm w-40" [attr.aria-label]="'ActivityLogs.Fields.Severity' | translate" [value]="list.params()['severity'] ?? ''"
+        (change)="list.setParams({ severity: $any($event.target).value })">
+        <option value="">{{ 'ActivityLogs.Filters.AllSeverities' | translate }}</option>
+        @for (severity of severities; track severity) {
+          <option [value]="severity">{{ ('ActivityLogs.Severities.' + severity) | translate }}</option>
+        }
+      </select>
       <select class="select select-sm w-36" [attr.aria-label]="'Logs.Filters.Outcome' | translate" [value]="list.params()['succeeded'] ?? ''"
         (change)="list.setParams({ succeeded: $any($event.target).value })">
         <option value="">{{ 'Logs.Filters.AllOutcomes' | translate }}</option>
@@ -46,8 +54,8 @@ const ADVANCED = ['subject', 'action', 'category', 'resourceType', 'resourceId',
         <input type="date" [value]="dateValue('to')" (change)="list.setParams({ to: $any($event.target).value })" />
       </label>
       @if (subject() || list.params()['subject']) {
-        <select class="select select-sm w-44" [attr.aria-label]="'ActivityLogs.Filters.SubjectMode' | translate" [value]="list.params()['subjectMode'] ?? 'Actor'"
-          (change)="list.setParams({ subjectMode: $any($event.target).value === 'Actor' ? null : $any($event.target).value })">
+        <select class="select select-sm w-44" [attr.aria-label]="'ActivityLogs.Filters.SubjectMode' | translate" [value]="list.params()['subjectMode'] ?? defaultSubjectMode()"
+          (change)="list.setParams({ subjectMode: $any($event.target).value === defaultSubjectMode() ? null : $any($event.target).value })">
           <option value="Actor">{{ 'ActivityLogs.SubjectModes.Actor' | translate }}</option>
           <option value="Resource">{{ 'ActivityLogs.SubjectModes.Resource' | translate }}</option>
           <option value="Any">{{ 'ActivityLogs.SubjectModes.Any' | translate }}</option>
@@ -94,6 +102,7 @@ const ADVANCED = ['subject', 'action', 'category', 'resourceType', 'resourceId',
               <th app-sort-header [list]="list" field="createdAt">{{ 'Logs.Columns.When' | translate }}</th>
               @if (!subject()) { <th app-sort-header [list]="list" field="subjectName">{{ 'Logs.Fields.Subject' | translate }}</th> }
               <th app-sort-header [list]="list" field="actionName">{{ 'ActivityLogs.Fields.Action' | translate }}</th>
+              <th app-sort-header [list]="list" field="severity">{{ 'ActivityLogs.Fields.Severity' | translate }}</th>
               <th app-sort-header [list]="list" field="category">{{ 'ActivityLogs.Fields.Category' | translate }}</th>
               <th app-sort-header [list]="list" field="resourceType">{{ 'ActivityLogs.Fields.Resource' | translate }}</th>
               <th>{{ 'Logs.Fields.Application' | translate }}</th>
@@ -131,6 +140,11 @@ const ADVANCED = ['subject', 'action', 'category', 'resourceType', 'resourceId',
                         <span class="max-w-full truncate text-xs text-base-content/65" [title]="entry.description">{{ entry.description }}</span>
                       }
                     </div>
+                  </td>
+                  <td class="whitespace-nowrap">
+                    @if (entry.severity) {
+                      <app-status-badge [tone]="severityTones[entry.severity]">{{ ('ActivityLogs.Severities.' + entry.severity) | translate }}</app-status-badge>
+                    } @else { — }
                   </td>
                   <td class="whitespace-nowrap">{{ entry.category || '—' }}</td>
                   <td class="max-w-56">
@@ -179,6 +193,9 @@ export class ActivityLogsViewComponent implements OnInit {
   /** A user id; limits the list to entries about that user. */
   public readonly subject = input<string>();
 
+  protected readonly severities = Object.values(ActivityLogSeverity);
+  protected readonly severityTones = ACTIVITY_LOG_SEVERITY_TONES;
+
   protected readonly list = new ListState<ActivityLogEntry>({
     sort: 'createdAt',
     dir: 'desc',
@@ -198,10 +215,11 @@ export class ActivityLogsViewComponent implements OnInit {
         query.params['resourceId'] || undefined,
         query.params['resourceType'] || undefined,
         query.params['category'] || undefined,
-        subject ? (query.params['subjectMode'] as SubjectFilterMode) || SubjectFilterMode.Actor : undefined,
+        subject ? (query.params['subjectMode'] as SubjectFilterMode) || this.defaultSubjectMode() : undefined,
         toDate(query.params['from']),
         toDate(query.params['to']),
-        query.params['application'] || undefined
+        query.params['application'] || undefined,
+        this.severities.find(severity => severity === query.params['severity'])
       );
     }
   });
@@ -211,13 +229,17 @@ export class ActivityLogsViewComponent implements OnInit {
 
   protected readonly showAdvanced = signal(false);
 
+  protected defaultSubjectMode(): SubjectFilterMode {
+    return this.subject() ? SubjectFilterMode.Any : SubjectFilterMode.Actor;
+  }
+
   protected advancedCount(): number {
     const params = this.list.params();
     return ADVANCED.filter(key => !!params[key]).length;
   }
 
   protected columns(): number {
-    return this.subject() ? 7 : 8;
+    return this.subject() ? 8 : 9;
   }
 
   public ngOnInit(): void {

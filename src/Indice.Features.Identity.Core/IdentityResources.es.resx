@@ -150,6 +150,15 @@
   <data name="InvalidPhoneNumber" xml:space="preserve">
     <value>El número de teléfono '{0}' no es válido.</value>
   </data>
+  <data name="TemporaryPasswordValidUntilRequiresTemporaryPassword" xml:space="preserve">
+    <value>Solo se puede indicar una fecha de caducidad para una contraseña temporal, que debe cambiarse en el próximo inicio de sesión.</value>
+  </data>
+  <data name="TemporaryPasswordValidUntilInThePast" xml:space="preserve">
+    <value>La fecha de caducidad de la contraseña temporal debe ser futura.</value>
+  </data>
+  <data name="TemporaryPasswordValidUntilTooLate" xml:space="preserve">
+    <value>Una contraseña temporal no puede ser válida durante más de {0:0.##} días.</value>
+  </data>
   <data name="LargeNumberOfDevices" xml:space="preserve">
     <value>No puede establecer el número máximo de dispositivos en {0}. El valor máximo permitido es {1}.</value>
   </data>

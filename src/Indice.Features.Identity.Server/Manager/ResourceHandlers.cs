@@ -6,8 +6,10 @@ using Duende.IdentityServer.EntityFramework.Entities;
 using IdentityServer4;
 using IdentityServer4.EntityFramework.Entities;
 #endif
+using Indice.Events;
 using Indice.Features.Identity.Core;
 using Indice.Features.Identity.Core.Data;
+using Indice.Features.Identity.Core.Events;
 using Indice.Features.Identity.Server.Manager.Models;
 using Indice.Types;
 using Microsoft.AspNetCore.Http;
@@ -65,7 +67,7 @@ internal static class ResourceHandlers
 
     internal static async Task<CreatedAtRoute<IdentityResourceInfo>> CreateIdentityResource(
         ExtendedConfigurationDbContext configurationDbContext,
-        CreateResourceRequest request) {
+        CreateResourceRequest request, IPlatformEventService platformEvents) {
         var resource = new IdentityResource {
             Name = request.Name.Trim(),
             DisplayName = request.DisplayName,
@@ -79,6 +81,7 @@ internal static class ResourceHandlers
         };
         configurationDbContext.IdentityResources.Add(resource);
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new IdentityResourceCreatedEvent(resource.Id.ToString()));
         return TypedResults.CreatedAtRoute(new IdentityResourceInfo {
             Id = resource.Id,
             Name = resource.Name,
@@ -95,7 +98,7 @@ internal static class ResourceHandlers
 
     internal static async Task<Results<NoContent, NotFound>> UpdateIdentityResource(
         ExtendedConfigurationDbContext configurationDbContext,
-        int resourceId, UpdateIdentityResourceRequest request) {
+        int resourceId, UpdateIdentityResourceRequest request, IPlatformEventService platformEvents) {
         var resource = await configurationDbContext.IdentityResources.SingleOrDefaultAsync(x => x.Id == resourceId);
         if (resource == null) {
             return TypedResults.NotFound();
@@ -107,12 +110,13 @@ internal static class ResourceHandlers
         resource.Required = request.Required;
         resource.ShowInDiscoveryDocument = request.ShowInDiscoveryDocument;
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new IdentityResourceUpdatedEvent(resourceId.ToString()));
         return TypedResults.NoContent();
     }
 
     internal static async Task<Results<NoContent, NotFound, ValidationProblem>> AddIdentityResourceClaims(
         ExtendedConfigurationDbContext configurationDbContext,
-        int resourceId, string[] claims) {
+        int resourceId, string[] claims, IPlatformEventService platformEvents) {
         var resource = await configurationDbContext.IdentityResources.SingleOrDefaultAsync(x => x.Id == resourceId);
         if (resource == null) {
             return TypedResults.NotFound();
@@ -128,29 +132,31 @@ internal static class ResourceHandlers
             }),
         ];
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new IdentityResourceClaimAddedEvent(resourceId.ToString()));
         return TypedResults.NoContent();
     }
 
     internal static async Task<Results<NoContent, NotFound>> DeleteIdentityResourceClaim(
         ExtendedConfigurationDbContext configurationDbContext,
-        int resourceId, string claim) {
+        int resourceId, string claim, IPlatformEventService platformEvents) {
         var resource = await configurationDbContext.IdentityResources.Include(x => x.UserClaims).SingleOrDefaultAsync(x => x.Id == resourceId);
         if (resource == null) {
             return TypedResults.NotFound();
         }
         resource.UserClaims ??= [];
-        var claimToRemove = resource.UserClaims.Select(x => x.Type == claim).ToList();
-        if (claimToRemove?.Count == 0) {
+        if (!resource.UserClaims.Any(x => x.Type == claim)) {
             return TypedResults.NotFound();
         }
         resource.UserClaims.RemoveAll(x => x.Type == claim);
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new IdentityResourceClaimDeletedEvent(resourceId.ToString()));
         return TypedResults.NoContent();
     }
 
     internal static async Task<Results<NoContent, NotFound, ValidationProblem>> DeleteIdentityResource(
         ExtendedConfigurationDbContext configurationDbContext,
-        int resourceId
+        int resourceId,
+        IPlatformEventService platformEvents
     ) {
         var resource = await configurationDbContext.IdentityResources.SingleOrDefaultAsync(x => x.Id == resourceId);
         if (resource == null) {
@@ -161,6 +167,7 @@ internal static class ResourceHandlers
         }
         configurationDbContext.IdentityResources.Remove(resource);
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new IdentityResourceDeletedEvent(resourceId.ToString()));
         return TypedResults.NoContent();
     }
 
@@ -219,7 +226,8 @@ internal static class ResourceHandlers
 
     internal static async Task<Results<Ok<ApiScopeInfo>, ValidationProblem>> CreateApiScope(
         ExtendedConfigurationDbContext configurationDbContext,
-        CreateApiScopeRequest request
+        CreateApiScopeRequest request,
+        IPlatformEventService platformEvents
     ) {
         if (string.IsNullOrWhiteSpace(request.Name)) {
             return TypedResults.ValidationProblem(ValidationErrors.AddError(nameof(request.Name).ToLower(), "Name is required"));
@@ -245,6 +253,7 @@ internal static class ResourceHandlers
         }
         configurationDbContext.ApiScopes.Add(apiScopeToAdd);
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiScopeCreatedEvent(apiScopeToAdd.Name));
         return TypedResults.Ok(new ApiScopeInfo {
             Id = apiScopeToAdd.Id,
             Name = apiScopeToAdd.Name,
@@ -262,7 +271,8 @@ internal static class ResourceHandlers
 
     internal static async Task<Results<NoContent, NotFound, ValidationProblem>> DeleteApiScope(
         ExtendedConfigurationDbContext configurationDbContext,
-        string scopeName
+        string scopeName,
+        IPlatformEventService platformEvents
     ) {
         if (string.IsNullOrWhiteSpace(scopeName)) {
             return TypedResults.ValidationProblem(ValidationErrors.AddError(nameof(scopeName).ToLower(), "Name is required"));
@@ -284,13 +294,15 @@ internal static class ResourceHandlers
 
         configurationDbContext.ApiScopes.Remove(apiScope);
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiScopeDeletedEvent(scopeName));
         return TypedResults.NoContent();
     }
 
     internal static async Task<Results<NoContent, ValidationProblem, NotFound>> UpdateApiScope(
         ExtendedConfigurationDbContext configurationDbContext,
         string scopeName,
-        UpdateApiScopeRequest request
+        UpdateApiScopeRequest request,
+        IPlatformEventService platformEvents
     ) {
         if (string.IsNullOrWhiteSpace(scopeName)) {
             return TypedResults.ValidationProblem(ValidationErrors.AddError(nameof(scopeName).ToLower(), "ScopeName is required"));
@@ -312,12 +324,14 @@ internal static class ResourceHandlers
             apiScopeTranslations.Value = request.Translations.ToJson() ?? string.Empty;
         }
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiScopeUpdatedEvent(scopeName));
         return TypedResults.NoContent();
     }
     internal static async Task<Results<NoContent, NotFound, ValidationProblem>> AddApiScopeClaims(
         ExtendedConfigurationDbContext configurationDbContext,
         string scopeName,
-        string[] claims
+        string[] claims,
+        IPlatformEventService platformEvents
     ) {
         if (string.IsNullOrWhiteSpace(scopeName)) {
             return TypedResults.ValidationProblem(ValidationErrors.AddError(nameof(scopeName).ToLower(), "ScopeName is required"));
@@ -338,13 +352,15 @@ internal static class ResourceHandlers
             }),
         ];
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiScopeClaimAddedEvent(scopeName));
         return TypedResults.NoContent();
     }
 
     internal static async Task<Results<NoContent, NotFound, ValidationProblem>> DeleteApiScopeClaim(
         ExtendedConfigurationDbContext configurationDbContext,
         string scopeName,
-        string claim
+        string claim,
+        IPlatformEventService platformEvents
     ) {
         if (string.IsNullOrWhiteSpace(scopeName)) {
             return TypedResults.ValidationProblem(ValidationErrors.AddError(nameof(scopeName).ToLower(), "ScopeName is required"));
@@ -364,6 +380,7 @@ internal static class ResourceHandlers
         }
         apiScope.UserClaims.RemoveAll(x => x.Type == claim);
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiScopeClaimDeletedEvent(scopeName));
         return TypedResults.NoContent();
     }
 
@@ -427,7 +444,8 @@ internal static class ResourceHandlers
 
     internal static async Task<CreatedAtRoute<ApiResourceInfo>> CreateApiResource(
         ExtendedConfigurationDbContext configurationDbContext,
-        CreateResourceRequest request
+        CreateResourceRequest request,
+        IPlatformEventService platformEvents
     ) {
         var apiResource = new ApiResource {
             Name = request.Name,
@@ -450,6 +468,7 @@ internal static class ResourceHandlers
         };
         configurationDbContext.ApiScopes.Add(apiScope);
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiResourceCreatedEvent(apiResource.Id.ToString()));
         return TypedResults.CreatedAtRoute(new ApiResourceInfo {
             Id = apiResource.Id,
             Name = apiResource.Name,
@@ -473,7 +492,8 @@ internal static class ResourceHandlers
     internal static async Task<Results<NoContent, NotFound>> UpdateApiResource(
         ExtendedConfigurationDbContext configurationDbContext,
         int resourceId, 
-        UpdateApiResourceRequest request
+        UpdateApiResourceRequest request,
+        IPlatformEventService platformEvents
     ) {
         var resource = await configurationDbContext.ApiResources.SingleOrDefaultAsync(x => x.Id == resourceId);
         if (resource == null) {
@@ -483,13 +503,15 @@ internal static class ResourceHandlers
         resource.Description = request.Description;
         resource.Enabled = request.Enabled;
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiResourceUpdatedEvent(resourceId.ToString()));
         return TypedResults.NoContent();
     }
 
     internal static async Task<Results<Ok<SecretInfo>, NotFound>> AddApiResourceSecret(
         ExtendedConfigurationDbContext configurationDbContext,
         int resourceId, 
-        CreateSecretRequest request
+        CreateSecretRequest request,
+        IPlatformEventService platformEvents
     ) {
         var resource = await configurationDbContext.ApiResources.SingleOrDefaultAsync(x => x.Id == resourceId);
         if (resource == null) {
@@ -503,6 +525,7 @@ internal static class ResourceHandlers
         };
         resource.Secrets = [secretToAdd];
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiResourceSecretAddedEvent(resourceId.ToString()));
         return TypedResults.Ok(new SecretInfo {
             Id = secretToAdd.Id,
             Description = secretToAdd.Description,
@@ -515,7 +538,8 @@ internal static class ResourceHandlers
     internal static async Task<Results<NoContent, NotFound>> DeleteApiResourceSecret(
         ExtendedConfigurationDbContext configurationDbContext,
         int resourceId, 
-        int secretId
+        int secretId,
+        IPlatformEventService platformEvents
     ) {
         var resource = await configurationDbContext.ApiResources.Include(x => x.Secrets).SingleOrDefaultAsync(x => x.Id == resourceId);
         if (resource == null) {
@@ -528,13 +552,15 @@ internal static class ResourceHandlers
         }
         resource.Secrets.Remove(secretToRemove);
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiResourceSecretDeletedEvent(resourceId.ToString()));
         return TypedResults.NoContent();
     }
 
     internal static async Task<Results<NoContent, NotFound, ValidationProblem>> AddApiResourceClaims(
         ExtendedConfigurationDbContext configurationDbContext,
         int resourceId,
-        string[] claims
+        string[] claims,
+        IPlatformEventService platformEvents
     ) {
         var resource = await configurationDbContext.ApiResources.SingleOrDefaultAsync(x => x.Id == resourceId);
         if (resource == null) {
@@ -551,32 +577,35 @@ internal static class ResourceHandlers
             }),
         ];
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiResourceClaimAddedEvent(resourceId.ToString()));
         return TypedResults.NoContent();
     }
 
     internal static async Task<Results<NoContent, NotFound>> DeleteApiResourceClaim(
         ExtendedConfigurationDbContext configurationDbContext,
         int resourceId,
-        string claim
+        string claim,
+        IPlatformEventService platformEvents
     ) {
         var resource = await configurationDbContext.ApiResources.Include(x => x.UserClaims).SingleOrDefaultAsync(x => x.Id == resourceId);
         if (resource == null) {
             return TypedResults.NotFound();
         }
         resource.UserClaims ??= [];
-        var claimToRemove = resource.UserClaims.Select(x => x.Type == claim).ToList();
-        if (claimToRemove?.Count == 0) {
+        if (!resource.UserClaims.Any(x => x.Type == claim)) {
             return TypedResults.NotFound();
         }
         resource.UserClaims.RemoveAll(x => x.Type == claim);
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiResourceClaimDeletedEvent(resourceId.ToString()));
         return TypedResults.NoContent();
     }
 
     internal static async Task<Results<Ok<ApiScopeInfo>, NotFound, ValidationProblem>> AddApiResourceScope(
         ExtendedConfigurationDbContext configurationDbContext,
         int resourceId,
-        CreateApiScopeRequest request
+        CreateApiScopeRequest request,
+        IPlatformEventService platformEvents
     ) {
         var resource = await configurationDbContext.ApiResources.Include(x => x.Scopes).SingleOrDefaultAsync(x => x.Id == resourceId);
         if (resource == null) {
@@ -618,8 +647,9 @@ internal static class ResourceHandlers
             ApiResourceId = resource.Id
         };
         resource.Scopes.Add(apiResourceScope);
-        
+
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiResourceScopeAddedEvent(resourceId.ToString()));
         return TypedResults.Ok(new ApiScopeInfo {
             Id = apiResourceScope.Id,
             Name = apiScope.Name,
@@ -639,7 +669,8 @@ internal static class ResourceHandlers
         ExtendedConfigurationDbContext configurationDbContext,
         int resourceId,
         int scopeId,
-        UpdateApiScopeRequest request
+        UpdateApiScopeRequest request,
+        IPlatformEventService platformEvents
     ) {
         var apiResourceScope = await configurationDbContext.ApiResources.AsNoTracking().Where(x => x.Id == resourceId).SelectMany(x => x.Scopes).SingleOrDefaultAsync(x => x.Id == scopeId);
         if (apiResourceScope == null) {
@@ -661,12 +692,13 @@ internal static class ResourceHandlers
             apiScoreTranslations.Value = request.Translations.ToJson() ?? string.Empty;
         }
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiResourceScopeUpdatedEvent(resourceId.ToString()));
         return TypedResults.NoContent();
     }
 
     internal static async Task<Results<NoContent, NotFound, ValidationProblem>> DeleteApiResourceScope(
         ExtendedConfigurationDbContext configurationDbContext,
-        int resourceId, int scopeId) {
+        int resourceId, int scopeId, IPlatformEventService platformEvents) {
         var apiResource = await configurationDbContext.ApiResources.Include(x => x.Scopes).SingleOrDefaultAsync(x => x.Id == resourceId);
         if (apiResource == null) {
             return TypedResults.NotFound();
@@ -687,6 +719,7 @@ internal static class ResourceHandlers
         apiResource.Scopes!.Remove(apiResourceScope);
         configurationDbContext.ApiScopes.Remove(apiScope);
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiResourceScopeDeletedEvent(resourceId.ToString()));
         return TypedResults.NoContent();
     }
 
@@ -694,7 +727,8 @@ internal static class ResourceHandlers
         ExtendedConfigurationDbContext configurationDbContext,
         int resourceId,
         int scopeId,
-        string[] claims
+        string[] claims,
+        IPlatformEventService platformEvents
     ) {
         var apiResourceScope = await configurationDbContext
             .ApiResources
@@ -714,6 +748,7 @@ internal static class ResourceHandlers
         }
         apiScope.UserClaims.AddRange(claims.Select(claim => new ApiScopeClaim { ScopeId = apiScope.Id, Type = claim }));
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiResourceScopeClaimAddedEvent(resourceId.ToString()));
         return TypedResults.NoContent();
     }
 
@@ -721,7 +756,8 @@ internal static class ResourceHandlers
         ExtendedConfigurationDbContext configurationDbContext,
         int resourceId,
         int scopeId,
-        string claim
+        string claim,
+        IPlatformEventService platformEvents
     ) {
         var apiResourceScope = await configurationDbContext
              .ApiResources
@@ -741,12 +777,13 @@ internal static class ResourceHandlers
         }
         apiScope.UserClaims.Remove(claimToRemove);
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiResourceScopeClaimDeletedEvent(resourceId.ToString()));
         return TypedResults.NoContent();
     }
 
     internal static async Task<Results<NoContent, NotFound, ValidationProblem>> DeleteApiResource(
         ExtendedConfigurationDbContext configurationDbContext,
-        int resourceId) {
+        int resourceId, IPlatformEventService platformEvents) {
         var apiResource = await configurationDbContext.ApiResources.Include(x => x.Scopes).SingleOrDefaultAsync(x => x.Id == resourceId);
         if (apiResource == null) {
             return TypedResults.NotFound();
@@ -760,6 +797,7 @@ internal static class ResourceHandlers
             configurationDbContext.ApiScopes.RemoveRange(apiScopes);
         }
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ApiResourceDeletedEvent(resourceId.ToString()));
         return TypedResults.NoContent();
     }
 

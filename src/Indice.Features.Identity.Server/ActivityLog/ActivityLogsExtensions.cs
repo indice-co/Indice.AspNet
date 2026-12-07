@@ -1,6 +1,7 @@
 ﻿using Indice.Events;
 using Indice.Features.ActivityLogs;
 using Indice.Features.ActivityLogs.EntityFrameworkCore;
+using Indice.Features.ActivityLogs.Models;
 using Indice.Features.Identity.Server.ActivityLog;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;

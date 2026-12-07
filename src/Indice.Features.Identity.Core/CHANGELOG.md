@@ -5,6 +5,131 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.67.0]
+### Added
+- `IActionRateLimiter` can now count actions that do not belong to a known user. Pass a `null` user id and build the action name
+  with the new `ActionRateLimiterActionNames.ForIdentifier(actionName, identifier)`, which keys the counter on the email, user name
+  or phone number that was entered. The identifier is trimmed and stored in upper case (for example `Email:ForgotPassword:BOB@EXAMPLE.COM`),
+  so it is compared case insensitively. Identifiers that do not fit the 256 character `ActionName` column are truncated.
+  The forgot password page and API use it for emails that have no account, and the login page uses it for unknown user names
+  (new action name `ActionRateLimiterActionNames.Login`). When the limit of an unknown user name is reached, the login page
+  answers as if the account was locked out.
+- The resource owner password grant (`grant_type=password`) also counts sign in attempts for unknown user names. It shares the
+  `Login` counter with the login page, so switching between the two does not give more attempts. Over the limit it returns
+  `invalid_grant` with `error_description` `104` (locked out) instead of `107` (not found). `ExtendedResourceOwnerPasswordValidator`
+  takes `IActionRateLimiter` as an optional constructor parameter, so hosts that do not register it keep the current behaviour.
+### Changed
+- `UserRateCounter.UserId` is now nullable, so the table can hold counters without a user. A column that allows `NULL` cannot be
+  part of a primary key, so the table gets a new `Id` (`Guid`) primary key. `(UserId, ActionName)` stays unique through the new
+  unique index `IX_UserRateCounter_UserId_ActionName`, in which `NULL` user ids are treated as equal. On SQL Server this index is
+  clustered, like the old primary key. See the database scripts below.
+
+#### Allow rate counters without a user
+
+> [!WARNING]
+> **Database update required.** Run the script for your database **before** you deploy this version. `UserRateCounter` gets a
+> new `Id` (`uniqueidentifier`/`uuid`) primary key, `UserId` becomes nullable and `(UserId, ActionName)` becomes a unique index.
+> Existing counters are kept and get a new `Id`. The scripts check whether `Id` already exists, so they are safe to run again.
+> `Id` keeps a database default (`NEWSEQUENTIALID()`/`gen_random_uuid()`). Application instances still running the previous
+> version do not send an `Id`, so they need the default to keep creating counters during the rollout. This version sets the
+> `Id` itself. Once no instance runs the previous version, you can drop the default
+> (`ALTER TABLE [auth].[UserRateCounter] DROP CONSTRAINT [DF_UserRateCounter_Id];` or
+> `ALTER TABLE auth."UserRateCounter" ALTER COLUMN "Id" DROP DEFAULT;`), or keep it.
+
+SQL Server: run this migration script to update the database
+```tsql
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+IF COL_LENGTH(N'[auth].[UserRateCounter]', N'Id') IS NULL
+BEGIN
+    ALTER TABLE [auth].[UserRateCounter] DROP CONSTRAINT [FK_UserRateCounter_User_UserId];
+    ALTER TABLE [auth].[UserRateCounter] DROP CONSTRAINT [PK_UserRateCounter];
+    ALTER TABLE [auth].[UserRateCounter] ALTER COLUMN [UserId] NVARCHAR (450) NULL;
+    CREATE UNIQUE CLUSTERED INDEX [IX_UserRateCounter_UserId_ActionName]
+        ON [auth].[UserRateCounter]([UserId] ASC, [ActionName] ASC);
+    ALTER TABLE [auth].[UserRateCounter] ADD [Id] UNIQUEIDENTIFIER NOT NULL
+        CONSTRAINT [DF_UserRateCounter_Id] DEFAULT (NEWSEQUENTIALID())
+        CONSTRAINT [PK_UserRateCounter] PRIMARY KEY NONCLUSTERED;
+    ALTER TABLE [auth].[UserRateCounter] ADD CONSTRAINT [FK_UserRateCounter_User_UserId]
+        FOREIGN KEY ([UserId]) REFERENCES [auth].[User] ([Id]) ON DELETE CASCADE;
+END
+COMMIT TRANSACTION;
+GO
+```
+
+PostgreSQL (15 or later): run this migration script to update the database
+```sql
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = 'auth' AND table_name = 'UserRateCounter' AND column_name = 'Id') THEN
+        ALTER TABLE auth."UserRateCounter" DROP CONSTRAINT "PK_UserRateCounter";
+        ALTER TABLE auth."UserRateCounter" ALTER COLUMN "UserId" DROP NOT NULL;
+        ALTER TABLE auth."UserRateCounter" ADD COLUMN "Id" uuid NOT NULL DEFAULT gen_random_uuid();
+        ALTER TABLE auth."UserRateCounter" ADD CONSTRAINT "PK_UserRateCounter" PRIMARY KEY ("Id");
+        CREATE UNIQUE INDEX "IX_UserRateCounter_UserId_ActionName"
+            ON auth."UserRateCounter" ("UserId", "ActionName") NULLS NOT DISTINCT;
+    END IF;
+END $$;
+```
+> `NULLS NOT DISTINCT` needs PostgreSQL 15 or later, and so does `EnsureCreated()` for new databases. On older versions, replace
+> the last statement with two partial unique indexes, so counters without a user are still unique per action name:
+> `CREATE UNIQUE INDEX "IX_UserRateCounter_UserId_ActionName" ON auth."UserRateCounter" ("UserId", "ActionName") WHERE "UserId" IS NOT NULL;`
+> and `CREATE UNIQUE INDEX "IX_UserRateCounter_ActionName_NoUser" ON auth."UserRateCounter" ("ActionName") WHERE "UserId" IS NULL;`
+
+Counters of unknown identifiers are never deleted by a user delete. Rows with a `ResetDate` in the past are no longer used, so
+they can be removed at any time, for example with a scheduled
+`DELETE FROM [auth].[UserRateCounter] WHERE [ResetDate] < SYSDATETIMEOFFSET();`.
+- Administrators can give a temporary password its own end date, which wins over `TemporaryPasswordLifetime` for that
+  password. The users API accepts the new optional `passwordValidUntil` (a `DateTimeOffset`) on
+  `PUT /api/users/{userId}/set-password` and `POST /api/users`, and the Admin UI shows a *Valid until* field when the
+  password must be changed at the next sign-in. The request is refused with `400` when the date is not in the future,
+  is later than the new `IdentityOptions:Password:TemporaryPasswordMaxLifetime` from now (default 30 days,
+  `ExtendedUserManager.DefaultTemporaryPasswordMaxLifetime`, `00:00:00` for no limit), when the password is not temporary,
+  or, on create user, when no password is given. The limit only applies to a date given this way, not to `TemporaryPasswordLifetime`.
+- `ExtendedUserManager.CreateAsync(user, password, validatePassword, temporaryPassword, temporaryPasswordValidUntil)` and
+  `ExtendedUserManager.ResetPasswordAsync(user, newPassword, validatePassword, suppressNotification, selfServicePasswordReset, temporaryPassword, temporaryPasswordValidUntil)`.
+  The 8.66.0 overloads are unchanged and pass no date. New `IdentityMessageDescriber` messages:
+  `TemporaryPasswordValidUntilRequiresTemporaryPassword`, `TemporaryPasswordValidUntilInThePast` and `TemporaryPasswordValidUntilTooLate`.
+### Changed
+- `IdentityOptions:Password:TemporaryPasswordLifetime` now defaults to one day (`ExtendedUserManager.DefaultTemporaryPasswordLifetime`).
+  Before, a host that did not set it gave temporary passwords the password expiration policy date as their cutoff, for example
+  a year with `Annually`, and no cutoff at all with `Never` or no policy. Set it to `00:00:00` to keep the previous behaviour.
+  Temporary passwords issued before the upgrade keep their stored cutoff.
+### Fixed
+- A user without a password no longer gets a password expiration date. `User.CalculatePasswordExpirationDate()` returns `null`
+  when `PasswordHash` is `null`, so removing the password of a user (`DELETE /api/users/{userId}/password`) now clears
+  `User.PasswordExpirationDate`. Before, the date was recalculated from the password expiration policy, so a user who signs in
+  only with an external provider or a passwordless method was sent to the password expired page once that date passed.
+
+> [!NOTE]
+> **Optional data clean up.** Users whose password was removed before this version can still have a `PasswordExpirationDate`.
+> Saving such a user clears it, or you can clear it for every user with the script below. The `PasswordExpired` flag is not
+> changed: a user without a password and `PasswordExpired = true` must still set a password at the next sign-in, for example
+> users migrated without their password hashes. If you relied on a past expiration date to make migrated users set a password,
+> set `PasswordExpired` for them **before** you run the script.
+
+SQL Server:
+```tsql
+-- Optional: keep forcing users without a password to set one when their expiration date has passed.
+-- UPDATE [auth].[User] SET [PasswordExpired] = 1
+-- WHERE [PasswordHash] IS NULL AND [PasswordExpirationDate] <= SYSDATETIMEOFFSET();
+
+UPDATE [auth].[User] SET [PasswordExpirationDate] = NULL
+WHERE [PasswordHash] IS NULL AND [PasswordExpirationDate] IS NOT NULL;
+GO
+```
+
+PostgreSQL:
+```sql
+-- Optional: keep forcing users without a password to set one when their expiration date has passed.
+-- UPDATE auth."User" SET "PasswordExpired" = true
+-- WHERE "PasswordHash" IS NULL AND "PasswordExpirationDate" <= now();
+
+UPDATE auth."User" SET "PasswordExpirationDate" = NULL
+WHERE "PasswordHash" IS NULL AND "PasswordExpirationDate" IS NOT NULL;
+```
+
 ## [8.66.0]
 ### Security
 - Password reset emails are now limited per user, to stop mass reset emails being sent to one account. Both the forgot

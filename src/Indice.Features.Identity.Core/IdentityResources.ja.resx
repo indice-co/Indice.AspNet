@@ -150,6 +150,15 @@
   <data name="InvalidPhoneNumber" xml:space="preserve">
     <value>電話番号 '{0}' は無効です。</value>
   </data>
+  <data name="TemporaryPasswordValidUntilRequiresTemporaryPassword" xml:space="preserve">
+    <value>有効期限は、次回のサインイン時に変更が必要な一時パスワードにのみ設定できます。</value>
+  </data>
+  <data name="TemporaryPasswordValidUntilInThePast" xml:space="preserve">
+    <value>一時パスワードの有効期限は将来の日時である必要があります。</value>
+  </data>
+  <data name="TemporaryPasswordValidUntilTooLate" xml:space="preserve">
+    <value>一時パスワードの有効期間は {0:0.##} 日を超えることはできません。</value>
+  </data>
   <data name="LargeNumberOfDevices" xml:space="preserve">
     <value>最大デバイス数を {0} に設定できません。最大許容値は {1} です。</value>
   </data>

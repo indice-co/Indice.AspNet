@@ -376,6 +376,33 @@ namespace Indice.Features.Identity.Core {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to An end date can only be given to a temporary password, that must be changed at the next sign-in..
+        /// </summary>
+        internal static string TemporaryPasswordValidUntilRequiresTemporaryPassword {
+            get {
+                return ResourceManager.GetString("TemporaryPasswordValidUntilRequiresTemporaryPassword", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The end date of the temporary password must be in the future..
+        /// </summary>
+        internal static string TemporaryPasswordValidUntilInThePast {
+            get {
+                return ResourceManager.GetString("TemporaryPasswordValidUntilInThePast", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to A temporary password cannot be valid for more than {0:0.##} days..
+        /// </summary>
+        internal static string TemporaryPasswordValidUntilTooLate {
+            get {
+                return ResourceManager.GetString("TemporaryPasswordValidUntilTooLate", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Cannot set max number of devices to {0}. Maximum value can be {1}..
         /// </summary>
         internal static string LargeNumberOfDevices {

@@ -19,7 +19,7 @@ export class BoolIconComponent {
   public readonly value = input<boolean | null | undefined>(false);
 }
 
-export type StatusTone = 'neutral' | 'primary' | 'secondary' | 'success' | 'warning' | 'error' | 'info';
+export type StatusTone = 'neutral' | 'primary' | 'secondary' | 'success' | 'warning' | 'error' | 'info' | 'low' | 'medium' | 'high';
 
 /** Small soft pill with a leading dot, e.g. `<app-status-badge tone="error">Blocked</app-status-badge>`. */
 @Component({
@@ -43,7 +43,10 @@ export class StatusBadgeComponent {
       success: 'badge-success',
       warning: 'badge-warning',
       error: 'badge-error',
-      info: 'badge-info'
+      info: 'badge-info',
+      low: 'badge-info',
+      medium: 'badge-warning',
+      high: 'badge-error'
     }[this.tone()];
   }
 }

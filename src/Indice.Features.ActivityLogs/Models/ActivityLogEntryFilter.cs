@@ -9,6 +9,8 @@ public class ActivityLogEntryFilterBase
     public DateTimeOffset? To { get; set; }
     /// <summary>The unique identifier of the application.</summary>
     public string? ApplicationId { get; set; }
+    /// <summary>Only include entries with this severity. Omit to include all severities.</summary>
+    public ActivityLogSeverity? Severity { get; set; }
 }
 
 /// <summary>Represents a filter for an <see cref="ActivityLogEntry"/> query.</summary>

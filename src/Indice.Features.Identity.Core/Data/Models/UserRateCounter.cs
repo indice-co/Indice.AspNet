@@ -3,8 +3,10 @@ namespace Indice.Features.Identity.Core.Data.Models;
 /// <summary>Represents a purpose-scoped action attempt counter for a user.</summary>
 public class UserRateCounter
 {
-    /// <summary>The user id this counter belongs to.</summary>
-    public string UserId { get; set; } = null!;
+    /// <summary>The unique id of the counter.</summary>
+    public Guid Id { get; set; }
+    /// <summary>The user id this counter belongs to. Null when the action is counted for an identifier that does not belong to a known user.</summary>
+    public string? UserId { get; set; }
     /// <summary>A free-form action name (for example, Sms:ChangePhoneNumber).</summary>
     public string ActionName { get; set; } = null!;
     /// <summary>The number of attempts recorded in the current active window.</summary>
@@ -38,12 +40,12 @@ public class UserRateCounter
     /// <summary>
     /// Creates a new instance of <see cref="UserRateCounter"/> with the specified user id, action name, current date, and window.
     /// </summary>
-    /// <param name="userId">The user id this counter belongs to.</param>
+    /// <param name="userId">The user id this counter belongs to, or null when the user is not known.</param>
     /// <param name="actionName">A free-form action name (for example, Sms:ChangePhoneNumber).</param>
     /// <param name="now">The current date and time.</param>
     /// <param name="window">The time span for the new reset window.</param>
     /// <returns>A new instance of <see cref="UserRateCounter"/>.</returns>
-    public static UserRateCounter Create(string userId, string actionName, DateTimeOffset now, TimeSpan window) => new() {
+    public static UserRateCounter Create(string? userId, string actionName, DateTimeOffset now, TimeSpan window) => new() {
         UserId = userId,
         ActionName = actionName,
         Count = 0,

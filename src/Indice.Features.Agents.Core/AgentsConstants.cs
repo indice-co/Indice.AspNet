@@ -55,6 +55,12 @@ public static class AgentsConstants
         /// <summary>A custom type to send svg to other agents that traditionally dont support svg.</summary>
         public const string Svg = "text/vnd.indice.svg+json";
 
+        /// <summary>
+        /// A one-way call of a function the chat surface owns. The part's name is the function name and its payload the
+        /// arguments, a generic json object. Nothing is sent back, so the turn does not wait for it.
+        /// </summary>
+        public const string ClientFunction = "application/vnd.indice.client-function+json";
+
         /// <summary>A custom type to send a request for a function call to the dex surface.</summary>
 
         public static class FunctionCallPort
@@ -96,6 +102,23 @@ public static class AgentsConstants
         public const string Gear = "gear";
     }
 
+    /// <summary>Keys of <c>AITool.AdditionalProperties</c> the Agents feature reads from a tool given to an agent.</summary>
+    public static class ToolProperties
+    {
+        /// <summary>
+        /// The name of the chat surface function that displays the tool's result. When set, the result is also sent to
+        /// the client as a <see cref="MediaTypes.ClientFunction"/> part with this name.
+        /// </summary>
+        public const string ClientFunction = "clientFunction";
+    }
+
+    /// <summary>The functions the chat surface ships with, by the name a tool refers to them (see <see cref="ToolProperties.ClientFunction"/>).</summary>
+    public static class ClientFunctions
+    {
+        /// <summary>Draws the current weather of a city as a card. Arguments: <see cref="Tools.WeatherReport"/>.</summary>
+        public const string ShowWeather = "showWeather";
+    }
+
     /// <summary>Default fallback messages surfaced by the Agents feature.</summary>
     public static class Defaults
     {
@@ -115,6 +138,12 @@ public static class AgentsConstants
             Cite the chunk identifiers you used in square brackets like 
             [#<guid>]. {{#if strictGrounding}}If the CONTEXT is insufficient to answer, say so plainly — do not improvise.{{else}}If the CONTEXT is thin,
             you may answer briefly with what you have, noting the limitation.{{/if}}
+            {{#if tools}}
+            You also have tools. When the QUESTION asks for something a tool covers, call the tool. Only when the QUESTION asks for nothing but what tools cover, answer from their results instead of the CONTEXT, in one short sentence and without citations. For mixed questions, answer the documentation portion from the CONTEXT with citations and the tool-covered portion from the tool result without citations. If the tool returns nothing, say so for that portion.
+            {{#each tools}}
+            - {{name}}: {{description}}{{#if clientFunction}} The chat shows its result to the user in a card, so do not repeat its values.{{/if}}
+            {{/each}}
+            {{/if}}
             """;
 
         /// <summary>Prompt template for classifying user intent.</summary>
@@ -129,8 +158,16 @@ public static class AgentsConstants
             - Type: a short label such as "question", "greeting", "command".
             - Category: ONE of [{{#each categories}}"{{this}}"{{#unless @last}}, {{/unless}}{{/each}}], or null if no confident match.
             - Language: ONE of [{{#each languages}}"{{this}}"{{#unless @last}}, {{/unless}}{{/each}}], or null if uncertain.
-            - IsInScope: true when the question is reasonably answerable from internal documentation in the listed categories; false for chit-chat, jokes, weather, current events, or topics clearly outside the knowledge base.
+            - IsInScope: true when the question is reasonably answerable from internal documentation in the listed categories; false for chit-chat, jokes, weather, current events, or topics clearly outside the knowledge base.{{#if tools}} Exception: a question that one of the assistant's tools (listed below) covers, in whole or in part, is in scope, whatever its topic.{{/if}}
             - OutOfScopeReason: a polite one-sentence explanation when IsInScope is false; null otherwise.
+            {{#if tools}}
+            - Tool: the name of a tool listed below, only when the QUESTION asks for nothing but what that tool does; null when any part of the QUESTION asks for something else, or when no tool fits.
+            The assistant's tools:
+            {{#each tools}}
+            - {{name}}: {{description}}
+            {{/each}}
+            A QUESTION that asks for what a tool does and for something else as well is still in scope: return IsInScope true and Tool null, so that each part is answered as far as possible.
+            {{/if}}
             """;
 
         /// <summary>Prompt template for the master intent router (returns a routing decision as JSON).</summary>
@@ -140,7 +177,7 @@ public static class AgentsConstants
             the specialised agents below should handle it.
             Available agents:
             {{#each agents}}
-            - {{name}}: {{description}}
+            - {{name}}: {{description}}{{#if tools}} It also has tools: {{#each tools}}{{name}} ({{description}}){{#unless @last}}; {{/unless}}{{/each}}.{{/if}}
             {{/each}}
             The user message may contain a HISTORY: block with the recent conversation (oldest-first) followed by the latest message. Judge the latest message in that context — a follow-up such as "tell me more" belongs to the same agent that handled the previous turn.
             A request to retrieve a case by a case or reference ID belongs to an operator agent when one is present in the list above.
@@ -155,11 +192,15 @@ public static class AgentsConstants
         /// Background facts for the system-one decision model (Microsoft-Decision-1) in the master intent router, sent as
         /// <c>state.context</c>. Facts only: the questions, the agents (as the choice options, from their
         /// <see cref="Models.AgentInfo"/>) and the answer format are separate parts of the request. A host can override
-        /// it in <c>Prompts/IntentRouterSystemOne.txt</c>.
+        /// it in <c>Prompts/IntentRouterSystemOne.txt</c>. <c>tools</c> holds the tools given to the agents: a tool
+        /// can be about anything, so the model is told that what the tools do is in scope, not only the organization's topics.
         /// </summary>
         public const string IntentRouterSystemOne = """
             The conversation is between a user and an enterprise assistant. The assistant hands each message to one of its agents.
             Questions about the assistant itself, such as who it is or what it can do, are in scope.
+            {{#if tools}}
+            What each agent can do is listed with the agent question. A message is in scope when any agent's description or capabilities cover it. This includes capabilities that are not about the organization, such as a tool that: {{#each tools}}{{description}}{{#unless @last}}; {{/unless}}{{/each}}.
+            {{/if}}
             """;
 
         /// <summary>Prompt template for responding to questions about the agent's capabilities.</summary>

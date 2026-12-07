@@ -111,8 +111,8 @@ public class MyCaseAttachmentTests
             var publicVersion = new DbCaseData { CaseId = otherCaseId, CreatedBy = audit.Clone(), Data = System.Text.Json.Nodes.JsonNode.Parse("{}") };
             db.CaseTypes.Add(caseType);
             db.CheckpointTypes.AddRange(checkpointType, publicType);
-            db.Cases.Add(new DbCase { Id = caseId, CaseTypeId = caseType.Id, Channel = "web", Draft = true, CreatedBy = audit, Owner = new ContactMeta { UserId = "owner", Permission = ContactPermission.Owner }, CheckpointId = checkpoint.Id, DataId = version.Id });
-            db.Cases.Add(new DbCase { Id = otherCaseId, CaseTypeId = caseType.Id, Channel = "web", Draft = false, CreatedBy = audit.Clone(), Owner = new ContactMeta { UserId = "owner", Permission = ContactPermission.Owner }, CheckpointId = privateCheckpoint.Id, PublicCheckpointId = publicCheckpoint.Id, PublicDataId = publicVersion.Id });
+            db.Cases.Add(new DbCase { Id = caseId, CaseTypeId = caseType.Id, Channel = "web", Draft = true, CreatedBy = audit, Owner = new ContactMeta { UserId = "owner" }, CheckpointId = checkpoint.Id, DataId = version.Id });
+            db.Cases.Add(new DbCase { Id = otherCaseId, CaseTypeId = caseType.Id, Channel = "web", Draft = false, CreatedBy = audit.Clone(), Owner = new ContactMeta { UserId = "owner" }, CheckpointId = privateCheckpoint.Id, PublicCheckpointId = publicCheckpoint.Id, PublicDataId = publicVersion.Id });
             db.Checkpoints.AddRange(checkpoint, publicCheckpoint, privateCheckpoint);
             db.CaseData.AddRange(version, publicVersion);
             var attachment = new DbAttachment(caseId);
@@ -180,13 +180,14 @@ public class MyCaseAttachmentTests
         using (var scope = host.Services.CreateScope()) {
             var scanner = scope.ServiceProvider.GetRequiredService<ICaseAttachmentScanService>();
             Assert.True(await scanner.SetStatus(attachmentId, AttachmentScanStatus.Safe, "scanner", "clean"));
-            Assert.True(await scanner.SetStatus(attachmentId, AttachmentScanStatus.Safe, "scanner"));
+            // A report that repeats the status is recorded too: the attachment keeps the description of the latest one.
+            Assert.True(await scanner.SetStatus(attachmentId, AttachmentScanStatus.Safe, "scanner", "clean again"));
             Assert.False(await scanner.SetStatus(Guid.NewGuid(), AttachmentScanStatus.Safe, "scanner"));
             await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => scanner.SetStatus(attachmentId, (AttachmentScanStatus)999, "scanner"));
             await Assert.ThrowsAsync<ArgumentException>(() => scanner.SetStatus(attachmentId, AttachmentScanStatus.Safe, " "));
             var db = scope.ServiceProvider.GetRequiredService<CasesDbContext>();
             var scanned = await db.Attachments.SingleAsync(x => x.Id == attachmentId);
-            Assert.Equal("clean", scanned.ScanDescription);
+            Assert.Equal("clean again", scanned.ScanDescription);
             Assert.NotNull(scanned.ScannedAt);
             var events = scope.ServiceProvider.GetRequiredService<IPlatformEventService>();
             await events.Received(1).Publish(Arg.Is<IPlatformEvent>(e => e is CaseAttachmentScannedEvent &&
@@ -196,6 +197,11 @@ public class MyCaseAttachmentTests
                 ((CaseAttachmentScannedEvent)e).Status == AttachmentScanStatus.Safe &&
                 ((CaseAttachmentScannedEvent)e).Description == "clean" &&
                 ((CaseAttachmentScannedEvent)e).ScannerId == "scanner"));
+            await events.Received(1).Publish(Arg.Is<IPlatformEvent>(e => e is CaseAttachmentScannedEvent &&
+                ((CaseAttachmentScannedEvent)e).AttachmentId == attachmentId &&
+                ((CaseAttachmentScannedEvent)e).PreviousStatus == AttachmentScanStatus.Safe &&
+                ((CaseAttachmentScannedEvent)e).Status == AttachmentScanStatus.Safe &&
+                ((CaseAttachmentScannedEvent)e).Description == "clean again"));
         }
         var download = await client.GetAsync($"/my/cases/{caseId}/attachments/{attachmentId}");
         Assert.Equal(HttpStatusCode.OK, download.StatusCode);

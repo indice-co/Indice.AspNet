@@ -3,7 +3,8 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { TranslatePipe } from '@ngx-translate/core';
 import { finalize } from 'rxjs/operators';
 import { LucideDownload, LucideExternalLink, LucideFileText, LucidePaperclip, LucideTriangleAlert } from '@lucide/angular';
-import { AttachmentScanStatus, Case, CaseAttachment, CasesApiService } from 'src/app/core/services/cases-api.service';
+import { Case, CaseAttachment, CasesApiService } from 'src/app/core/services/cases-api.service';
+import { ScanBadgeComponent } from 'src/app/shared/components/scan-badge/scan-badge.component';
 import { canPreview, previewBlob, saveBlob } from 'src/app/shared/services/attachment-preview';
 import { scanBlock } from 'src/app/shared/services/attachment-scan';
 import { EmptyStateComponent } from 'src/app/ui/list/empty-state.component';
@@ -11,7 +12,7 @@ import { EmptyStateComponent } from 'src/app/ui/list/empty-state.component';
 /** Flat list of every file attached to the case, through the form or the comments. Reloads whenever the case is refreshed. */
 @Component({
   selector: 'app-case-attachments',
-  imports: [TranslatePipe, EmptyStateComponent, LucideDownload, LucideExternalLink, LucideFileText, LucidePaperclip, LucideTriangleAlert],
+  imports: [TranslatePipe, EmptyStateComponent, ScanBadgeComponent, LucideDownload, LucideExternalLink, LucideFileText, LucidePaperclip, LucideTriangleAlert],
   host: { class: 'block' },
   template: `
     @if (attachments.error()) {
@@ -44,11 +45,7 @@ import { EmptyStateComponent } from 'src/app/ui/list/empty-state.component';
                   <span class="flex items-center gap-2">
                     <svg lucideFileText class="size-4 shrink-0 text-base-content/60"></svg>
                     <span class="truncate" [title]="attachment.fileName ?? ''">{{ attachment.fileName || '-' }}</span>
-                    @if (blocked) {
-                      <span class="badge badge-sm shrink-0" [title]="attachment.scanDescription ?? ''" [class.badge-warning]="attachment.scanStatus === ScanStatus.Pending" [class.badge-error]="attachment.scanStatus !== ScanStatus.Pending">
-                        {{ ('attachmentScanStatus.' + attachment.scanStatus) | translate }}
-                      </span>
-                    }
+                    <app-scan-badge [status]="attachment.scanStatus" [description]="attachment.scanDescription" />
                   </span>
                 </td>
                 <td class="whitespace-nowrap">
@@ -95,8 +92,6 @@ export class CaseAttachmentsComponent {
   protected extension(attachment: CaseAttachment): string {
     return (attachment.fileExtension ?? '').replace(/^\./, '').toUpperCase() || '-';
   }
-
-  protected readonly ScanStatus = AttachmentScanStatus;
 
   /** Whether the antivirus scan keeps the file from being opened. */
   protected notSafe(attachment: CaseAttachment): boolean {

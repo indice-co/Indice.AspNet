@@ -60,8 +60,8 @@ public class MyCaseCommentAttachmentTests
             db.CaseTypes.Add(type);
             db.CheckpointTypes.Add(checkpointType);
             db.Cases.AddRange(
-                new DbCase { Id = caseId, CaseTypeId = type.Id, Channel = "External", Draft = false, CreatedBy = audit, Owner = new ContactMeta { UserId = "owner", Permission = ContactPermission.Owner }, CheckpointId = checkpoint.Id },
-                new DbCase { Id = otherCaseId, CaseTypeId = type.Id, Channel = "External", Draft = false, CreatedBy = audit.Clone(), Owner = new ContactMeta { UserId = "owner", Permission = ContactPermission.Owner } });
+                new DbCase { Id = caseId, CaseTypeId = type.Id, Channel = "External", Draft = false, CreatedBy = audit, Owner = new ContactMeta { UserId = "owner" }, CheckpointId = checkpoint.Id },
+                new DbCase { Id = otherCaseId, CaseTypeId = type.Id, Channel = "External", Draft = false, CreatedBy = audit.Clone(), Owner = new ContactMeta { UserId = "owner" } });
             db.Checkpoints.Add(checkpoint);
             db.Attachments.AddRange(
                 new DbAttachment(caseId) { Id = attachmentId, Name = "document.txt", FileExtension = ".txt", ContentType = "text/plain", ScanStatus = status },
@@ -114,7 +114,7 @@ public class MyCaseCommentAttachmentTests
             var checkpoint = new DbCheckpoint { Id = Guid.NewGuid(), CaseId = caseId, CheckpointTypeId = checkpointType.Id, CreatedBy = audit.Clone() };
             db.CaseTypes.Add(type);
             db.CheckpointTypes.Add(checkpointType);
-            db.Cases.Add(new DbCase { Id = caseId, CaseTypeId = type.Id, Channel = "External", Draft = false, CreatedBy = audit, Owner = new ContactMeta { UserId = "owner", Permission = ContactPermission.Owner }, CheckpointId = checkpoint.Id });
+            db.Cases.Add(new DbCase { Id = caseId, CaseTypeId = type.Id, Channel = "External", Draft = false, CreatedBy = audit, Owner = new ContactMeta { UserId = "owner" }, CheckpointId = checkpoint.Id });
             db.Checkpoints.Add(checkpoint);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }

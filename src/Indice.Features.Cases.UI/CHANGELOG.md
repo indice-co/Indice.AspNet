@@ -14,8 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before it is confirmed, and every change ends with a toast.
   Co-owners are picked with the contact search of the case type; a contact without a user id cannot be added.
   Translation keys: `customerAccess.*`, `contactPermissions.*`, `breadcrumb.caseCustomerAccess`.
-- Attachment scanning: the attachments tab of the case details marks the files that are not safe ("Scanning", "Blocked", "Scan failed")
-  and disables their open and download buttons. A download that the server refuses with `409` is reported as a toast, wherever it starts.
+- Attachment scanning: `CasesUIOptions.AttachmentScanningEnabled` (off by default). Set it when the API scans the attachments
+  (`AttachmentScanning.Enabled` of the case server):
+  ```csharp
+  app.UseCasesUI(options => options.AttachmentScanningEnabled = true);
+  ```
+  The attachments tab, the timeline and the file fields of the form in the case details then mark the files that are not safe
+  ("Scanning", "Blocked", "Scan failed") and disable their open and download buttons. While it is off nothing is marked or disabled.
+  A download that the server refuses with `409` is reported as a toast, wherever it starts and whatever the option says.
   Translation keys: `attachmentScanStatus.*`.
 
 ## [8.62.0]

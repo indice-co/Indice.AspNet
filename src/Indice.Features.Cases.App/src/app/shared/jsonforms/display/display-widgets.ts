@@ -46,10 +46,18 @@ export class DisplayLookupSelectorControlComponent extends LookupSelectorControl
     @if (shown) {
       <app-jf-display-field [label]="notitle ? null : title" [custom]="true">
         @if (isGuid(data)) {
-          <button type="button" class="btn btn-sm btn-soft -ml-0.5 mt-0.5" (click)="onDownload()">
-            <svg lucidePaperclip class="size-4"></svg>
-            {{ 'common.download' | translate }}
-          </button>
+          @let blocked = blockedBy;
+          <span class="flex flex-wrap items-center gap-2">
+            <button type="button" class="btn btn-sm btn-soft -ml-0.5 mt-0.5" [disabled]="!!blocked" (click)="onDownload()">
+              <svg lucidePaperclip class="size-4"></svg>
+              {{ 'common.download' | translate }}
+            </button>
+            @if (blocked) {
+              <span class="badge badge-sm" [class.badge-warning]="blocked === ScanStatus.Pending" [class.badge-error]="blocked !== ScanStatus.Pending">
+                {{ ('attachmentScanStatus.' + blocked) | translate }}
+              </span>
+            }
+          </span>
         } @else {
           <span class="text-base-content/40">{{ 'common.noDocumentSubmitted' | translate }}</span>
         }

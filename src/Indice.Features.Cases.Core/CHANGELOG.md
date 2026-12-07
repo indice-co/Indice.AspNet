@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A customer comment cannot reference an attachment that is not `Safe`.
   - With `BlockSubmission` or `BlockActions`, the blocked call answers `409 Conflict`. Only the attachments that the current data of the case
     point to count: a file that was replaced on the form stays on the case and does not block it.
+- The back-office UI has its own switch, `CasesUIOptions.AttachmentScanningEnabled` in `UseCasesUI`. Set it together with `Enabled`:
+  it makes the UI mark the files that are not `Safe` and disable their download buttons.
 - The scanner is wired by the host, in either of two ways:
   - In process: register an `ICaseAttachmentScanner`. It is called after an attachment is stored, with the content, and returns a
     `CaseAttachmentScanResult`. Return the status `Pending` when the result arrives later. The default implementation does that for every attachment.

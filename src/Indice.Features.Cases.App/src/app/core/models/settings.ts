@@ -3,7 +3,7 @@ import { IAppSettings, IAuthSettings } from './settings.model';
 
 function createAppSettings(): IAppSettings {
     const isTemplate = environment.isTemplate;
-    let authority: string = '', clientId: string = '', host: string = '', baseHref: string = '', culture: string = '', version: string = '', scopes = '', apiUrl = '', i18nAssets = '', dashboardTags = '', dashboardChannels = '', caseListColumns = '', caseListFilters = '';
+    let authority: string = '', clientId: string = '', host: string = '', baseHref: string = '', culture: string = '', version: string = '', scopes = '', apiUrl = '', i18nAssets = '', dashboardTags = '', dashboardChannels = '', caseListColumns = '', caseListFilters = '', attachmentScanningEnabled = '';
     if (isTemplate) {
         const appRoot = document.getElementsByTagName('app-root')[0];
         authority = appRoot.getAttribute('authority') || '';
@@ -19,6 +19,7 @@ function createAppSettings(): IAppSettings {
         dashboardChannels = appRoot.getAttribute('dashboardChannels') || '';
         caseListColumns =  appRoot.getAttribute('caseListColumns') || '';
         caseListFilters =  appRoot.getAttribute('caseListFilters') || '';
+        attachmentScanningEnabled = appRoot.getAttribute('attachmentScanningEnabled') || '';
         if (!authority || !clientId || !host) {
             throw new Error('Please provide authority, clientId and baseAddress as properties of app-root element.');
         }
@@ -35,6 +36,7 @@ function createAppSettings(): IAppSettings {
         appRoot.attributes.removeNamedItem('dashboardChannels');
         appRoot.attributes.removeNamedItem('caseListColumns');
         appRoot.attributes.removeNamedItem('caseListFilters');
+        appRoot.attributes.removeNamedItem('attachmentScanningEnabled');
     }
     return {
         api_url: !isTemplate ? environment.api_url : (apiUrl || [host.replace(/\/$/su, ""), 'api'].join('/')),
@@ -65,7 +67,8 @@ function createAppSettings(): IAppSettings {
         dashboardTags: !isTemplate ? environment.dashboardTags : dashboardTags,
         dashboardChannels: !isTemplate ? environment.dashboardChannels : dashboardChannels,
         caseListColumns: !isTemplate ? environment.caseListColumns : caseListColumns,
-        caseListFilters: !isTemplate ? environment.caseListFilters : caseListFilters
+        caseListFilters: !isTemplate ? environment.caseListFilters : caseListFilters,
+        attachmentScanningEnabled: !isTemplate ? environment.attachmentScanningEnabled : attachmentScanningEnabled === 'true'
     };
 }
 

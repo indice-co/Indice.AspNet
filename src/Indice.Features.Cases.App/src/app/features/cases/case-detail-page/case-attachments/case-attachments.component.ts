@@ -5,6 +5,7 @@ import { finalize } from 'rxjs/operators';
 import { LucideDownload, LucideExternalLink, LucideFileText, LucidePaperclip, LucideTriangleAlert } from '@lucide/angular';
 import { AttachmentScanStatus, Case, CaseAttachment, CasesApiService } from 'src/app/core/services/cases-api.service';
 import { canPreview, previewBlob, saveBlob } from 'src/app/shared/services/attachment-preview';
+import { scanBlock } from 'src/app/shared/services/attachment-scan';
 import { EmptyStateComponent } from 'src/app/ui/list/empty-state.component';
 
 /** Flat list of every file attached to the case, through the form or the comments. Reloads whenever the case is refreshed. */
@@ -97,9 +98,9 @@ export class CaseAttachmentsComponent {
 
   protected readonly ScanStatus = AttachmentScanStatus;
 
-  /** Whether the antivirus scan keeps the file from being opened. While scanning is off every attachment is stored as safe. */
+  /** Whether the antivirus scan keeps the file from being opened. */
   protected notSafe(attachment: CaseAttachment): boolean {
-    return !!attachment.scanStatus && attachment.scanStatus !== AttachmentScanStatus.Safe;
+    return !!scanBlock(attachment.scanStatus);
   }
 
   protected previewable(attachment: CaseAttachment): boolean {

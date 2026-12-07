@@ -23,5 +23,6 @@ export const environment = {
   dashboardTags: '',
   dashboardChannels: 'Managed,External',
   caseListColumns: '',
-  caseListFilters: ''
+  caseListFilters: '',
+  attachmentScanningEnabled: false
 };

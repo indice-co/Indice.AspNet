@@ -27,6 +27,10 @@ public class CasesUIOptions : SpaUIOptions
     /// <summary>A list containing the property names that should be displayed in the cases table.</summary>
     public HashSet<CaseListColumn>? CaseListColumns { get; set; }
 
+    /// <summary>Whether the cases API scans the attachments for viruses (the <c>AttachmentScanning.Enabled</c> option of the case server). Defaults to <b>false</b>.</summary>
+    /// <remarks>When true the UI marks the attachments that are not safe and disables their open and download buttons. The API refuses those downloads either way.</remarks>
+    public bool AttachmentScanningEnabled { get; set; }
+
     /// <summary>Creates a new instance <see cref="CasesUIOptions"/>.</summary>
     public CasesUIOptions() {
         ClientId = "cases-ui";
@@ -39,6 +43,7 @@ public class CasesUIOptions : SpaUIOptions
             args[$"%({nameof(DashboardChannels)})"] = string.Join(',', DashboardChannels ?? ["Managed", "External"]);
             args[$"%({nameof(CaseListColumns)})"] = CaseListColumns?.Count > 0 ? string.Join(',', CaseListColumns) : null;
             args[$"%({nameof(CaseListFilters)})"] = CaseListFilters?.Count > 0 ? string.Join(',', CaseListFilters) : null;
+            args[$"%({nameof(AttachmentScanningEnabled)})"] = AttachmentScanningEnabled ? "true" : "false";
         };
     }
 }

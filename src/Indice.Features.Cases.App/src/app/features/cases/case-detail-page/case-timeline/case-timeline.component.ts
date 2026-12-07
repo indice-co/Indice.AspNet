@@ -4,6 +4,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDownload, LucideGlobe, LucideMessageSquare, LucideMilestone, LucidePaperclip } from '@lucide/angular';
 import { AttachmentScanStatus, CaseStatus, CasesApiService, TimelineEntry } from 'src/app/core/services/cases-api.service';
 import { previewBlob } from 'src/app/shared/services/attachment-preview';
+import { scanBlock } from 'src/app/shared/services/attachment-scan';
 
 /**
  * The case history: checkpoints reached, comments and attachments, as a vertical rail.
@@ -69,8 +70,7 @@ import { previewBlob } from 'src/app/shared/services/attachment-preview';
                 }
                 @if (hasAttachment) {
                   @let scanStatus = entry.comment!.attachment!.scanStatus;
-                  <!-- while scanning is off every attachment is stored as safe -->
-                  @let blocked = !!scanStatus && scanStatus !== ScanStatus.Safe;
+                  @let blocked = notSafe(scanStatus);
                   <div class="mt-2 flex flex-wrap items-center gap-2">
                     <button type="button" class="btn btn-sm" [disabled]="blocked" (click)="onAttachmentClick(entry.comment!.attachment!.id!)">
                       <svg lucideDownload class="size-4"></svg>
@@ -99,6 +99,11 @@ export class CaseTimelineComponent {
   public readonly hideStatuses = input(false);
 
   protected readonly ScanStatus = AttachmentScanStatus;
+
+  /** Whether the antivirus scan keeps the file from being opened. */
+  protected notSafe(status: AttachmentScanStatus | undefined): boolean {
+    return !!scanBlock(status);
+  }
 
   protected statusClass(status: CaseStatus): string {
     return {

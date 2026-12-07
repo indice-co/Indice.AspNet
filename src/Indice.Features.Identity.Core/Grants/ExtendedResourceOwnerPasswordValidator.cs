@@ -19,6 +19,7 @@ using Indice.Features.Identity.Core.Data.Models;
 using Indice.Features.Identity.Core.DeviceAuthentication.Configuration;
 using Indice.Features.Identity.Core.Events;
 using Indice.Features.Identity.Core.Extensions;
+using Indice.Features.Identity.Core.Guards;
 using Indice.Features.Identity.Core.ImpossibleTravel;
 using Indice.Features.Identity.Core.Totp;
 using Indice.Security;
@@ -36,13 +37,15 @@ namespace Indice.Features.Identity.Core.Grants;
 /// <param name="logger">Represents a type used to perform logging.</param>
 /// <param name="eventService">Interface for the event service.</param>
 /// <param name="httpContextAccessor">Used to access the <see cref="HttpContext"/> through the <see cref="IHttpContextAccessor"/> interface and its default implementation <see cref="HttpContextAccessor"/>.</param>
+/// <param name="actionRateLimiter">Limits the sign in attempts for user names that do not belong to a user. Register it using AddActionRateLimiter or AddActionRateLimiterNoOp.</param>
 /// <exception cref="ArgumentNullException"></exception>
 public class ExtendedResourceOwnerPasswordValidator<TUser>(
     IEnumerable<IResourceOwnerPasswordValidationFilter<TUser>> filters,
     ExtendedUserManager<TUser> userManager,
     ILogger<ExtendedResourceOwnerPasswordValidator<TUser>> logger,
     IEventService eventService,
-    IHttpContextAccessor httpContextAccessor) : IResourceOwnerPasswordValidator where TUser : User
+    IHttpContextAccessor httpContextAccessor,
+    IActionRateLimiter actionRateLimiter) : IResourceOwnerPasswordValidator where TUser : User
 {
     private readonly ILogger<ExtendedResourceOwnerPasswordValidator<TUser>> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly IEventService _eventService = eventService ?? throw new ArgumentNullException(nameof(eventService));
@@ -68,8 +71,14 @@ public class ExtendedResourceOwnerPasswordValidator<TUser>(
         var user = await _userManager.FindByNameAsync(context.UserName);
         var extendedContext = new ResourceOwnerPasswordValidationFilterContext<TUser>(context, user);
         if (user is null) {
-            LogError(extendedContext);
-            context.Result = new GrantValidationResult(TokenRequestErrors.InvalidGrant, ResourceOwnerPasswordErrorCodes.NotFound);
+            // Shares the counter of the login page, so switching between the two does not add attempts.
+            var limitReached = false;
+            if (!string.IsNullOrWhiteSpace(context.UserName)) {
+                limitReached = !await actionRateLimiter.CheckAndAdvanceAsync(null, ActionRateLimiterActionNames.ForIdentifier(ActionRateLimiterActionNames.Login, context.UserName),
+                                   _httpContextAccessor.HttpContext?.RequestAborted ?? default);
+            }
+            context.Result = new GrantValidationResult(TokenRequestErrors.InvalidGrant, limitReached ? ResourceOwnerPasswordErrorCodes.LockedOut : ResourceOwnerPasswordErrorCodes.NotFound);
+            LogError(context);
             await _eventService.RaiseAsync(new ExtendedUserLoginFailureEvent(
                 context.UserName,
                 "Password login failure.",
@@ -105,8 +114,7 @@ public class ExtendedResourceOwnerPasswordValidator<TUser>(
                 authenticationMethods: [context.Result.Subject.Identity?.AuthenticationType!]
             ));
             await _userManager.SetLastSignInDateAsync(user, DateTimeOffset.UtcNow);
-        } 
-        else {
+        } else {
             await _eventService.RaiseAsync(new ExtendedUserLoginFailureEvent(
                 user.UserName!,
                 "Password login failure.",

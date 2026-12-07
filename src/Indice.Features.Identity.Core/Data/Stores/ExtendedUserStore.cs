@@ -91,9 +91,9 @@ public partial class ExtendedUserStore<TContext, TUser, TRole> : UserStore<TUser
             user.PasswordExpired = false;
         }
         user.LastPasswordChangeDate = changeDate;
+        await base.SetPasswordHashAsync(user, passwordHash, cancellationToken);
         // Calculate expiration date based on policy.
         user.PasswordExpirationDate = user.CalculatePasswordExpirationDate();
-        await base.SetPasswordHashAsync(user, passwordHash, cancellationToken);
     }
 
     /// <inheritdoc/>

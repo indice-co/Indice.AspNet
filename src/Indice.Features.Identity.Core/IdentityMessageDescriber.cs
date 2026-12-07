@@ -42,6 +42,13 @@ public class IdentityMessageDescriber
     public virtual string MaxNumberOfDevices() => IdentityResources.MaxNumberOfDevices;
     /// <summary>User tries to set the number of allowed devices to a value greater than the allowed one.</summary>
     public virtual string LargeNumberOfDevices(int userMaxDevicesCount, int maxAllowedRegisteredDevices) => string.Format(IdentityResources.LargeNumberOfDevices, userMaxDevicesCount, maxAllowedRegisteredDevices);
+    /// <summary>An administrator gave an end date to a password that is not temporary.</summary>
+    public virtual string TemporaryPasswordValidUntilRequiresTemporaryPassword => IdentityResources.TemporaryPasswordValidUntilRequiresTemporaryPassword;
+    /// <summary>An administrator gave a temporary password an end date that is not in the future.</summary>
+    public virtual string TemporaryPasswordValidUntilInThePast => IdentityResources.TemporaryPasswordValidUntilInThePast;
+    /// <summary>An administrator gave a temporary password an end date later than the allowed maximum lifetime.</summary>
+    /// <param name="maxLifetime">The maximum lifetime of a temporary password.</param>
+    public virtual string TemporaryPasswordValidUntilTooLate(TimeSpan maxLifetime) => string.Format(IdentityResources.TemporaryPasswordValidUntilTooLate, maxLifetime.TotalDays);
     /// <summary>User tries to set the number of allowed devices to a value lower than the current number.</summary>
     public virtual string LargeNumberOfUserDevices(int userDevicesCount, int maxAllowedRegisteredDevices) => string.Format(IdentityResources.LargeNumberOfUserDevices, userDevicesCount, maxAllowedRegisteredDevices);
     /// <summary>User tries to set the number of allowed devices to a value lower than 1.</summary>

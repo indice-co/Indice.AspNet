@@ -6996,6 +6996,7 @@ export class MessageEvent implements IMessageEvent {
     channel?: string;
     recipient?: string;
     success?: boolean;
+    orphan?: boolean;
     createdOn?: Date;
 
     constructor(data?: IMessageEvent) {
@@ -7018,6 +7019,7 @@ export class MessageEvent implements IMessageEvent {
             this.channel = _data["channel"];
             this.recipient = _data["recipient"];
             this.success = _data["success"];
+            this.orphan = _data["orphan"];
             this.createdOn = _data["createdOn"] ? new Date(_data["createdOn"].toString()) : undefined as any;
         }
     }
@@ -7040,6 +7042,7 @@ export class MessageEvent implements IMessageEvent {
         data["channel"] = this.channel;
         data["recipient"] = this.recipient;
         data["success"] = this.success;
+        data["orphan"] = this.orphan;
         data["createdOn"] = this.createdOn ? this.createdOn.toISOString() : undefined as any;
         return data;
     }
@@ -7055,6 +7058,7 @@ export interface IMessageEvent {
     channel?: string;
     recipient?: string;
     success?: boolean;
+    orphan?: boolean;
     createdOn?: Date;
 }
 

@@ -19,7 +19,7 @@ public class DbAttachment
     public string FileExtension { get; set; } = null!;
     public string ContentType { get; set; } = null!;
     public long ContentLength { get; set; }
-    /// <summary>The scan status. New attachments are pending.</summary>
+    /// <summary>The scan status. New attachments are pending, whether attachment scanning is enabled or not.</summary>
     public AttachmentScanStatus ScanStatus { get; set; } = AttachmentScanStatus.Pending;
     /// <summary>When the scanner last reported a status. Null for an attachment that was never scanned.</summary>
     public DateTimeOffset? ScannedAt { get; set; }

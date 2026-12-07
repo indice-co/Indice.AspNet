@@ -55,7 +55,7 @@ public class MyCaseTimelineTests
         var staff = new AuditMeta { Id = "staff", Name = "Staff", Email = "staff@example.test", When = Time.AddMinutes(1) };
         db.CaseTypes.Add(type);
         db.CheckpointTypes.AddRange(publicType, privateType);
-        db.Cases.Add(new DbCase { Id = CaseId, CaseTypeId = type.Id, Channel = "web", Draft = draft, CreatedBy = owner, Owner = new ContactMeta { UserId = "owner", Permission = ContactPermission.Owner } });
+        db.Cases.Add(new DbCase { Id = CaseId, CaseTypeId = type.Id, Channel = "web", Draft = draft, CreatedBy = owner, Owner = new ContactMeta { UserId = "owner" } });
         db.Checkpoints.AddRange(
             new DbCheckpoint { Id = Guid.NewGuid(), CaseId = CaseId, CheckpointTypeId = publicType.Id, CreatedBy = staff },
             new DbCheckpoint { Id = Guid.NewGuid(), CaseId = CaseId, CheckpointTypeId = privateType.Id, CreatedBy = staff.Clone() });

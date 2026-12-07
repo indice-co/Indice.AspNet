@@ -15,6 +15,6 @@ public class CaseAttachmentAddedEvent : ICaseEvent
     public string ContentType { get; set; } = null!;
     /// <summary>The size in bytes.</summary>
     public long ContentLength { get; set; }
-    /// <summary>The scan status the attachment was stored with: pending when attachment scanning is enabled, safe otherwise.</summary>
+    /// <summary>The scan status the attachment was stored with. A new attachment is pending, whether attachment scanning is enabled or not.</summary>
     public AttachmentScanStatus ScanStatus { get; set; }
 }

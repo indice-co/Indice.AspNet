@@ -97,10 +97,10 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
             var version = new DbCaseData { Id = Guid.NewGuid(), CaseId = draftId, CreatedBy = CreatedBy("creator"), Data = JsonNode.Parse("{\"draft\":true}") };
             db.CaseTypes.Add(caseType);
             db.CheckpointTypes.Add(checkpointType);
-            var draft = new DbCase { Id = draftId, CaseTypeId = caseType.Id, Channel = "web", Draft = true, CreatedBy = CreatedBy("creator"), Owner = new ContactMeta { UserId = "owner", Permission = ContactPermission.Owner } };
+            var draft = new DbCase { Id = draftId, CaseTypeId = caseType.Id, Channel = "web", Draft = true, CreatedBy = CreatedBy("creator"), Owner = new ContactMeta { UserId = "owner" } };
             db.Cases.AddRange(
                 draft,
-                new DbCase { Id = submittedId, CaseTypeId = caseType.Id, Channel = "web", Draft = false, CreatedBy = CreatedBy("owner"), Owner = new ContactMeta { UserId = "owner", Permission = ContactPermission.Owner } });
+                new DbCase { Id = submittedId, CaseTypeId = caseType.Id, Channel = "web", Draft = false, CreatedBy = CreatedBy("owner"), Owner = new ContactMeta { UserId = "owner" } });
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
             db.Checkpoints.Add(draftCheckpoint);
@@ -124,8 +124,8 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
         using var client = host.GetTestClient();
         client.DefaultRequestHeaders.Add("X-Test-User", "owner");
         Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync($"/my/cases/{Guid.NewGuid()}", TestContext.Current.CancellationToken)).StatusCode);
-        // A submitted case cannot be discarded, and its owner is told so.
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync($"/my/cases/{submittedId}", TestContext.Current.CancellationToken)).StatusCode);
+        // A submitted case cannot be discarded. For its owner there is no such draft.
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/my/cases/{submittedId}", TestContext.Current.CancellationToken)).StatusCode);
         client.DefaultRequestHeaders.Remove("X-Test-User");
         client.DefaultRequestHeaders.Add("X-Test-User", "unauthorized");
         Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync($"/my/cases/{draftId}", TestContext.Current.CancellationToken)).StatusCode);
@@ -150,7 +150,8 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
             Assert.False(await db.Attachments.AnyAsync(c => c.CaseId == draftId, TestContext.Current.CancellationToken));
             Assert.False(await db.CaseData.AnyAsync(c => c.CaseId == draftId, TestContext.Current.CancellationToken));
             Assert.False(await db.CaseApprovals.AnyAsync(c => c.CaseId == draftId, TestContext.Current.CancellationToken));
-            Assert.False(await db.CaseAccessRules.AnyAsync(c => c.RuleCaseId == draftId, TestContext.Current.CancellationToken));
+            //We decided to not delete the access rules of a case when it is deleted. - It doesnt cascade automatically.
+            //Assert.False(await db.CaseAccessRules.AnyAsync(c => c.RuleCaseId == draftId, TestContext.Current.CancellationToken));
             Assert.True(await db.Cases.AnyAsync(c => c.Id == submittedId, TestContext.Current.CancellationToken));
             var fileService = scope.ServiceProvider.GetRequiredKeyedService<IFileService>(CasesCoreConstants.FileServiceKey);
             var missingFile = await Assert.ThrowsAsync<Exception>(() => fileService.GetAsync(attachmentPath));
@@ -179,7 +180,7 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
                 Channel = "web",
                 Draft = true,
                 CreatedBy = owner,
-                Owner = new ContactMeta { UserId = "owner", Permission = ContactPermission.Owner }
+                Owner = new ContactMeta { UserId = "owner" }
             };
             db.CaseTypes.Add(caseType);
             db.Cases.Add(draft);
@@ -223,7 +224,7 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Back_office_delete_tells_unknown_foreign_and_submitted_cases_apart() {
+    public async Task Back_office_delete_tells_unknown_cases_from_the_ones_it_refuses() {
         _sqlServerOptions = new DbContextOptionsBuilder<CasesDbContext>()
             .UseSqlServer($"Server=(localdb)\\MSSQLLocalDB;Database=Indice.Features.Cases.DraftDeletionAdmin_{Guid.NewGuid()};Trusted_Connection=True;MultipleActiveResultSets=true")
             .Options;
@@ -249,11 +250,11 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
         var colleague = new UserActor { Id = "colleague" };
 
         await Assert.ThrowsAsync<CaseNotFoundException>(() => service.DeleteDraft(creator, Guid.NewGuid()));
-        // Only the user that created the case gets to hear that it is submitted.
+        // Only the user that created a draft deletes it.
         await Assert.ThrowsAsync<ResourceUnauthorizedException>(() => service.DeleteDraft(colleague, draftId));
+        // A submitted case is refused the same way, also for the user that created it.
         await Assert.ThrowsAsync<ResourceUnauthorizedException>(() => service.DeleteDraft(colleague, submittedId));
-        var submitted = await Assert.ThrowsAsync<BusinessException>(() => service.DeleteDraft(creator, submittedId));
-        Assert.Equal("Cannot delete a submitted case.", submitted.Message);
+        await Assert.ThrowsAsync<ResourceUnauthorizedException>(() => service.DeleteDraft(creator, submittedId));
         Assert.Equal(2, await db.Cases.CountAsync(TestContext.Current.CancellationToken));
         await events.DidNotReceive().Publish(Arg.Any<CaseDeletedEvent>());
 

@@ -19,7 +19,7 @@ internal static class CasesDbContextTestExtensions
     }
 
     /// <summary>The seeded cases belong to the customer that created them. Having created a case gives no access on its own.</summary>
-    private static ContactMeta Owner() => new() { UserId = "ab9769f1-d532-4b7d-9922-3da003157ebd", Permission = ContactPermission.Owner };
+    private static ContactMeta Owner() => new() { UserId = "ab9769f1-d532-4b7d-9922-3da003157ebd" };
 
     private static void SeedInternal(CasesDbContext dbContext) {
         var principal = new ClaimsPrincipal(new ClaimsIdentity(

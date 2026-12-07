@@ -112,7 +112,19 @@ internal abstract class BaseCaseService
             var cases = DbContext.Cases.Where(casePredicate);
             attachments = attachments.Where(x => cases.Any(c => c.Id == x.CaseId));
         }
-        var attachment = await attachments.SingleOrDefaultAsync();
+        var scanningEnabled = Options.AttachmentScanning.Enabled;
+        var attachment = await attachments
+            .Select(x => new {
+                x.Id,
+                x.Guid,
+                x.Name,
+                x.ContentType,
+                x.FileExtension,
+                x.ScanStatus,
+                // The content of an attachment that is going to be refused is not read from the database.
+                Data = !scanningEnabled || x.ScanStatus == AttachmentScanStatus.Safe ? x.Data : null
+            })
+            .SingleOrDefaultAsync();
         if (attachment is null) {
             return null;
         }

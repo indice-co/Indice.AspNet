@@ -15,14 +15,14 @@ internal class CaseAttachmentScanService(CasesDbContext db, IPlatformEventServic
         ArgumentException.ThrowIfNullOrWhiteSpace(scannerId);
         var attachment = await db.Attachments.SingleOrDefaultAsync(x => x.Id == attachmentId);
         if (attachment is null) return false;
-        if (attachment.ScanStatus == status) return true;
+        // Every report is recorded, also one that repeats the current status: the time and the description are those of the latest scan.
         var previousStatus = attachment.ScanStatus;
         var scannedAt = DateTimeOffset.UtcNow;
         attachment.ScanStatus = status;
         attachment.ScannedAt = scannedAt;
         attachment.ScanDescription = description;
         await db.SaveChangesAsync();
-        logger.LogInformation("Attachment {AttachmentId} scan status changed from {PreviousStatus} to {Status} by {ScannerId}: {Description}", attachmentId, previousStatus, status, scannerId, description);
+        logger.LogInformation("Attachment {AttachmentId} scan status set from {PreviousStatus} to {Status} by {ScannerId}: {Description}", attachmentId, previousStatus, status, scannerId, description);
         await events.Publish(new CaseAttachmentScannedEvent {
             CaseId = attachment.CaseId, AttachmentId = attachmentId, PreviousStatus = previousStatus,
             Status = status, Description = description, ScannerId = scannerId, ScannedAt = scannedAt

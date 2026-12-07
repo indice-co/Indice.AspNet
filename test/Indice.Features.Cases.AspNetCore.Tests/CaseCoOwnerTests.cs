@@ -59,8 +59,10 @@ public class CaseCoOwnerTests : IAsyncDisposable
     public void Model_maps_the_co_owners_to_their_own_table_with_one_cascading_relationship() {
         using var db = new CasesDbContext(new DbContextOptionsBuilder<CasesDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
-        var entity = db.Model.FindEntityType(typeof(DbCoownsCase))!;
+        var entity = db.Model.FindEntityType(typeof(DbCaseCoOwner))!;
         Assert.Equal("CaseCoOwner", entity.GetTableName());
+        // a user co-owns a case once: the user and the case are the key
+        Assert.Equal([nameof(DbCaseCoOwner.UserId), nameof(DbCaseCoOwner.CaseId)], entity.FindPrimaryKey()!.Properties.Select(x => x.Name));
         var foreignKey = Assert.Single(entity.GetForeignKeys());
         Assert.Equal(typeof(DbCase), foreignKey.PrincipalEntityType.ClrType);
         Assert.Equal(nameof(DbCase.CoOwners), foreignKey.PrincipalToDependent!.Name);
@@ -75,24 +77,24 @@ public class CaseCoOwnerTests : IAsyncDisposable
         var service = CreateAdminService(db, events);
 
         var added = await service.AssignCoOwner(BackOfficeUser, _submittedId, new ContactMeta {
-            UserId = "co-1", Reference = "REF-1", FirstName = "Maria", LastName = "Doe", Tin = "123456789", Permission = ContactPermission.Reader
-        });
+            UserId = "co-1", Reference = "REF-1", FirstName = "Maria", LastName = "Doe", Tin = "123456789"
+        }, ContactPermission.Reader);
 
         Assert.True(added);
         var row = await db.CaseCoOwners.AsNoTracking().SingleAsync(x => x.CaseId == _submittedId, TestContext.Current.CancellationToken);
-        Assert.Equal("co-1", row.CoOwner.UserId);
-        Assert.Equal("REF-1", row.CoOwner.Reference);
-        Assert.Equal("123456789", row.CoOwner.Tin);
-        Assert.Equal(ContactPermission.Reader, row.CoOwner.Permission);
+        Assert.Equal("co-1", row.UserId);
+        Assert.Equal("REF-1", row.Reference);
+        Assert.Equal("123456789", row.Tin);
+        Assert.Equal(ContactPermission.Reader, row.Permission);
         Assert.Equal(Administrator, row.AddedBy.Id);
         Assert.NotNull(row.AddedBy.When);
         await events.Received(1).Publish(Arg.Is<IPlatformEvent>(e => IsAddedEvent(e, _submittedId, "co-1", ContactPermission.Reader)));
 
         // the same user again is an update: it publishes the permission instead of a second addition
-        Assert.True(await service.AssignCoOwner(BackOfficeUser, _submittedId, new ContactMeta { UserId = "co-1", FirstName = "Maria", LastName = "Smith", Permission = ContactPermission.Contributor }));
+        Assert.True(await service.AssignCoOwner(BackOfficeUser, _submittedId, new ContactMeta { UserId = "co-1", FirstName = "Maria", LastName = "Smith" }, ContactPermission.Contributor));
         row = await db.CaseCoOwners.AsNoTracking().SingleAsync(x => x.CaseId == _submittedId, TestContext.Current.CancellationToken);
-        Assert.Equal(ContactPermission.Contributor, row.CoOwner.Permission);
-        Assert.Equal("Smith", row.CoOwner.LastName);
+        Assert.Equal(ContactPermission.Contributor, row.Permission);
+        Assert.Equal("Smith", row.LastName);
         await events.Received(1).Publish(Arg.Any<CaseCoOwnerAddedEvent>());
         await events.Received(1).Publish(Arg.Is<IPlatformEvent>(e => IsPermissionChangedEvent(e, _submittedId, "co-1", ContactPermission.Contributor)));
     }
@@ -103,18 +105,17 @@ public class CaseCoOwnerTests : IAsyncDisposable
         _sqlServerOptions = new DbContextOptionsBuilder<CasesDbContext>().UseSqlServer(SqlServerConnectionString(Guid.NewGuid().ToString())).Options;
         await using var db = new CasesDbContext(new DbContextOptionsBuilder<CasesDbContext>(_sqlServerOptions).AddInterceptors(rival).Options);
         await db.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
-        await db.AddCoOwnerUniqueIndexAsync();
         await Seed(db);
         var events = Substitute.For<IPlatformEventService>();
         var service = CreateAdminService(db, events);
 
-        // another request adds the same user after this one has read that the user is not a co-owner yet
+        // another request adds the same user after this one has read that the user is not a co-owner yet, and the primary key refuses this one
         rival.BeforeSave = async () => {
             await using var other = new CasesDbContext(_sqlServerOptions);
             other.CaseCoOwners.Add(CoOwner(_submittedId, "co-1", ContactPermission.Reader));
             await other.SaveChangesAsync();
         };
-        Assert.True(await service.AssignCoOwner(BackOfficeUser, _submittedId, new ContactMeta { UserId = "co-1", Permission = ContactPermission.Reader }));
+        Assert.True(await service.AssignCoOwner(BackOfficeUser, _submittedId, new ContactMeta { UserId = "co-1" }, ContactPermission.Reader));
 
         Assert.Single(await db.CaseCoOwners.AsNoTracking().Where(x => x.CaseId == _submittedId).ToListAsync(TestContext.Current.CancellationToken));
         await events.DidNotReceive().Publish(Arg.Any<CaseCoOwnerAddedEvent>());
@@ -126,7 +127,7 @@ public class CaseCoOwnerTests : IAsyncDisposable
             await using var other = new CasesDbContext(_sqlServerOptions);
             await other.Cases.Where(c => c.Id == _draftId).ExecuteDeleteAsync();
         };
-        await Assert.ThrowsAsync<DbUpdateException>(() => service.AssignCoOwner(BackOfficeUser, _draftId, new ContactMeta { UserId = "co-1" }));
+        await Assert.ThrowsAsync<DbUpdateException>(() => service.AssignCoOwner(BackOfficeUser, _draftId, new ContactMeta { UserId = "co-1" }, ContactPermission.Reader));
     }
 
     [Fact]
@@ -136,11 +137,11 @@ public class CaseCoOwnerTests : IAsyncDisposable
         var events = Substitute.For<IPlatformEventService>();
         var service = CreateAdminService(db, events);
 
-        await Assert.ThrowsAsync<BusinessException>(() => service.AssignCoOwner(BackOfficeUser, _submittedId, new ContactMeta { UserId = Owner }));
-        Assert.False(await service.AssignCoOwner(BackOfficeUser, Guid.NewGuid(), new ContactMeta { UserId = "co-1" }));
+        await Assert.ThrowsAsync<BusinessException>(() => service.AssignCoOwner(BackOfficeUser, _submittedId, new ContactMeta { UserId = Owner }, ContactPermission.Reader));
+        Assert.False(await service.AssignCoOwner(BackOfficeUser, Guid.NewGuid(), new ContactMeta { UserId = "co-1" }, ContactPermission.Reader));
         // a draft and a finished case take co-owners like any other case
-        Assert.True(await service.AssignCoOwner(BackOfficeUser, _draftId, new ContactMeta { UserId = "co-1" }));
-        Assert.True(await service.AssignCoOwner(BackOfficeUser, _completedId, new ContactMeta { UserId = "co-1" }));
+        Assert.True(await service.AssignCoOwner(BackOfficeUser, _draftId, new ContactMeta { UserId = "co-1" }, ContactPermission.Reader));
+        Assert.True(await service.AssignCoOwner(BackOfficeUser, _completedId, new ContactMeta { UserId = "co-1" }, ContactPermission.Reader));
 
         Assert.Empty(await db.CaseCoOwners.Where(x => x.CaseId == _submittedId).ToListAsync(TestContext.Current.CancellationToken));
     }
@@ -163,23 +164,7 @@ public class CaseCoOwnerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Owner_permission_change_is_saved_and_publishes_the_event() {
-        await using var db = await CreateSqlServerContext();
-        await Seed(db);
-        var events = Substitute.For<IPlatformEventService>();
-        var service = CreateAdminService(db, events);
-
-        Assert.True(await service.UpdateOwnerPermission(BackOfficeUser, _submittedId, ContactPermission.Reader));
-        Assert.Equal(ContactPermission.Reader, (await db.Cases.AsNoTracking().SingleAsync(c => c.Id == _submittedId, TestContext.Current.CancellationToken)).Owner.Permission);
-        await events.Received(1).Publish(Arg.Is<IPlatformEvent>(e => IsPermissionChangedEvent(e, _submittedId, Owner, ContactPermission.Reader)));
-
-        // a finished case is no different
-        Assert.True(await service.UpdateOwnerPermission(BackOfficeUser, _completedId, ContactPermission.Contributor));
-        Assert.False(await service.UpdateOwnerPermission(BackOfficeUser, Guid.NewGuid(), ContactPermission.Reader));
-    }
-
-    [Fact]
-    public async Task New_cases_start_with_a_full_owner_whatever_the_request_carries() {
+    public async Task New_cases_belong_to_the_customer_that_creates_them_whatever_the_request_carries() {
         await using var db = CreateInMemoryContext();
         await Seed(db);
         var service = new MyCaseService(
@@ -191,10 +176,12 @@ public class CaseCoOwnerTests : IAsyncDisposable
             new CaseSharedResourceService(Substitute.For<IStringLocalizerFactory>()));
 
         var created = await service.CreateDraft(new UserActor { Id = Owner, Name = "Owner", Email = "owner@example.test" }, "T", null,
-            new ContactMeta { UserId = Owner, Permission = ContactPermission.Reader }, [], null, null);
+            new ContactMeta { UserId = Stranger, FirstName = "Olivia" }, [], null, null);
 
+        // the request describes the owner, it does not choose who it is
         var @case = await db.Cases.AsNoTracking().SingleAsync(c => c.Id == created.Id, TestContext.Current.CancellationToken);
-        Assert.Equal(ContactPermission.Owner, @case.Owner.Permission);
+        Assert.Equal(Owner, @case.Owner.UserId);
+        Assert.Equal("Olivia", @case.Owner.FirstName);
     }
 
     [Theory]
@@ -299,10 +286,11 @@ public class CaseCoOwnerTests : IAsyncDisposable
         Task<HttpResponseMessage> Delete(string user, Guid caseId) => Send(client, user, HttpMethod.Delete, $"/manage/cases/{caseId}", role: BasicRoleNames.CasesAdministrator);
 
         Assert.Equal(HttpStatusCode.NotFound, (await Delete(Owner, Guid.NewGuid())).StatusCode);
-        // only the user that created the draft deletes it, and nobody else gets to hear whether it is submitted
+        // only the user that created the draft deletes it
         Assert.Equal(HttpStatusCode.Forbidden, (await Delete(Administrator, _draftId)).StatusCode);
+        // a submitted case is refused the same way, also for the user that created it
         Assert.Equal(HttpStatusCode.Forbidden, (await Delete(Administrator, _submittedId)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Delete(Owner, _submittedId)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Delete(Owner, _submittedId)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Delete(Owner, _draftId)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Delete(Owner, _draftId)).StatusCode);
     }
@@ -322,17 +310,14 @@ public class CaseCoOwnerTests : IAsyncDisposable
         var details = $"/my/cases/{_submittedId}?includeAttachmentData=false";
         var manage = $"/manage/cases/{_submittedId}";
 
-        // only an administrator manages co-owners and permissions
-        var coOwner = new { coOwner = new { userId = Stranger, firstName = "New", lastName = "Comer", tin = "222222222", reference = "REF-NEW", permission = "Contributor" } };
+        // only an administrator manages co-owners and permissions. The permission travels next to the contact, not inside it.
+        var coOwner = new { coOwner = new { userId = Stranger, firstName = "New", lastName = "Comer", tin = "222222222", reference = "REF-NEW" }, permission = "Contributor" };
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Manager, HttpMethod.Put, $"{manage}/co-owners", coOwner, BasicRoleNames.CasesManager)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Manager, HttpMethod.Delete, $"{manage}/co-owners/{Stranger}", role: BasicRoleNames.CasesManager)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Manager, HttpMethod.Put, $"{manage}/owner/permission", new { permission = "Reader" }, BasicRoleNames.CasesManager)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Owner, HttpMethod.Put, $"{manage}/co-owners", coOwner)).StatusCode);
 
-        // lowering the permission of the owner is enforced against the owner, at once
+        // the owner has no permission to set: the owner can always do everything on the case
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Owner, HttpMethod.Post, comments, new { comment = "As owner" })).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Administrator, HttpMethod.Put, $"{manage}/owner/permission", new { permission = "Reader" }, BasicRoleNames.CasesAdministrator)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Owner, HttpMethod.Post, comments, new { comment = "As reader" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(client, Owner, HttpMethod.Get, details)).StatusCode);
 
         // a user that was refused is let in right after being added
@@ -346,7 +331,6 @@ public class CaseCoOwnerTests : IAsyncDisposable
         var caseResponse = await Send(client, Administrator, HttpMethod.Get, manage, role: BasicRoleNames.CasesAdministrator);
         Assert.Equal(HttpStatusCode.OK, caseResponse.StatusCode);
         var @case = await caseResponse.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
-        Assert.Equal("Reader", @case.GetProperty("ownerPermission").GetString());
         var listed = Assert.Single(@case.GetProperty("coOwners").EnumerateArray());
         Assert.Equal(Stranger, listed.GetProperty("userId").GetString());
         Assert.Equal("222222222", listed.GetProperty("tin").GetString());
@@ -357,15 +341,14 @@ public class CaseCoOwnerTests : IAsyncDisposable
         Assert.Equal(1, (await listResponse.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("count").GetInt32());
 
         // changing the permission of a co-owner is enforced at once too
-        var asReader = new { coOwner = new { userId = Stranger, firstName = "New", lastName = "Comer", permission = "Reader" } };
+        var asReader = new { coOwner = new { userId = Stranger, firstName = "New", lastName = "Comer" }, permission = "Reader" };
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Administrator, HttpMethod.Put, $"{manage}/co-owners", asReader, BasicRoleNames.CasesAdministrator)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Post, comments, new { comment = "As reader" })).StatusCode);
 
         // requests that break the rules are refused
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, Administrator, HttpMethod.Put, $"{manage}/co-owners", new { coOwner = new { userId = Owner } }, BasicRoleNames.CasesAdministrator)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, Administrator, HttpMethod.Put, $"{manage}/co-owners", new { coOwner = new { firstName = "No id" } }, BasicRoleNames.CasesAdministrator)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, Administrator, HttpMethod.Put, $"{manage}/co-owners", new { coOwner = new { userId = Stranger, permission = 7 } }, BasicRoleNames.CasesAdministrator)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, Administrator, HttpMethod.Put, $"{manage}/owner/permission", new { permission = 7 }, BasicRoleNames.CasesAdministrator)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, Administrator, HttpMethod.Put, $"{manage}/co-owners", new { coOwner = new { userId = Stranger }, permission = 7 }, BasicRoleNames.CasesAdministrator)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(client, Administrator, HttpMethod.Put, $"/manage/cases/{Guid.NewGuid()}/co-owners", coOwner, BasicRoleNames.CasesAdministrator)).StatusCode);
 
         // a removed co-owner is refused on the very next request
@@ -373,7 +356,6 @@ public class CaseCoOwnerTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Get, details)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(client, Administrator, HttpMethod.Delete, $"{manage}/co-owners/{Stranger}", role: BasicRoleNames.CasesAdministrator)).StatusCode);
         Assert.Single(events.Published, e => IsRemovedEvent(e, _submittedId, Stranger));
-        Assert.Single(events.Published, e => IsPermissionChangedEvent(e, _submittedId, Owner, ContactPermission.Reader));
         Assert.Single(events.Published, e => IsPermissionChangedEvent(e, _submittedId, Stranger, ContactPermission.Reader));
     }
 
@@ -422,10 +404,14 @@ public class CaseCoOwnerTests : IAsyncDisposable
 
     private AuditMeta Audit(string id) => new() { Id = id, Name = id, Email = $"{id}@example.test", When = DateTimeOffset.UtcNow };
 
-    private DbCoownsCase CoOwner(Guid caseId, string userId, ContactPermission permission, string? tin = null, string? reference = null) => new() {
-        Id = Guid.NewGuid(),
+    private DbCaseCoOwner CoOwner(Guid caseId, string userId, ContactPermission permission, string? tin = null, string? reference = null) => new() {
         CaseId = caseId,
-        CoOwner = new ContactMeta { UserId = userId, FirstName = userId, LastName = "Doe", Tin = tin, Reference = reference, Permission = permission },
+        UserId = userId,
+        FirstName = userId,
+        LastName = "Doe",
+        Tin = tin,
+        Reference = reference,
+        Permission = permission,
         AddedBy = Audit(Administrator)
     };
 
@@ -448,7 +434,7 @@ public class CaseCoOwnerTests : IAsyncDisposable
             Channel = "web",
             Draft = x.Draft,
             CreatedBy = Audit(Owner),
-            Owner = new ContactMeta { UserId = Owner, FirstName = "Olivia", LastName = "Owner", Tin = "999999999", Permission = ContactPermission.Owner }
+            Owner = new ContactMeta { UserId = Owner, FirstName = "Olivia", LastName = "Owner", Tin = "999999999" }
         }).ToList();
         db.Cases.AddRange(entities);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);

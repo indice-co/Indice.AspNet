@@ -496,9 +496,20 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
     }
 
     public async Task<CaseAttachment?> GetAttachmentById(Guid attachmentId) {
+        var scanningEnabled = Options.AttachmentScanning.Enabled;
         var attachment = await DbContext.Attachments
             .AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == attachmentId);
+            .Where(x => x.Id == attachmentId)
+            .Select(x => new {
+                x.Guid,
+                x.Name,
+                x.ContentType,
+                x.FileExtension,
+                x.ScanStatus,
+                // The content of an attachment that is going to be refused is not read from the database.
+                Data = !scanningEnabled || x.ScanStatus == AttachmentScanStatus.Safe ? x.Data : null
+            })
+            .SingleOrDefaultAsync();
         if (attachment is null) {
             return null;
         }

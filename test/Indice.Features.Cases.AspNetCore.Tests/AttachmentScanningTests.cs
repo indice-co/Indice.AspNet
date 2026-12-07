@@ -16,7 +16,6 @@ using Indice.Features.Cases.Core.Models;
 using Indice.Features.Cases.Core.Services;
 using Indice.Features.Cases.Core.Services.Abstractions;
 using Indice.Features.Cases.Core.Services.CaseMessageService;
-using Indice.Features.Cases.Core.Services.NoOpServices;
 using Indice.Features.Cases.Server;
 using Indice.Features.Cases.Server.Endpoints;
 using Indice.Features.Cases.Server.Endpoints.Validators;
@@ -52,9 +51,8 @@ public class AttachmentScanningTests
         services.AddSingleton(Substitute.For<ICaseAuthorizationProvider>());
         services.AddSingleton(Substitute.For<IJsonTranslationService>());
         services.AddSingleton(new CaseSharedResourceService(Substitute.For<IStringLocalizerFactory>()));
-        if (scanner is null) {
-            services.AddTransient<ICaseAttachmentScanner, NoOpCaseAttachmentScanner>();
-        } else {
+        // The in-process scanner is optional: a host that has none registers nothing.
+        if (scanner is not null) {
             services.AddSingleton(scanner);
         }
         services.AddTransient<ICaseAttachmentScanService, CaseAttachmentScanService>();
@@ -79,7 +77,7 @@ public class AttachmentScanningTests
         db.CaseTypes.Add(type);
         db.Cases.Add(new DbCase {
             Id = caseId, CaseTypeId = type.Id, Channel = "External", Draft = draft, CreatedBy = audit,
-            Owner = new ContactMeta { UserId = Owner.Id, Permission = ContactPermission.Owner }, DataId = data.Id
+            Owner = new ContactMeta { UserId = Owner.Id }, DataId = data.Id
         });
         db.CaseData.Add(data);
         if (status is not null) {
@@ -99,14 +97,14 @@ public class AttachmentScanningTests
     }
 
     [Fact]
-    public async Task Upload_is_safe_and_not_scanned_when_scanning_is_disabled() {
+    public async Task Upload_is_pending_and_not_scanned_when_scanning_is_disabled() {
         var scanner = Substitute.For<ICaseAttachmentScanner>();
         await using var services = BuildServices(options => options.Enabled = false, scanner);
         var (caseId, _) = await SeedCase(services.GetRequiredService<CasesDbContext>(), draft: true);
 
         var attachment = await Upload(services, caseId);
 
-        Assert.Equal(AttachmentScanStatus.Safe, attachment.ScanStatus);
+        Assert.Equal(AttachmentScanStatus.Pending, attachment.ScanStatus);
         Assert.Null(attachment.ScannedAt);
         await scanner.DidNotReceive().Scan(Arg.Any<CaseAttachmentScanRequest>());
         var events = services.GetRequiredService<IPlatformEventService>();
@@ -116,12 +114,15 @@ public class AttachmentScanningTests
             ((CaseAttachmentAddedEvent)e).FileName == "document.txt" &&
             ((CaseAttachmentAddedEvent)e).ContentType == "text/plain" &&
             ((CaseAttachmentAddedEvent)e).ContentLength == Content.Length &&
-            ((CaseAttachmentAddedEvent)e).ScanStatus == AttachmentScanStatus.Safe));
+            ((CaseAttachmentAddedEvent)e).ScanStatus == AttachmentScanStatus.Pending));
         await events.DidNotReceive().Publish(Arg.Is<IPlatformEvent>(e => e is CaseAttachmentScannedEvent));
+        // Nothing is gated while scanning is disabled: the pending attachment is served.
+        var download = await services.GetRequiredService<IAdminCaseService>().GetAttachment(caseId, attachment.Id);
+        Assert.Equal(Content, download!.Data);
     }
 
     [Fact]
-    public async Task Upload_stays_pending_with_the_default_scanner() {
+    public async Task Upload_stays_pending_when_no_scanner_is_registered() {
         await using var services = BuildServices(options => options.Enabled = true);
         var (caseId, _) = await SeedCase(services.GetRequiredService<CasesDbContext>(), draft: true);
 
@@ -168,6 +169,25 @@ public class AttachmentScanningTests
             ((CaseAttachmentScannedEvent)e).Status == AttachmentScanStatus.Unsafe &&
             ((CaseAttachmentScannedEvent)e).Description == "Eicar-Test-Signature" &&
             ((CaseAttachmentScannedEvent)e).ScannerId == scannerId));
+    }
+
+    [Fact]
+    public async Task Upload_succeeds_and_is_marked_failed_when_the_scanner_throws() {
+        var scanner = Substitute.For<ICaseAttachmentScanner>();
+        scanner.Scan(Arg.Any<CaseAttachmentScanRequest>()).Returns<Task<CaseAttachmentScanResult>>(_ => throw new TimeoutException("The scanner did not answer."));
+        await using var services = BuildServices(options => options.Enabled = true, scanner);
+        var (caseId, _) = await SeedCase(services.GetRequiredService<CasesDbContext>(), draft: true);
+
+        var attachment = await Upload(services, caseId);
+
+        Assert.Equal(AttachmentScanStatus.ScanFailed, attachment.ScanStatus);
+        Assert.Equal("The scanner did not answer.", attachment.ScanDescription);
+        Assert.NotNull(attachment.ScannedAt);
+        await services.GetRequiredService<IPlatformEventService>().Received(1).Publish(Arg.Is<IPlatformEvent>(e => e is CaseAttachmentScannedEvent &&
+            ((CaseAttachmentScannedEvent)e).AttachmentId == attachment.Id &&
+            ((CaseAttachmentScannedEvent)e).PreviousStatus == AttachmentScanStatus.Pending &&
+            ((CaseAttachmentScannedEvent)e).Status == AttachmentScanStatus.ScanFailed &&
+            ((CaseAttachmentScannedEvent)e).Description == "The scanner did not answer."));
     }
 
     [Theory]

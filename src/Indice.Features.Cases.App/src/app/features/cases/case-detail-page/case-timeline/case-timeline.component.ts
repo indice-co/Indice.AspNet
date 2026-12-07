@@ -3,6 +3,7 @@ import { DatePipe } from '@angular/common';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDownload, LucideGlobe, LucideMessageSquare, LucideMilestone, LucidePaperclip } from '@lucide/angular';
 import { AttachmentScanStatus, CaseStatus, CasesApiService, TimelineEntry } from 'src/app/core/services/cases-api.service';
+import { ScanBadgeComponent } from 'src/app/shared/components/scan-badge/scan-badge.component';
 import { previewBlob } from 'src/app/shared/services/attachment-preview';
 import { scanBlock } from 'src/app/shared/services/attachment-scan';
 
@@ -12,7 +13,7 @@ import { scanBlock } from 'src/app/shared/services/attachment-scan';
  */
 @Component({
   selector: 'app-case-timeline',
-  imports: [DatePipe, TranslatePipe, LucideDownload, LucideGlobe, LucideMessageSquare, LucideMilestone, LucidePaperclip],
+  imports: [DatePipe, TranslatePipe, ScanBadgeComponent, LucideDownload, LucideGlobe, LucideMessageSquare, LucideMilestone, LucidePaperclip],
   host: { class: 'block' },
   template: `
     <section class="panel p-5">
@@ -76,11 +77,7 @@ import { scanBlock } from 'src/app/shared/services/attachment-scan';
                       <svg lucideDownload class="size-4"></svg>
                       {{ 'common.download' | translate }}
                     </button>
-                    @if (blocked) {
-                      <span class="badge badge-sm" [class.badge-warning]="scanStatus === ScanStatus.Pending" [class.badge-error]="scanStatus !== ScanStatus.Pending">
-                        {{ ('attachmentScanStatus.' + scanStatus) | translate }}
-                      </span>
-                    }
+                    <app-scan-badge [status]="scanStatus" />
                   </div>
                 }
               </div>
@@ -97,8 +94,6 @@ export class CaseTimelineComponent {
   private readonly _api = inject(CasesApiService);
   public readonly timelineEntries = input<TimelineEntry[]>([]);
   public readonly hideStatuses = input(false);
-
-  protected readonly ScanStatus = AttachmentScanStatus;
 
   /** Whether the antivirus scan keeps the file from being opened. */
   protected notSafe(status: AttachmentScanStatus | undefined): boolean {

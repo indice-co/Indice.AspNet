@@ -17,8 +17,8 @@ internal abstract class BaseCaseMessageService
     protected CasesOptions Options { get; }
     private readonly IPlatformEventService _platformEventService;
     private readonly ISchemaValidator _schemaValidator;
-    private readonly ICaseAttachmentScanner _scanner;
     private readonly ICaseAttachmentScanService _scanService;
+    private readonly ICaseAttachmentScanner? _scanner;
     private readonly IFileService? _fileService;
 
     protected BaseCaseMessageService(
@@ -26,15 +26,15 @@ internal abstract class BaseCaseMessageService
         IPlatformEventService platformEventService,
         ISchemaValidator schemaValidator,
         IOptions<CasesOptions> options,
-        ICaseAttachmentScanner scanner,
         ICaseAttachmentScanService scanService,
+        ICaseAttachmentScanner? scanner = null,
         IFileService? fileService = null) {
         DbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
         Options = options.Value;
         _platformEventService = platformEventService ?? throw new ArgumentNullException(nameof(platformEventService));
         _schemaValidator = schemaValidator ?? throw new ArgumentNullException(nameof(schemaValidator));
-        _scanner = scanner ?? throw new ArgumentNullException(nameof(scanner));
         _scanService = scanService ?? throw new ArgumentNullException(nameof(scanService));
+        _scanner = scanner;
         _fileService = fileService;
     }
 
@@ -114,16 +114,23 @@ internal abstract class BaseCaseMessageService
                 ContentLength = newAttachment.ContentLength,
                 ScanStatus = newAttachment.ScanStatus
             });
-            if (Options.AttachmentScanning.Enabled) {
-                var result = await _scanner.Scan(new CaseAttachmentScanRequest {
-                    CaseId = caseId,
-                    AttachmentId = newAttachment.Id,
-                    Path = _fileService is null ? null : newAttachment.GetPath(),
-                    FileName = newAttachment.Name,
-                    ContentType = newAttachment.ContentType,
-                    ContentLength = newAttachment.ContentLength,
-                    Content = message.FileStreamAccessor!
-                });
+            // The in-process scan is optional: without a registered scanner the status comes from outside, through the scan service or the scan status endpoint.
+            if (_scanner is not null && Options.AttachmentScanning.Enabled) {
+                CaseAttachmentScanResult result;
+                try {
+                    result = await _scanner.Scan(new CaseAttachmentScanRequest {
+                        CaseId = caseId,
+                        AttachmentId = newAttachment.Id,
+                        Path = _fileService is null ? null : newAttachment.GetPath(),
+                        FileName = newAttachment.Name,
+                        ContentType = newAttachment.ContentType,
+                        ContentLength = newAttachment.ContentLength,
+                        Content = message.FileStreamAccessor!
+                    });
+                } catch (Exception exception) {
+                    // The attachment is already stored, so a scanner that throws must not fail the upload. The failure is recorded on the attachment.
+                    result = new CaseAttachmentScanResult { Status = AttachmentScanStatus.ScanFailed, Description = exception.Message };
+                }
                 // A scanner that answers later leaves the attachment pending. A result goes through the scan service, as the one of the scan status endpoint does.
                 if (result.Status != AttachmentScanStatus.Pending) {
                     await _scanService.SetStatus(newAttachment.Id, result.Status, _scanner.GetType().Name, result.Description);
@@ -148,10 +155,8 @@ internal abstract class BaseCaseMessageService
     }
 
     private async Task<DbAttachment> AddAttachment(AuditMeta createdBy, DbCase @case, string? comment, string fileName, Func<Stream> fileStreamAccessor) {
-        var attachment = new DbAttachment(@case.Id) {
-            // An attachment uploaded while scanning is disabled predates scanning, like the rows of the upgrade script.
-            ScanStatus = Options.AttachmentScanning.Enabled ? AttachmentScanStatus.Pending : AttachmentScanStatus.Safe
-        };
+        // A new attachment is pending, whether scanning is enabled or not.
+        var attachment = new DbAttachment(@case.Id);
         var stream = fileStreamAccessor();
         // When a file service is configured only the metadata are stored in the database.
         attachment.PopulateFrom(fileName, stream, saveData: _fileService is null);

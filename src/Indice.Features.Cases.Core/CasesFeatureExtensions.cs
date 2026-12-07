@@ -57,7 +57,6 @@ public static class CasesFeatureExtensions
         services.TryAddTransient<IContactProvider, NoOpContactProvider>();
         services.TryAddTransient<ICasePdfService, NoOpCasePdfService>();
         services.TryAddTransient<ICaseDataInitializer, NoOpCaseDataInitializer>();
-        services.TryAddTransient<ICaseAttachmentScanner, NoOpCaseAttachmentScanner>();
         services.AddHtmlRenderingEngineNoop(); // used by the CasesTemplate service
 
         // Register LookupService Factory

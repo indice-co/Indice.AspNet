@@ -15,6 +15,7 @@ internal static class ObjectMapping
     public static readonly Expression<Func<DbActivityLogEntry, ActivityLogEntry>> ToActivityLogEntry = (logEntry) => new() {
         ActionName = logEntry.ActionName,
         EventType = logEntry.EventType,
+        Severity = logEntry.Severity,
         Category = logEntry.Category,
         ApplicationId = logEntry.ApplicationId,
         ApplicationName = logEntry.ApplicationName,
@@ -43,6 +44,7 @@ internal static class ObjectMapping
         return new() {
             ActionName = logEntry.ActionName,
             EventType = logEntry.EventType,
+            Severity = logEntry.Severity,
             Category = logEntry.Category,
             ApplicationId = logEntry.ApplicationId,
             ApplicationName = logEntry.ApplicationName,

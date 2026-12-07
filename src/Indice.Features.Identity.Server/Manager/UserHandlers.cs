@@ -20,6 +20,8 @@ using Indice.Features.Identity.Core.Data;
 using Indice.Features.Identity.Core.Data.Models;
 using Indice.Features.Identity.Core.Events;
 using Indice.Features.Identity.Core.Events.Models;
+
+using Indice.Features.Identity.Server.ActivityLog;
 using Indice.Features.Identity.Server.Devices.Models;
 using Indice.Features.Identity.Server.Manager.Models;
 using Indice.Features.Identity.Server.Options;
@@ -530,6 +532,7 @@ internal static class UserHandlers
 
     internal static async Task<Results<CreatedAtRoute<ClaimInfo>, NotFound>> AddUserClaim(
         ExtendedIdentityDbContext<User, Role> dbContext,
+        IPlatformEventService platformEvents,
         string userId,
         CreateClaimRequest request
     ) {
@@ -544,6 +547,7 @@ internal static class UserHandlers
         };
         dbContext.UserClaims.Add(claimToAdd);
         await dbContext.SaveChangesAsync();
+        await platformEvents.Publish(new UserClaimAddedEvent(userId));
         return TypedResults.CreatedAtRoute(new ClaimInfo {
             Id = claimToAdd.Id,
             Type = claimToAdd.ClaimType,
@@ -553,6 +557,7 @@ internal static class UserHandlers
 
     internal static async Task<Results<Ok<ClaimInfo>, NotFound>> UpdateUserClaim(
         ExtendedIdentityDbContext<User, Role> dbContext,
+        IPlatformEventService platformEvents,
         string userId,
         int claimId,
         UpdateUserClaimRequest request
@@ -563,6 +568,7 @@ internal static class UserHandlers
         }
         userClaim.ClaimValue = request.ClaimValue;
         await dbContext.SaveChangesAsync();
+        await platformEvents.Publish(new UserClaimUpdatedEvent(userId));
         return TypedResults.Ok(new ClaimInfo {
             Id = userClaim.Id,
             Type = userClaim.ClaimType,
@@ -572,6 +578,7 @@ internal static class UserHandlers
 
     internal static async Task<Results<NoContent, NotFound>> DeleteUserClaim(
         ExtendedIdentityDbContext<User, Role> dbContext,
+        IPlatformEventService platformEvents,
         int claimId,
         string userId
     ) {
@@ -581,6 +588,7 @@ internal static class UserHandlers
         }
         dbContext.Remove(userClaim);
         await dbContext.SaveChangesAsync();
+        await platformEvents.Publish(new UserClaimDeletedEvent(userId));
         return TypedResults.NoContent();
     }
 
@@ -609,10 +617,12 @@ internal static class UserHandlers
         ExtendedUserManager<User> userManager,
         IPersistedGrantService grants,
         IEventService events,
+        IPlatformEventService platformEvents,
         string userId,
         string clientId) {
         await grants.RemoveAllGrantsAsync(userId, clientId);
         await events.RaiseAsync(new GrantsRevokedEvent(userId, clientId));
+        await platformEvents.Publish(new UserApplicationAccessRevokedEvent(userId, clientId));
         return TypedResults.NoContent();
     }
 
@@ -620,9 +630,11 @@ internal static class UserHandlers
         ExtendedUserManager<User> userManager,
         IPersistedGrantService grants,
         IEventService events,
+        IPlatformEventService platformEvents,
         string userId) {
         await grants.RemoveAllGrantsAsync(userId);
         await events.RaiseAsync(new GrantsRevokedEvent(userId, null));
+        await platformEvents.Publish(new UserAllApplicationAccessRevokedEvent(userId));
         return TypedResults.NoContent();
     }
 
@@ -913,7 +925,8 @@ internal static class UserHandlers
     internal static async Task<Results<NoContent, NotFound, ValidationProblem>> RemovePassword(
         ExtendedUserManager<User> userManager,
         ClaimsPrincipal currentUser,
-        string userId
+        string userId,
+        IPlatformEventService platformEvents
     ) {
         var currentUserId = currentUser.FindSubjectId();
         if (!string.IsNullOrWhiteSpace(currentUserId) && currentUserId.Equals(userId, StringComparison.OrdinalIgnoreCase)) {
@@ -927,6 +940,7 @@ internal static class UserHandlers
         if (!result.Succeeded) {
             return TypedResults.ValidationProblem(result.Errors.ToDictionary());
         }
+        await platformEvents.Publish(new UserPasswordRemovedEvent(userId));
         return TypedResults.NoContent();
     }
     internal static async Task<Results<NoContent, NotFound, ValidationProblem>> ResetMfa(

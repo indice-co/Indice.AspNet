@@ -1,6 +1,8 @@
 ﻿using Humanizer;
+using Indice.Events;
 using Indice.Features.Identity.Core.Data;
 using Indice.Features.Identity.Core.Data.Models;
+using Indice.Features.Identity.Core.Events;
 using Indice.Features.Identity.Server.Manager.Models;
 using Indice.Types;
 using Microsoft.AspNetCore.Http;
@@ -68,7 +70,8 @@ internal static class ClaimTypeHandlers
 
     internal static async Task<Results<CreatedAtRoute<ClaimTypeInfo>, ValidationProblem>> CreateClaimType(
         ExtendedConfigurationDbContext configurationDbContext, 
-        CreateClaimTypeRequest request
+        CreateClaimTypeRequest request,
+        IPlatformEventService platformEvents
     ) {
         if (request is null) {
             return TypedResults.ValidationProblem(ValidationErrors.AddError("", "Request body cannot be null."));
@@ -90,6 +93,7 @@ internal static class ClaimTypeHandlers
         };
         configurationDbContext.ClaimTypes.Add(claimType);
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ClaimTypeCreatedEvent(claimType.Id));
         return TypedResults.CreatedAtRoute(new ClaimTypeInfo {
             Id = claimType.Id,
             Name = claimType.Name,
@@ -106,7 +110,8 @@ internal static class ClaimTypeHandlers
     internal static async Task<Results<Ok<ClaimTypeInfo>, NotFound, ValidationProblem>> UpdateClaimType(
         ExtendedConfigurationDbContext configurationDbContext, 
         string claimTypeId, 
-        UpdateClaimTypeRequest request
+        UpdateClaimTypeRequest request,
+        IPlatformEventService platformEvents
     ) {
         var claimType = await configurationDbContext.ClaimTypes.SingleOrDefaultAsync(x => x.Id == claimTypeId);
         if (claimType == null) {
@@ -124,6 +129,7 @@ internal static class ClaimTypeHandlers
         claimType.UserEditable = request.UserEditable;
         // Commit changes to database.
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ClaimTypeUpdatedEvent(claimType.Id));
         // Send the response.
         return TypedResults.Ok(new ClaimTypeInfo {
             Id = claimType.Id,
@@ -140,7 +146,8 @@ internal static class ClaimTypeHandlers
 
     internal static async Task<Results<NoContent, NotFound, ValidationProblem>> DeleteClaimType(
         ExtendedConfigurationDbContext configurationDbContext, 
-        string claimTypeId
+        string claimTypeId,
+        IPlatformEventService platformEvents
     ) {
         var claimType = await configurationDbContext.ClaimTypes.AsNoTracking().SingleOrDefaultAsync(x => x.Id == claimTypeId);
         if (claimType == null) {
@@ -151,6 +158,7 @@ internal static class ClaimTypeHandlers
         }
         configurationDbContext.ClaimTypes.Remove(claimType);
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ClaimTypeDeletedEvent(claimType.Id));
         return TypedResults.NoContent();
     }
 }

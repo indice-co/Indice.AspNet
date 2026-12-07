@@ -81,6 +81,7 @@ public sealed class AnswerComposer : Executor<RerankOutput, GroundedAnswerOutput
         // usage arrives as trailing UsageContent on the final update(s); fold it and report it once.
         var answer = new StringBuilder();
         var toolCalls = new Dictionary<string, string>();
+        string? messageId = null;
         await foreach (var update in _agent.RunStreamingAsync(prompt, agentSession, cancellationToken: cancellationToken)) {
             if (!string.IsNullOrEmpty(update.Text)) {
                 answer.Append(update.Text);
@@ -111,9 +112,13 @@ public sealed class AnswerComposer : Executor<RerankOutput, GroundedAnswerOutput
                         break;
                 }
             }
-            if (contents.Count > 0) {
-                await context.AddEventAsync(new AgentResponseUpdateEvent(Id, new AgentResponseUpdate(ChatRole.Assistant, contents)), cancellationToken);
-            }
+            // A copy of the model's update goes out, so the response id, model, timestamps and finish reason travel with
+            // it. Every model call has its own message id and the turn is one message, so all of them carry the first.
+            var forwarded = update.AsChatResponseUpdate().Clone();
+            forwarded.Role = ChatRole.Assistant;
+            forwarded.MessageId = messageId ??= update.MessageId;
+            forwarded.Contents = contents;
+            await context.AddEventAsync(new AgentResponseUpdateEvent(Id, new AgentResponseUpdate(forwarded)), cancellationToken);
         }
 
         var citations = candidates

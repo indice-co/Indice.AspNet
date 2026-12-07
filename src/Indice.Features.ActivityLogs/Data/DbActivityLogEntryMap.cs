@@ -1,5 +1,6 @@
 ﻿using Indice.Configuration;
 using Indice.Features.ActivityLogs.Data;
+using Indice.Features.ActivityLogs.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -25,7 +26,9 @@ internal class DbActivityLogEntryMap : IEntityTypeConfiguration<DbActivityLogEnt
         builder.HasIndex(x => x.SubjectId);
         builder.HasIndex(x => x.SubjectName);
         builder.HasIndex(x => x.Category);
+        builder.HasIndex(x => x.Severity);
         // Configure properties.
+        builder.Property(x => x.Severity).HasConversion<int>().HasDefaultValue(ActivityLogSeverity.Low).IsRequired();
         builder.Property(x => x.ActionName).HasMaxLength(TextSizePresets.M256);
         builder.Property(x => x.ApplicationId).HasMaxLength(TextSizePresets.M128);
         builder.Property(x => x.ApplicationName).HasMaxLength(TextSizePresets.M128);

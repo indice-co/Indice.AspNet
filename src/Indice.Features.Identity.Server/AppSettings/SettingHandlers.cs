@@ -1,5 +1,7 @@
-﻿using Indice.Extensions.Configuration.Database;
+﻿using Indice.Events;
+using Indice.Extensions.Configuration.Database;
 using Indice.Extensions.Configuration.Database.Data.Models;
+using Indice.Features.Identity.Core.Events;
 using Indice.Features.Identity.Server.AppSettings.Models;
 using Indice.Types;
 using Microsoft.AspNetCore.Hosting;
@@ -34,6 +36,7 @@ internal class SettingHandlers
     internal static async Task<Results<NoContent, NotFound, ValidationProblem>> LoadFromAppSettingsJson(
         [FromServices] IWebHostEnvironment webHostEnvironment,
         [FromServices] IAppSettingsDbContext dbContext,
+        IPlatformEventService platformEvents,
         bool hardRefresh = false
     ) {
         if (!webHostEnvironment.IsDevelopment()) {
@@ -56,6 +59,7 @@ internal class SettingHandlers
             Value = x.Value
         }));
         await dbContext.SaveChangesAsync();
+        await platformEvents.Publish(settingsExist ? new SettingsReplacedEvent("appsettings.json") : new SettingsImportedEvent("appsettings.json"));
         return TypedResults.NoContent();
     }
 
@@ -79,7 +83,8 @@ internal class SettingHandlers
 
     internal static async Task<CreatedAtRoute<AppSettingInfo>> CreateSetting(
         [FromServices] IAppSettingsDbContext dbContext,
-        CreateAppSettingRequest request
+        CreateAppSettingRequest request,
+        IPlatformEventService platformEvents
     ) {
         var setting = new DbAppSetting {
             Key = request.Key!,
@@ -87,6 +92,7 @@ internal class SettingHandlers
         };
         dbContext.AppSettings.Add(setting);
         await dbContext.SaveChangesAsync();
+        await platformEvents.Publish(new SettingCreatedEvent(setting.Key));
         return TypedResults.CreatedAtRoute(new AppSettingInfo {
             Key = setting.Key,
             Value = setting.Value
@@ -96,7 +102,8 @@ internal class SettingHandlers
     internal static async Task<Results<Ok<AppSettingInfo>, NotFound>> UpdateSetting(
         [FromServices] IAppSettingsDbContext dbContext,
         string key,
-        UpdateAppSettingRequest request
+        UpdateAppSettingRequest request,
+        IPlatformEventService platformEvents
     ) {
         var setting = await dbContext.AppSettings.SingleOrDefaultAsync(x => x.Key == key);
         if (setting == null) {
@@ -105,6 +112,7 @@ internal class SettingHandlers
         setting.Value = request.Value;
         // Commit changes to database.
         await dbContext.SaveChangesAsync();
+        await platformEvents.Publish(new SettingUpdatedEvent(setting.Key));
         // Send the response.
         return TypedResults.Ok(new AppSettingInfo {
             Key = setting.Key,
@@ -114,7 +122,8 @@ internal class SettingHandlers
 
     internal static async Task<Results<NoContent, NotFound>> DeleteSetting(
         [FromServices] IAppSettingsDbContext dbContext,
-        string key
+        string key,
+        IPlatformEventService platformEvents
     ) {
         var setting = await dbContext.AppSettings.AsNoTracking().SingleOrDefaultAsync(x => x.Key == key);
         if (setting == null) {
@@ -122,6 +131,7 @@ internal class SettingHandlers
         }
         dbContext.AppSettings.Remove(setting);
         await dbContext.SaveChangesAsync();
+        await platformEvents.Publish(new SettingDeletedEvent(setting.Key));
         return TypedResults.NoContent();
     }
 }

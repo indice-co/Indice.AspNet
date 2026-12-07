@@ -77,8 +77,23 @@
   <data name="ActivityLogs.Fields.ResourceId" xml:space="preserve">
     <value>Resource id</value>
   </data>
+  <data name="ActivityLogs.Fields.Severity" xml:space="preserve">
+    <value>Severity</value>
+  </data>
   <data name="ActivityLogs.Fields.Source" xml:space="preserve">
     <value>Source</value>
+  </data>
+  <data name="ActivityLogs.Filters.AllSeverities" xml:space="preserve">
+    <value>All severities</value>
+  </data>
+  <data name="ActivityLogs.Severities.Low" xml:space="preserve">
+    <value>Low</value>
+  </data>
+  <data name="ActivityLogs.Severities.Medium" xml:space="preserve">
+    <value>Medium</value>
+  </data>
+  <data name="ActivityLogs.Severities.High" xml:space="preserve">
+    <value>High</value>
   </data>
   <data name="ActivityLogs.Filters.MoreFilters" xml:space="preserve">
     <value>More filters</value>

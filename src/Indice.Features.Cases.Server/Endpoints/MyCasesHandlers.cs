@@ -25,7 +25,7 @@ internal static class MyCasesHandlers
     /// <param name="myCaseService"></param>
     /// <returns></returns>
     public static async Task<Ok<ResultSet<MyCasePartial>>> GetMyCases([AsParameters] ListOptions options, [AsParameters] GetMyCasesListFilter filter, ClaimsPrincipal user,
-        IOptions<CasesOptions> casesOptions, 
+        IOptions<CasesOptions> casesOptions,
         IMyCaseService myCaseService) =>
         TypedResults.Ok(await myCaseService.GetCases(user.UserToActor(casesOptions.Value), ListOptions.Create(options, filter)));
 
@@ -59,10 +59,16 @@ internal static class MyCasesHandlers
     }
 
     /// <summary>Add a public customer comment or reply.</summary>
-    public static async Task<NoContent> AddMyCaseComment(Guid caseId, CustomerCommentRequest request, ClaimsPrincipal user,
+    public static async Task<Results<NoContent, BadRequest>> AddMyCaseComment(Guid caseId, CustomerCommentRequest request, IFormFile file, ClaimsPrincipal user,
         IOptions<CasesOptions> casesOptions, IMyCaseMessageService myCaseMessageService) {
-        await myCaseMessageService.AddComment(caseId, user.UserToActor(casesOptions.Value), request);
-        return TypedResults.NoContent();
+        var attachmentId = await myCaseMessageService.Send(caseId, user.UserToActor(casesOptions.Value),
+                new Message {
+                    FileName = file.FileName,
+                    FileStreamAccessor = file.OpenReadStream,
+                    Comment = request.Comment,
+                    ReplyToCommentId = request.ReplyToCommentId
+                });
+        return attachmentId is null ? TypedResults.BadRequest() : TypedResults.NoContent();
     }
 
     /// <summary>Create a new case in draft mode. That means no one will be able to edit it besides the creator of the case.</summary>
@@ -73,7 +79,7 @@ internal static class MyCasesHandlers
     /// <returns></returns>
     public static async Task<Ok<CreateCaseResponse>> CreateDraftCase(CreateDraftCaseRequest request, ClaimsPrincipal user,
         IOptions<CasesOptions> casesOptions, IMyCaseService myCaseService) =>
-        TypedResults.Ok(await myCaseService.CreateDraft(user.UserToActor(casesOptions.Value), request.CaseTypeCode, request.GroupId, request.Owner?? user.UserToContactMeta(casesOptions.Value) , request.Metadata, request.Channel, request.ReferenceNumber, request.RelationKey));
+        TypedResults.Ok(await myCaseService.CreateDraft(user.UserToActor(casesOptions.Value), request.CaseTypeCode, request.GroupId, request.Owner ?? user.UserToContactMeta(casesOptions.Value), request.Metadata, request.Channel, request.ReferenceNumber, request.RelationKey));
 
     /// <summary>Add an attachment to an existing case regardless of its status and mode (draft or not).</summary>
     /// <param name="caseId">The Id of the case.</param>
@@ -136,7 +142,7 @@ internal static class MyCasesHandlers
         await platformEventService.Publish(new CaseDownloadedEvent(@case, CasesCoreConstants.Channels.External));
         return TypedResults.File(file, MediaTypeNames.Application.Pdf, fileName);
     }
-    
+
     /// <summary>
     /// Gets the co-owners of a case, without their Tax identification number or reference.
     /// </summary>

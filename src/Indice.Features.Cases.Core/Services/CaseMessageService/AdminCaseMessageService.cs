@@ -19,9 +19,8 @@ internal class AdminCaseMessageService : BaseCaseMessageService, IAdminCaseMessa
         ISchemaValidator schemaValidator,
         IOptions<CasesOptions> options,
         ICaseAttachmentScanService scanService,
-        ICaseAttachmentScanner? scanner = null,
         [FromKeyedServices(CasesCoreConstants.FileServiceKey)] IFileService? fileService = null)
-        : base(dbContext, platformEventService, schemaValidator, options, scanService, scanner, fileService) {
+        : base(dbContext, platformEventService, schemaValidator, options, scanService, fileService) {
     }
 
     // todo: remove actor

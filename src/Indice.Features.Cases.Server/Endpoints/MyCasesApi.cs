@@ -1,4 +1,5 @@
 ﻿using System.Net.Mime;
+using Indice.AspNetCore.Configuration;
 using Indice.Features.Cases.Core.Exceptions;
 using Indice.Features.Cases.Core.Models;
 using Indice.Features.Cases.Server;
@@ -21,7 +22,7 @@ internal static class MyCasesApi
     /// <param name="routes">Defines a contract for a route builder in an application. A route builder specifies the routes for an application.</param>
     public static IEndpointRouteBuilder MapMyCases(this IEndpointRouteBuilder routes) {
         var options = routes.ServiceProvider.GetRequiredService<IOptions<CaseServerOptions>>().Value;
-
+        var uploadlimit = routes.ServiceProvider.GetRequiredService<IOptions<LimitUploadOptions>>().Value;
         var group = routes.MapGroup($"{options.PathPrefix.Value!.Trim('/')}/my/cases");
 
         group.WithTags("MyCases");
@@ -75,12 +76,14 @@ internal static class MyCasesApi
             .WithName(nameof(MyCasesHandlers.AddMyCaseComment))
             .WithSummary("Add a public comment or reply to a submitted, non-final case.")
             .WithParameterValidation<CustomerCommentRequest>()
+            .LimitUpload(uploadlimit.DefaultMaxFileSizeBytes, string.Join(',', uploadlimit.DefaultAllowedFileExtensions))
             .RequireAuthorization(policy => policy.RequireCasesOwnershipAccess(ContactPermission.Contributor));
 
         group.MapPost("{caseId}/attachments", MyCasesHandlers.UploadCaseAttachment)
             .WithName(nameof(MyCasesHandlers.UploadCaseAttachment))
             .DisableAntiforgery()
             .WithSummary("Upload an attachment to the case.")
+            .LimitUpload(uploadlimit.DefaultMaxFileSizeBytes, string.Join(',', uploadlimit.DefaultAllowedFileExtensions))
             .RequireAuthorization(policy => policy.RequireCasesOwnershipAccess(ContactPermission.Contributor));
 
         group.MapPut("{caseId}", MyCasesHandlers.UpdateCase)

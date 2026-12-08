@@ -1,6 +1,6 @@
 /** Resolved application settings, built once at startup by `createAppSettings()` in settings.ts. */
 export interface IAppSettings {
-  /** Display name of the assistant, shown wherever the UI names it. Set by the host (`AgentsUIOptions.AssistantName`); defaults to `Dex`. */
+  /** Display name of the assistant, shown wherever the UI names it: the theme's `--assistant-name` CSS property, else the host's `AgentsUIOptions.AssistantName`, else `Dex`. */
   assistant_name: string;
   /** Theme the app started with: session storage `theme` (fed by the `?uitheme=` query string argument), else the host's `<html data-theme>` (`AgentsUIOptions.Theme`), else `dex`. */
   theme: string;

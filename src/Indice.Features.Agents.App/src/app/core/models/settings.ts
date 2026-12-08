@@ -40,6 +40,26 @@ function resolveTheme(storageKey: string): string {
   return theme;
 }
 
+/**
+ * Reads a CSS string value such as `"Ava"` (quotes and escapes removed, whitespace collapsed). The result is only ever
+ * rendered as text, never as markup.
+ */
+export function parseCssString(value: string): string {
+  const trimmed = value.trim();
+  const quoted = /^(["'])(.*)\1$/su.exec(trimmed);
+  return (quoted ? quoted[2].replace(/\\(.)/gsu, '$1') : trimmed).replace(/\s+/gu, ' ').trim();
+}
+
+/** Reads a CSS on/off switch such as `--hide-sidebar: true;`: `true` or `1` (quoted or not) is on, anything else off. */
+export function parseCssFlag(value: string): boolean {
+  return /^(true|1)$/iu.test(parseCssString(value));
+}
+
+// A theme can name its assistant next to its colours, `--assistant-name: "Ava";` in its `[data-theme]` block, so one
+// host serves every client theme with its own assistant. Read once the theme is on <html>; the host's stylesheets
+// (`InjectStylesheet`) are loaded by then, as they block the module scripts.
+const readThemeAssistantName = () => parseCssString(getComputedStyle(document.documentElement).getPropertyValue('--assistant-name'));
+
 // Whether this page is the compact `/embed` route the chat widget frames — decided from the address, relative to the
 // `<base href>` the host renders, before the router exists (auth and storage settings depend on it).
 function isEmbedRoute(): boolean {
@@ -83,9 +103,10 @@ function createAppSettings(): IAppSettings {
     appRoot.removeAttribute('assistantName');
     appRoot.removeAttribute('widgetOrigins');
   }
+  const theme = resolveTheme(embed ? EMBED_THEME_STORAGE_KEY : THEME_STORAGE_KEY);
   return {
-    assistant_name: assistantName || 'Dex',
-    theme: resolveTheme(embed ? EMBED_THEME_STORAGE_KEY : THEME_STORAGE_KEY),
+    assistant_name: readThemeAssistantName() || assistantName || 'Dex',
+    theme,
     embed,
     widget_origins: widgetOrigins,
     // The generated DexApiService / ChatStreamService append "/api/..." to this base, so it must be the

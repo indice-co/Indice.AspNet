@@ -171,10 +171,16 @@ internal static class AdminCasesApi
             .WithSummary("Gets the co-owners of the case with their contact details, permission and who added them.")
             .RequireAuthorization(policy => policy.RequireCasesRecordAccess());
 
-        group.MapPut("{caseId}/co-owners", AdminCasesHandlers.AssignCoOwner)
-            .WithName(nameof(AdminCasesHandlers.AssignCoOwner))
-            .WithSummary("Adds a co-owner to the case, or updates the permission and contact details of that user when already a co-owner.")
-            .WithParameterValidation<AssignCoOwnerRequest>()
+        group.MapPost("{caseId}/co-owners", AdminCasesHandlers.AddCoOwner)
+            .WithName(nameof(AdminCasesHandlers.AddCoOwner))
+            .WithSummary("Adds a co-owner to the case. A user that already is a co-owner of the case is refused.")
+            .WithParameterValidation<AddCoOwnerRequest>()
+            .RequireAuthorization(policy => policy.RequireCasesAccess(CasesAccessLevel.Administer));
+
+        group.MapPut("{caseId}/co-owners", AdminCasesHandlers.UpdateCoOwner)
+            .WithName(nameof(AdminCasesHandlers.UpdateCoOwner))
+            .WithSummary("Changes the permission of a co-owner of the case. The request carries the user id of the co-owner and the permission to give.")
+            .WithParameterValidation<UpdateCoOwnerRequest>()
             .RequireAuthorization(policy => policy.RequireCasesAccess(CasesAccessLevel.Administer));
 
         group.MapDelete("{caseId}/co-owners/{userId}", AdminCasesHandlers.RemoveCoOwnerFromCase)

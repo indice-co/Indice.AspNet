@@ -117,6 +117,7 @@ public static class CaseServerFeatureExtensions
         // management endpoints
         routes.MapAdminCases();
         routes.MapAdminAttachments();
+        routes.MapAttachmentScanning();
         routes.MapAdminCaseTypes();
         routes.MapAdminCheckpointTypes();
         routes.MapAdminCategories();

@@ -65,13 +65,6 @@ public interface IAdminCaseService
     /// <returns>A <see cref="Task"/> representing an asynchronous operation</returns>
     Task Submit(UserActor user, Guid caseId);
 
-    /// <summary>
-    /// Throws <see cref="Exceptions.AttachmentNotSafeException"/> when actions are blocked because the data of the case reference an attachment that is not marked safe.
-    /// Does nothing unless attachment scanning and <see cref="AttachmentScanningOptions.BlockActions"/> are enabled.
-    /// </summary>
-    /// <param name="caseId">The Id of the case.</param>
-    Task EnsureAttachmentsSafeForActions(Guid caseId);
-
     /// <summary>Get a list of cases as defined by <see cref="GetCasesListFilter"/> and the role of the user.</summary>
     /// <param name="user">The user that initiated the request</param>
     /// <param name="options">The case list filters.</param>
@@ -197,16 +190,23 @@ public interface IAdminCaseService
     Task<ResultSet<CaseCoOwner>> GetCoOwners(Guid caseId);
 
     /// <summary>
-    /// Adds a co-owner to a case, or updates the permission and contact details of that user when already a co-owner.
-    /// The co-owner cannot be the owner of the case.
-    /// Publishes a <c>CaseCoOwnerAddedEvent</c> when the co-owner is added, and a <c>CaseCoOwnerPermissionChangedEvent</c> when an existing co-owner is updated.
+    /// Adds a co-owner to a case and publishes a <c>CaseCoOwnerAddedEvent</c>.
+    /// The co-owner cannot be the owner of the case, or a user that already is a co-owner of it.
     /// </summary>
     /// <param name="user">The back-office user that makes the change.</param>
     /// <param name="caseId">The Id of the case.</param>
-    /// <param name="contact">The contact and the permission to give.</param>
+    /// <param name="contact">The contact to add as a co-owner.</param>
     /// <param name="permission">The permission to give.</param>
     /// <returns>False when the case does not exist.</returns>
-    Task<bool> AssignCoOwner(UserActor user, Guid caseId, ContactMeta contact, ContactPermission permission);
+    Task<bool> AddCoOwner(UserActor user, Guid caseId, ContactMeta contact, ContactPermission permission);
+
+    /// <summary>Changes the permission of a co-owner of a case and publishes a <c>CaseCoOwnerPermissionChangedEvent</c>.</summary>
+    /// <param name="user">The back-office user that makes the change.</param>
+    /// <param name="caseId">The Id of the case.</param>
+    /// <param name="coOwnerUserId">The user id of the co-owner to update.</param>
+    /// <param name="permission">The permission to give.</param>
+    /// <returns>False when the case does not exist or the user is not one of its co-owners.</returns>
+    Task<bool> UpdateCoOwner(UserActor user, Guid caseId, string coOwnerUserId, ContactPermission permission);
 
     /// <summary>Removes a co-owner from a case and publishes a <c>CaseCoOwnerRemovedEvent</c>.</summary>
     /// <param name="user">The back-office user that makes the change.</param>

@@ -4,7 +4,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { LucideTriangleAlert, LucideUserPlus } from '@lucide/angular';
 import { CaseDetailsService } from 'src/app/core/services/case-details.service';
-import { AssignCoOwnerRequest, CasesApiService, Contact, ContactMeta, ContactPermission } from 'src/app/core/services/cases-api.service';
+import { AddCoOwnerRequest, CasesApiService, Contact, ContactMeta, ContactPermission } from 'src/app/core/services/cases-api.service';
 import { SearchContactComponent } from 'src/app/shared/components/search-contact/search-contact.component';
 import { EmptyStateComponent } from 'src/app/ui/list/empty-state.component';
 import { SidePaneLayoutComponent, SidePaneService } from 'src/app/ui/side-pane/side-pane';
@@ -103,7 +103,7 @@ export class CaseCustomerAccessPaneComponent {
     });
     this.saving.set(true);
     try {
-      await firstValueFrom(this._api.assignCoOwner(caseId, new AssignCoOwnerRequest({ coOwner, permission: this.permission() })));
+      await firstValueFrom(this._api.addCoOwner(caseId, new AddCoOwnerRequest({ coOwner, permission: this.permission() })));
       this._toast.success('toasts.success.title', 'customerAccess.added');
       this._caseDetails.notifyCaseChanged(caseId);
       this.pane.close();

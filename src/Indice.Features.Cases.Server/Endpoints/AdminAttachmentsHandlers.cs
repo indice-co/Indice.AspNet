@@ -3,8 +3,6 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using System.Security.Claims;
 using Indice.Features.Cases.Core.Services.Abstractions;
 using Indice.Features.Cases.Core;
-using Indice.Features.Cases.Core.Models;
-using Indice.Security;
 using Microsoft.Extensions.Options;
 
 namespace Indice.Features.Cases.Server.Endpoints;
@@ -26,14 +24,4 @@ internal static class AdminAttachmentsHandler
         //TODO: Make sure the result returns 200
         return TypedResults.File(attachment.Data!, attachment.ContentType, fileName);
     }
-
-    public static async Task<Results<NoContent, NotFound>> SetAttachmentScanStatus(
-        Guid attachmentId,
-        CaseAttachmentScanResult request,
-        ClaimsPrincipal currentUser,
-        ICaseAttachmentScanService scanService
-        ) =>
-        await scanService.SetStatus(attachmentId, request.Status, currentUser.FindFirstValue(BasicClaimTypes.ClientId)!, request.Description)
-            ? TypedResults.NoContent()
-            : TypedResults.NotFound();
 }

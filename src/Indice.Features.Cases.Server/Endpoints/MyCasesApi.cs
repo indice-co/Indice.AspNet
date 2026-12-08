@@ -74,6 +74,7 @@ internal static class MyCasesApi
 
         group.MapPost("{caseId}/comments", MyCasesHandlers.AddMyCaseComment)
             .WithName(nameof(MyCasesHandlers.AddMyCaseComment))
+            .DisableAntiforgery()
             .WithSummary("Add a public comment or reply to a submitted, non-final case.")
             .WithParameterValidation<CustomerCommentRequest>()
             .LimitUpload(uploadlimit.DefaultMaxFileSizeBytes, string.Join(',', uploadlimit.DefaultAllowedFileExtensions))

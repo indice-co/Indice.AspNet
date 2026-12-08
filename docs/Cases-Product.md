@@ -409,8 +409,7 @@ builder.AddCaseServer(options => {
   or `options.UseFileServiceLocal()` (local file system) to store them in a file service instead; only the metadata stay in the
   database. Attachments already stored in the database keep being served from there.
 - **Attachment scanning** **(next release)** — `options.AttachmentScanning.Enabled = true` serves only the attachments a scanner
-  marked `Safe` (anything else answers `409`); `BlockSubmission` and `BlockActions` hold a case back while its data reference
-  a file that is not `Safe`. Needs a scanner: see *Extensibility*. For the back-office, also set
+  marked `Safe` (anything else answers `409`). Needs a scanner: see *Extensibility*. For the back-office, also set
   `AttachmentScanningEnabled = true` in `UseCasesUI`: it marks those files and disables their download buttons.
 
 ### 🔀 Workflows

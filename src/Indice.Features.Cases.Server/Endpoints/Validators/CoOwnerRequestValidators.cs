@@ -5,13 +5,13 @@ using Indice.Features.Cases.Core.Models.Requests;
 namespace Indice.Features.Cases.Server.Endpoints.Validators;
 
 /// <summary>
-/// Validator for <see cref="AssignCoOwnerRequest"/>.
+/// Validator for <see cref="AddCoOwnerRequest"/>.
 /// </summary>
-public class AssignCoOwnerRequestValidators : AbstractValidator<AssignCoOwnerRequest>
+public class AddCoOwnerRequestValidators : AbstractValidator<AddCoOwnerRequest>
 {
 
     /// <inheritdoc/>
-    public AssignCoOwnerRequestValidators() {
+    public AddCoOwnerRequestValidators() {
         RuleFor(x => x.CoOwner).NotNull();
         // The lengths follow the columns of the co-owner table.
         When(x => x.CoOwner is not null, () => {
@@ -22,5 +22,18 @@ public class AssignCoOwnerRequestValidators : AbstractValidator<AssignCoOwnerReq
             RuleFor(x => x.CoOwner.Tin).MaximumLength(TextSizePresets.S32);
             RuleFor(x => x.Permission).IsInEnum();
         });
+    }
+}
+
+/// <summary>
+/// Validator for <see cref="UpdateCoOwnerRequest"/>.
+/// </summary>
+public class UpdateCoOwnerRequestValidators : AbstractValidator<UpdateCoOwnerRequest>
+{
+
+    /// <inheritdoc/>
+    public UpdateCoOwnerRequestValidators() {
+        RuleFor(x => x.UserId).NotEmpty();
+        RuleFor(x => x.Permission).IsInEnum();
     }
 }

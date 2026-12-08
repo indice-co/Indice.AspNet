@@ -2,12 +2,12 @@
 namespace Indice.Features.Cases.Core.Models.Requests;
 
 /// <summary>
-/// The request to assign a co-owner to a case.
+/// The request to add a co-owner to a case.
 /// </summary>
-public class AssignCoOwnerRequest
+public class AddCoOwnerRequest
 {
     /// <summary>
-    /// The co-owner to assign to the case.
+    /// The co-owner to add to the case.
     /// </summary>
     public ContactMeta CoOwner { get; set; } = null!;
 

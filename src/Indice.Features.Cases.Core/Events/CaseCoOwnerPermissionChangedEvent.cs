@@ -3,7 +3,7 @@
 namespace Indice.Features.Cases.Core.Events;
 
 /// <summary>Published after the back-office sets the permission of the owner of a case, or updates one of its co-owners.</summary>
-public class CaseContactPermissionChangedEvent : ICaseEvent
+public class CaseCoOwnerPermissionChangedEvent : ICaseEvent
 {
     /// <summary>The case identifier.</summary>
     public Guid CaseId { get; set; }

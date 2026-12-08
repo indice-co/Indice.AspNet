@@ -129,8 +129,6 @@ internal static class AdminCasesHandlers
         if (@case is null) {
             return TypedResults.NotFound();
         }
-        // the back-office sees who co-owns the case
-        @case.CoOwners = [.. (await adminCareService.GetCoOwners(caseId)).Items];
         return TypedResults.Ok(@case);
     }
 

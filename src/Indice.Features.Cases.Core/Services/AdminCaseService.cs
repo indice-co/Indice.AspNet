@@ -115,7 +115,7 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
         await EnsureDataAttachmentsSafe(caseId, Options.AttachmentScanning.BlockSubmission);
 
         @case.Draft = false;
-        await SaveDraftSubmission();
+        await DbContext.SaveChangesAsync();
 
         await _platformEventService.Publish(new CaseSubmittedEvent(new Case {
             Id = @case.Id,
@@ -132,7 +132,7 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
         }));
     }
 
-    public Task EnsureActionsAllowed(Guid caseId) => EnsureDataAttachmentsSafe(caseId, Options.AttachmentScanning.BlockActions);
+    public Task EnsureAttachmentsSafeForActions(Guid caseId) => EnsureDataAttachmentsSafe(caseId, Options.AttachmentScanning.BlockActions);
 
     public async Task<ResultSet<CasePartial>> GetCases(UserActor user, ListOptions<GetCasesListFilter> options) {
 
@@ -860,7 +860,7 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
                     .SetProperty(x => x.LastName, contact.LastName)
                     .SetProperty(x => x.Tin, contact.Tin)
                     .SetProperty(x => x.Permission, permission));
-            await _platformEventService.Publish(new CaseContactPermissionChangedEvent { CaseId = caseId, UserId = contact.UserId, Permission = permission, ChangedBy = AuditMeta.Create(user) });
+            await _platformEventService.Publish(new CaseCoOwnerPermissionChangedEvent { CaseId = caseId, UserId = contact.UserId, Permission = permission, ChangedBy = AuditMeta.Create(user) });
             return true;
         }
         var addedBy = AuditMeta.Create(user);

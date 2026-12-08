@@ -87,15 +87,6 @@ internal abstract class BaseCaseService
         return deleted > 0;
     }
 
-    /// <summary>Saves a draft submission, reporting a draft that was discarded or submitted concurrently as a business error.</summary>
-    protected async Task SaveDraftSubmission() {
-        try {
-            await DbContext.SaveChangesAsync();
-        } catch (DbUpdateConcurrencyException) {
-            throw new BusinessException("The draft was changed or discarded before it could be submitted.");
-        }
-    }
-
     private async Task DeleteAttachmentFile(Guid caseId, string path) {
         try {
             await FileService!.DeleteAsync(path);
@@ -226,7 +217,7 @@ internal abstract class BaseCaseService
     protected IQueryable<Case> GetCasesInternal(bool fetchPublicData, bool includeAttachmentData = false, string? schemaKey = null) {
         var scanningEnabled = Options.AttachmentScanning.Enabled;
         var query =
-            from c in DbContext.Cases.AsQueryable().AsNoTracking()
+            from c in DbContext.Cases.AsQueryable().AsNoTracking().Include(x => x.CoOwners)
             let publicData = !c.Draft && fetchPublicData // if fetchPublicData works only for non-draft cases
             select new Case {
                 Id = c.Id,
@@ -278,7 +269,21 @@ internal abstract class BaseCaseService
                     .Where(p => p.Committed && p.Action == Approval.Approve)
                     .Select(p => p.CreatedBy)
                     .OrderBy(p => p.When)
-                    .ToList()
+                    .ToList(),
+                CoOwners = c.CoOwners.Select(x => new CaseCoOwner {
+                    UserId = x.UserId,
+                    Reference = x.Reference,
+                    FirstName = x.FirstName,
+                    LastName = x.LastName,
+                    Tin = x.Tin,
+                    Permission = x.Permission,
+                    AddedBy = new AuditMeta {
+                        Id = x.AddedBy.Id,
+                        Name = x.AddedBy.Name,
+                        Email = x.AddedBy.Email,
+                        When = x.AddedBy.When
+                    }
+                }).ToList()
             };
         return query;
     }

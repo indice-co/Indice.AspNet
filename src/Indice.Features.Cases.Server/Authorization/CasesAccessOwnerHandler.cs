@@ -59,7 +59,6 @@ public class CasesAccessOwnerHandler : AuthorizationHandler<CasesOwnerAccessRequ
         var actor = context.User!.UserToActor(_casesOptions);
         var routeData = _httpContextAccessor.HttpContext!.GetRouteData();
         if (!Guid.TryParse((string?)routeData.Values["caseId"], out var caseId)) {
-            // If you cannot determine if requirement succeeded or not, please do nothing.
             return;
         }
 

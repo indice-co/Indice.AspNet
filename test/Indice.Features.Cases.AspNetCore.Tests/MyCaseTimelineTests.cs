@@ -37,10 +37,17 @@ public class MyCaseTimelineTests
     private static readonly Guid CaseId = Guid.Parse("e5ba045e-c0d5-4db4-b671-275bcb3855ed");
     private static readonly DateTimeOffset Time = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
-    private static MyCaseService CreateService(CasesDbContext db) => new(
-        db, Options.Create(new CasesOptions { CustomerTimelineStaffDisplayName = "Support" }),
-        Substitute.For<IPlatformEventService>(), Substitute.For<IMyCaseMessageService>(),
-        Substitute.For<IJsonTranslationService>(), new CaseSharedResourceService(Substitute.For<IStringLocalizerFactory>()));
+    private static MyCaseService CreateService(CasesDbContext db) {
+        // The staff display name is the name of a resource, which the host translates through its CaseSharedResource resources.
+        var localizer = Substitute.For<IStringLocalizer>();
+        localizer["Support", Arg.Any<object[]>()].Returns(new LocalizedString("Support", "Translated support"));
+        var localizerFactory = Substitute.For<IStringLocalizerFactory>();
+        localizerFactory.Create(Arg.Any<string>(), Arg.Any<string>()).Returns(localizer);
+        return new MyCaseService(
+            db, Options.Create(new CasesOptions { CustomerTimelineStaffDisplayName = "Support" }),
+            Substitute.For<IPlatformEventService>(), Substitute.For<IMyCaseMessageService>(),
+            Substitute.For<IJsonTranslationService>(), new CaseSharedResourceService(localizerFactory));
+    }
 
     private static async Task Seed(CasesDbContext db, bool draft = false) {
         var type = new DbCaseType { Id = Guid.NewGuid(), Code = "T", Title = "Type", DataSchema = "{}" };
@@ -92,7 +99,7 @@ public class MyCaseTimelineTests
                 Assert.Equal("file.pdf", answer.Comment.ReplyToComment.Attachment!.Label);
                 Assert.Equal("application/pdf", answer.Comment.ReplyToComment.Attachment.ContentType);
                 Assert.Equal(123, answer.Comment.ReplyToComment.Attachment.Size);
-                Assert.Equal("Support", answer.CreatedBy.Name);
+                Assert.Equal("Translated support", answer.CreatedBy.Name);
                 Assert.Null(answer.CreatedBy.Id);
                 Assert.Null(answer.CreatedBy.Email);
                 Assert.Null(Assert.Single(timeline, x => x.Comment?.Text == "Public reply to private").Comment!.ReplyToComment);

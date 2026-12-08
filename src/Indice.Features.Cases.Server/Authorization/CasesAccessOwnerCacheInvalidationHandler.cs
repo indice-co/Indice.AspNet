@@ -12,7 +12,7 @@ namespace Indice.Features.Cases.Server.Authorization;
 internal class CasesAccessOwnerCacheInvalidationHandler :
     IPlatformEventHandler<CaseCoOwnerAddedEvent>,
     IPlatformEventHandler<CaseCoOwnerRemovedEvent>,
-    IPlatformEventHandler<CaseContactPermissionChangedEvent>
+    IPlatformEventHandler<CaseCoOwnerPermissionChangedEvent>
 {
     private readonly IDistributedCache _cache;
 
@@ -27,7 +27,7 @@ internal class CasesAccessOwnerCacheInvalidationHandler :
     public Task Handle(CaseCoOwnerRemovedEvent @event, PlatformEventArgs args) => Remove(@event.UserId, @event.CaseId);
 
     /// <inheritdoc/>
-    public Task Handle(CaseContactPermissionChangedEvent @event, PlatformEventArgs args) => Remove(@event.UserId, @event.CaseId);
+    public Task Handle(CaseCoOwnerPermissionChangedEvent @event, PlatformEventArgs args) => Remove(@event.UserId, @event.CaseId);
 
     private async Task Remove(string? userId, Guid caseId) {
         if (string.IsNullOrEmpty(userId)) {

@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace Indice.Features.Cases.Core.Services.CaseMessageService;
 
 /// <inheritdoc />
-internal class MyCaseMessageService : BaseCaseMessageService, IMyCaseMessageService
+internal class MyCaseMessageService : BaseCaseMessageService
 {
     private readonly CasesOptions _options;
 
@@ -22,56 +22,15 @@ internal class MyCaseMessageService : BaseCaseMessageService, IMyCaseMessageServ
         ISchemaValidator schemaValidator,
         IOptions<CasesOptions> options,
         ICaseAttachmentScanService scanService,
-        ICaseAttachmentScanner? scanner = null,
         [FromKeyedServices(CasesCoreConstants.FileServiceKey)] IFileService? fileService = null)
-        : base(dbContext, platformEventService, schemaValidator, options, scanService, scanner, fileService) {
+        : base(dbContext, platformEventService, schemaValidator, options, scanService, fileService) {
         _options = options.Value;
     }
 
     /// <inheritdoc />
     public async Task<Guid?> Send(Guid caseId, UserActor user, Message message, AuditMeta createdBy) {
         var @case = await GetMyCase(caseId, user);
-        return await SendInternal(@case, message, createdBy);
-    }
-
-    public async Task AddComment(Guid caseId, UserActor user, CustomerCommentRequest request) {
-        ArgumentNullException.ThrowIfNull(user);
-        ArgumentNullException.ThrowIfNull(request);
-        var @case = await DbContext.Cases
-            .Include(c => c.Checkpoint).ThenInclude(c => c.CheckpointType)
-            .Where(c => c.Id == caseId)
-            .Where(DbCase.OwnerAccessPredicate(user.Id, ContactPermission.Contributor))
-            .Where(DbCase.CustomerChannelPredicate())
-            .FirstOrDefaultAsync();
-        if (@case is null || string.IsNullOrEmpty(user.Id)) {
-            throw new BusinessException("Case not found.");
-        }
-        if (@case.Draft || @case.Checkpoint is null || @case.Checkpoint.CheckpointType is null ||
-            @case.Checkpoint.CheckpointType.Status is CaseStatus.Completed or CaseStatus.Deleted) {
-            throw new BusinessException("Comments are not allowed for this case in its current state.");
-        }
-        if (request.ReplyToCommentId is Guid replyId &&
-            !await DbContext.Comments.AnyAsync(c => c.CaseId == caseId && c.Id == replyId && !c.Private)) {
-            throw new BusinessException("Invalid reply to comment id. No accessible comment was found on the current case.");
-        }
-        if (request.AttachmentId is Guid attachmentId) {
-            var attachment = await DbContext.Attachments.AsNoTracking()
-                .Where(a => a.Id == attachmentId && a.CaseId == caseId)
-                .Select(a => new { a.ScanStatus })
-                .SingleOrDefaultAsync();
-            if (attachment is null) {
-                throw new BusinessException("Invalid attachment id. Not found on the current case.");
-            }
-            if (_options.AttachmentScanning.Enabled && attachment.ScanStatus != AttachmentScanStatus.Safe) {
-                throw new BusinessException("The attachment must be marked safe before it can be referenced by a customer comment.");
-            }
-        }
-        await SendInternal(@case, new Message {
-            Comment = request.Comment,
-            ReplyToCommentId = request.ReplyToCommentId,
-            AttachmentId = request.AttachmentId,
-            PrivateComment = false
-        }, AuditMeta.Create(user), isCustomerComment: true);
+        return await SendInternal(@case, message, createdBy, isPublic: true);
     }
 
     private async Task<DbCase> GetMyCase(Guid caseId, UserActor user) {

@@ -112,7 +112,6 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
         if (!@case.Draft) {
             throw new BusinessException("Case is submitted."); // todo proper exception (BadRequest)
         }
-        await EnsureDataAttachmentsSafe(caseId, Options.AttachmentScanning.BlockSubmission);
 
         @case.Draft = false;
         await DbContext.SaveChangesAsync();
@@ -131,8 +130,6 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
             CurrentCulture = CultureInfo.CurrentCulture.TwoLetterISOLanguageName,
         }));
     }
-
-    public Task EnsureAttachmentsSafeForActions(Guid caseId) => EnsureDataAttachmentsSafe(caseId, Options.AttachmentScanning.BlockActions);
 
     public async Task<ResultSet<CasePartial>> GetCases(UserActor user, ListOptions<GetCasesListFilter> options) {
 
@@ -837,7 +834,7 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
     }
 
     /// <inheritdoc/>
-    public async Task<bool> AssignCoOwner(UserActor user, Guid caseId, ContactMeta contact, ContactPermission permission) {
+    public async Task<bool> AddCoOwner(UserActor user, Guid caseId, ContactMeta contact, ContactPermission permission) {
         var @case = await DbContext.Cases
             .Where(c => c.Id == caseId)
             .Select(c => new {
@@ -852,16 +849,7 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
             throw new BusinessException("The owner of the case cannot be added as a co-owner.");
         }
         if (@case.IsCoOwner) {
-            await DbContext.CaseCoOwners
-                .Where(x => x.CaseId == caseId && x.UserId == contact.UserId)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(x => x.Reference, contact.Reference)
-                    .SetProperty(x => x.FirstName, contact.FirstName)
-                    .SetProperty(x => x.LastName, contact.LastName)
-                    .SetProperty(x => x.Tin, contact.Tin)
-                    .SetProperty(x => x.Permission, permission));
-            await _platformEventService.Publish(new CaseCoOwnerPermissionChangedEvent { CaseId = caseId, UserId = contact.UserId, Permission = permission, ChangedBy = AuditMeta.Create(user) });
-            return true;
+            throw new BusinessException("The user is already a co-owner of the case.");
         }
         var addedBy = AuditMeta.Create(user);
         var entry = DbContext.CaseCoOwners.Add(new DbCaseCoOwner { CaseId = caseId, 
@@ -876,9 +864,21 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
         } catch (DbUpdateException exception) when (exception.InnerException?.Message.Contains("PK_CaseCoOwner", StringComparison.OrdinalIgnoreCase) == true) {
             // Another request added the same co-owner in the meantime, and the primary key refused this one.
             entry.State = EntityState.Detached;
-            return true;
+            throw new BusinessException("The user is already a co-owner of the case.");
         }
         await _platformEventService.Publish(new CaseCoOwnerAddedEvent { CaseId = caseId, UserId = contact.UserId, Permission = permission, AddedBy = addedBy });
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> UpdateCoOwner(UserActor user, Guid caseId, string coOwnerUserId, ContactPermission permission) {
+        var updated = await DbContext.CaseCoOwners
+            .Where(x => x.CaseId == caseId && x.UserId == coOwnerUserId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Permission, permission));
+        if (updated == 0) {
+            return false;
+        }
+        await _platformEventService.Publish(new CaseCoOwnerPermissionChangedEvent { CaseId = caseId, UserId = coOwnerUserId, Permission = permission, ChangedBy = AuditMeta.Create(user) });
         return true;
     }
 

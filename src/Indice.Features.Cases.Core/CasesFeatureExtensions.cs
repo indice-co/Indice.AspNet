@@ -78,7 +78,7 @@ public static class CasesFeatureExtensions
 
         // My Services
         services.TryAddTransient<IMyCaseService, MyCaseService>();
-        services.TryAddTransient<MyCaseMessageService>();
+        services.TryAddTransient<IMyCaseMessageService, MyCaseMessageService>();
         services.TryAddTransient<ICaseAttachmentScanService, CaseAttachmentScanService>();
 
         // Workflow integration

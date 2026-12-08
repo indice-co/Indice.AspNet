@@ -10,7 +10,6 @@ using Indice.Features.Cases.Core;
 using Indice.Features.Cases.Core.Data;
 using Indice.Features.Cases.Core.Data.Models;
 using Indice.Features.Cases.Core.Events;
-using Indice.Features.Cases.Core.Exceptions;
 using Indice.Features.Cases.Core.Localization;
 using Indice.Features.Cases.Core.Models;
 using Indice.Features.Cases.Core.Services;
@@ -63,8 +62,8 @@ public class AttachmentScanningTests
         return services.BuildServiceProvider();
     }
 
-    /// <summary>Adds a case with one attachment of the given status. The data of the case point to the attachment when <paramref name="referenced"/> is set.</summary>
-    private static async Task<(Guid CaseId, Guid AttachmentId)> SeedCase(CasesDbContext db, bool draft, AttachmentScanStatus? status = null, bool referenced = true) {
+    /// <summary>Adds a case with one attachment of the given status. The data of the case point to the attachment.</summary>
+    private static async Task<(Guid CaseId, Guid AttachmentId)> SeedCase(CasesDbContext db, bool draft, AttachmentScanStatus? status = null) {
         var caseId = Guid.NewGuid();
         var audit = new AuditMeta { Id = Owner.Id, Name = Owner.Name, Email = Owner.Email, When = DateTimeOffset.UtcNow };
         var type = new DbCaseType { Id = Guid.NewGuid(), Code = $"T{Guid.NewGuid():N}", Title = "Type", DataSchema = "{}" };
@@ -72,7 +71,7 @@ public class AttachmentScanningTests
         var data = new DbCaseData {
             CaseId = caseId,
             CreatedBy = audit.Clone(),
-            Data = JsonNode.Parse(referenced ? $"{{\"document\":\"{attachment.Id}\"}}" : "{}")
+            Data = JsonNode.Parse($"{{\"document\":\"{attachment.Id}\"}}")
         };
         db.CaseTypes.Add(type);
         db.Cases.Add(new DbCase {
@@ -190,52 +189,6 @@ public class AttachmentScanningTests
             ((CaseAttachmentScannedEvent)e).Description == "The scanner did not answer."));
     }
 
-    [Theory]
-    [InlineData(true, true, AttachmentScanStatus.Pending, true, true)]
-    [InlineData(true, true, AttachmentScanStatus.Unsafe, true, true)]
-    [InlineData(true, true, AttachmentScanStatus.ScanFailed, true, true)]
-    [InlineData(true, true, AttachmentScanStatus.Safe, true, false)]
-    // A file that was replaced on the form is still an attachment of the case, but the data no longer point to it.
-    [InlineData(true, true, AttachmentScanStatus.Unsafe, false, false)]
-    [InlineData(true, false, AttachmentScanStatus.Pending, true, false)]
-    [InlineData(false, true, AttachmentScanStatus.Pending, true, false)]
-    public async Task Submission_and_actions_are_blocked_by_the_attachments_the_data_reference(bool scanningEnabled, bool block, AttachmentScanStatus status, bool referenced, bool blocked) {
-        await using var services = BuildServices(options => {
-            options.Enabled = scanningEnabled;
-            options.BlockSubmission = block;
-            options.BlockActions = block;
-        });
-        var db = services.GetRequiredService<CasesDbContext>();
-        var (myCaseId, _) = await SeedCase(db, draft: true, status, referenced);
-        var (adminCaseId, _) = await SeedCase(db, draft: true, status, referenced);
-        var (submittedCaseId, _) = await SeedCase(db, draft: false, status, referenced);
-        var my = services.GetRequiredService<IMyCaseService>();
-        var admin = services.GetRequiredService<IAdminCaseService>();
-
-        if (blocked) {
-            await Assert.ThrowsAsync<AttachmentNotSafeException>(() => my.Submit(Owner, myCaseId));
-            await Assert.ThrowsAsync<AttachmentNotSafeException>(() => admin.Submit(Owner, adminCaseId));
-            await Assert.ThrowsAsync<AttachmentNotSafeException>(() => admin.EnsureAttachmentsSafeForActions(submittedCaseId));
-        } else {
-            await my.Submit(Owner, myCaseId);
-            await admin.Submit(Owner, adminCaseId);
-            await admin.EnsureAttachmentsSafeForActions(submittedCaseId);
-        }
-        var drafts = await db.Cases.AsNoTracking().Where(x => x.Id == myCaseId || x.Id == adminCaseId).Select(x => x.Draft).ToListAsync(TestContext.Current.CancellationToken);
-        Assert.All(drafts, draft => Assert.Equal(blocked, draft));
-    }
-
-    [Fact]
-    public async Task Blocking_submission_does_not_block_actions_and_the_other_way_around() {
-        await using var submissionOnly = BuildServices(options => { options.Enabled = true; options.BlockSubmission = true; });
-        var (caseId, _) = await SeedCase(submissionOnly.GetRequiredService<CasesDbContext>(), draft: false, AttachmentScanStatus.Pending);
-        await submissionOnly.GetRequiredService<IAdminCaseService>().EnsureAttachmentsSafeForActions(caseId);
-
-        await using var actionsOnly = BuildServices(options => { options.Enabled = true; options.BlockActions = true; });
-        (caseId, _) = await SeedCase(actionsOnly.GetRequiredService<CasesDbContext>(), draft: true, AttachmentScanStatus.Pending);
-        await actionsOnly.GetRequiredService<IAdminCaseService>().Submit(Owner, caseId);
-    }
-
     [Fact]
     public async Task Timelines_return_the_scan_status_of_the_attachments() {
         await using var services = BuildServices(options => options.Enabled = true);
@@ -339,7 +292,7 @@ public class AttachmentScanningTests
                 app.UseAuthentication();
                 app.UseAuthorization();
                 app.UseEndpoints(endpoints => {
-                    endpoints.MapAdminAttachments();
+                    endpoints.MapAttachmentScanning();
                     endpoints.MapIntegration();
                 });
             });

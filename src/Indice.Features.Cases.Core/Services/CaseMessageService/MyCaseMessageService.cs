@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace Indice.Features.Cases.Core.Services.CaseMessageService;
 
 /// <inheritdoc />
-internal class MyCaseMessageService : BaseCaseMessageService
+internal class MyCaseMessageService : BaseCaseMessageService, IMyCaseMessageService
 {
     private readonly CasesOptions _options;
 

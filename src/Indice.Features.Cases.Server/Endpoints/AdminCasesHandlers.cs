@@ -341,14 +341,23 @@ internal static class AdminCasesHandlers
             : TypedResults.Ok(data);
     }
 
-    /// <summary>Adds a co-owner to the case, or updates that co-owner when the user already is one.</summary>
+    /// <summary>Adds a co-owner to the case.</summary>
     /// <param name="caseId">The Id of the case.</param>
     /// <param name="request">The co-owner and the permission to give.</param>
     /// <param name="currentUser"></param>
     /// <param name="casesOptions"></param>
     /// <param name="adminCaseService"></param>
-    public static async Task<Results<NoContent, NotFound>> AssignCoOwner(Guid caseId, AssignCoOwnerRequest request, ClaimsPrincipal currentUser, IOptions<CasesOptions> casesOptions, IAdminCaseService adminCaseService) =>
-        await adminCaseService.AssignCoOwner(currentUser.UserToActor(casesOptions.Value), caseId, request.CoOwner, request.Permission) ? TypedResults.NoContent() : TypedResults.NotFound();
+    public static async Task<Results<NoContent, NotFound>> AddCoOwner(Guid caseId, AddCoOwnerRequest request, ClaimsPrincipal currentUser, IOptions<CasesOptions> casesOptions, IAdminCaseService adminCaseService) =>
+        await adminCaseService.AddCoOwner(currentUser.UserToActor(casesOptions.Value), caseId, request.CoOwner, request.Permission) ? TypedResults.NoContent() : TypedResults.NotFound();
+
+    /// <summary>Changes the permission of a co-owner of the case.</summary>
+    /// <param name="caseId">The Id of the case.</param>
+    /// <param name="request">The user id of the co-owner and the permission to give.</param>
+    /// <param name="currentUser"></param>
+    /// <param name="casesOptions"></param>
+    /// <param name="adminCaseService"></param>
+    public static async Task<Results<NoContent, NotFound>> UpdateCoOwner(Guid caseId, UpdateCoOwnerRequest request, ClaimsPrincipal currentUser, IOptions<CasesOptions> casesOptions, IAdminCaseService adminCaseService) =>
+        await adminCaseService.UpdateCoOwner(currentUser.UserToActor(casesOptions.Value), caseId, request.UserId, request.Permission) ? TypedResults.NoContent() : TypedResults.NotFound();
 
     /// <summary>Removes a co-owner from the case.</summary>
     /// <param name="caseId">The Id of the case.</param>

@@ -109,7 +109,7 @@ export interface ICasesApiService {
      */
     createDraftAdminCase(body: CreateDraftCaseRequest): Observable<CreateCaseResponse>;
     /**
-     * Gets a case with the specified id, with its co-owners and the permission of its owner.
+     * Gets a case with the specified id, with its co-owners.
      * @param fetchPublicData (optional) 
      * @return OK
      */
@@ -189,10 +189,15 @@ export interface ICasesApiService {
      */
     getCaseCoOwners(caseId: string): Observable<CaseCoOwnerResultSet>;
     /**
-     * Adds a co-owner to the case, or updates the permission and contact details of that user when already a co-owner.
+     * Adds a co-owner to the case. A user that already is a co-owner of the case is refused.
      * @return No Content
      */
-    assignCoOwner(caseId: string, body: AssignCoOwnerRequest): Observable<void>;
+    addCoOwner(caseId: string, body: AddCoOwnerRequest): Observable<void>;
+    /**
+     * Changes the permission of a co-owner of the case. The request carries the user id of the co-owner and the permission to give.
+     * @return No Content
+     */
+    updateCoOwner(caseId: string, body: UpdateCoOwnerRequest): Observable<void>;
     /**
      * Removes a co-owner from the case, by the user id of the co-owner.
      * @return No Content
@@ -1632,7 +1637,7 @@ export class CasesApiService implements ICasesApiService {
     }
 
     /**
-     * Gets a case with the specified id, with its co-owners and the permission of its owner.
+     * Gets a case with the specified id, with its co-owners.
      * @param fetchPublicData (optional) 
      * @return OK
      */
@@ -2517,13 +2522,6 @@ export class CasesApiService implements ICasesApiService {
             result403 = ProblemDetails.fromJS(resultData403);
             return throwException("Forbidden", status, _responseText, _headers, result403);
             }));
-        } else if (status === 409) {
-            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
-            let result409: any = null;
-            let resultData409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
-            result409 = HttpValidationProblemDetails.fromJS(resultData409);
-            return throwException("Conflict", status, _responseText, _headers, result409);
-            }));
         } else if (status === 500) {
             return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
             let result500: any = null;
@@ -2602,13 +2600,6 @@ export class CasesApiService implements ICasesApiService {
             let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
             result403 = ProblemDetails.fromJS(resultData403);
             return throwException("Forbidden", status, _responseText, _headers, result403);
-            }));
-        } else if (status === 409) {
-            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
-            let result409: any = null;
-            let resultData409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
-            result409 = HttpValidationProblemDetails.fromJS(resultData409);
-            return throwException("Conflict", status, _responseText, _headers, result409);
             }));
         } else if (status === 500) {
             return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
@@ -3080,10 +3071,104 @@ export class CasesApiService implements ICasesApiService {
     }
 
     /**
-     * Adds a co-owner to the case, or updates the permission and contact details of that user when already a co-owner.
+     * Adds a co-owner to the case. A user that already is a co-owner of the case is refused.
      * @return No Content
      */
-    assignCoOwner(caseId: string, body: AssignCoOwnerRequest): Observable<void> {
+    addCoOwner(caseId: string, body: AddCoOwnerRequest): Observable<void> {
+        let url_ = this.baseUrl + "/manage/cases/{caseId}/co-owners";
+        if (caseId === undefined || caseId === null)
+            throw new globalThis.Error("The parameter 'caseId' must be defined.");
+        url_ = url_.replace("{caseId}", encodeURIComponent("" + caseId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_ : any = {
+            body: content_,
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Content-Type": "application/json",
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processAddCoOwner(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processAddCoOwner(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<void>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<void>;
+        }));
+    }
+
+    protected processAddCoOwner(response: HttpResponseBase): Observable<void> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return _observableOf(null as any);
+            }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = HttpValidationProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 401) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result401: any = null;
+            let resultData401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result401 = ProblemDetails.fromJS(resultData401);
+            return throwException("Unauthorized", status, _responseText, _headers, result401);
+            }));
+        } else if (status === 403) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result403: any = null;
+            let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result403 = ProblemDetails.fromJS(resultData403);
+            return throwException("Forbidden", status, _responseText, _headers, result403);
+            }));
+        } else if (status === 404) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("Not Found", status, _responseText, _headers);
+            }));
+        } else if (status === 409) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result409: any = null;
+            let resultData409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result409 = HttpValidationProblemDetails.fromJS(resultData409);
+            return throwException("Conflict", status, _responseText, _headers, result409);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Changes the permission of a co-owner of the case. The request carries the user id of the co-owner and the permission to give.
+     * @return No Content
+     */
+    updateCoOwner(caseId: string, body: UpdateCoOwnerRequest): Observable<void> {
         let url_ = this.baseUrl + "/manage/cases/{caseId}/co-owners";
         if (caseId === undefined || caseId === null)
             throw new globalThis.Error("The parameter 'caseId' must be defined.");
@@ -3102,11 +3187,11 @@ export class CasesApiService implements ICasesApiService {
         };
 
         return this.http.request("put", url_, options_).pipe(_observableMergeMap((response_ : any) => {
-            return this.processAssignCoOwner(response_);
+            return this.processUpdateCoOwner(response_);
         })).pipe(_observableCatch((response_: any) => {
             if (response_ instanceof HttpResponseBase) {
                 try {
-                    return this.processAssignCoOwner(response_ as any);
+                    return this.processUpdateCoOwner(response_ as any);
                 } catch (e) {
                     return _observableThrow(e) as any as Observable<void>;
                 }
@@ -3115,7 +3200,7 @@ export class CasesApiService implements ICasesApiService {
         }));
     }
 
-    protected processAssignCoOwner(response: HttpResponseBase): Observable<void> {
+    protected processUpdateCoOwner(response: HttpResponseBase): Observable<void> {
         const status = response.status;
         const responseBlob =
             response instanceof HttpResponse ? response.body :
@@ -3620,13 +3705,6 @@ export class CasesApiService implements ICasesApiService {
             let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
             result403 = ProblemDetails.fromJS(resultData403);
             return throwException("Forbidden", status, _responseText, _headers, result403);
-            }));
-        } else if (status === 409) {
-            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
-            let result409: any = null;
-            let resultData409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
-            result409 = HttpValidationProblemDetails.fromJS(resultData409);
-            return throwException("Conflict", status, _responseText, _headers, result409);
             }));
         } else if (status === 500) {
             return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
@@ -4645,13 +4723,6 @@ export class CasesApiService implements ICasesApiService {
             let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
             result403 = ProblemDetails.fromJS(resultData403);
             return throwException("Forbidden", status, _responseText, _headers, result403);
-            }));
-        } else if (status === 409) {
-            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
-            let result409: any = null;
-            let resultData409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
-            result409 = HttpValidationProblemDetails.fromJS(resultData409);
-            return throwException("Conflict", status, _responseText, _headers, result409);
             }));
         } else if (status === 500) {
             return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
@@ -6702,6 +6773,46 @@ export interface IAddCaseAccessRuleRequest {
     accessLevel?: number;
 }
 
+export class AddCoOwnerRequest implements IAddCoOwnerRequest {
+    coOwner?: ContactMeta;
+    permission?: ContactPermission;
+
+    constructor(data?: IAddCoOwnerRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.coOwner = _data["coOwner"] ? ContactMeta.fromJS(_data["coOwner"]) : undefined as any;
+            this.permission = _data["permission"];
+        }
+    }
+
+    static fromJS(data: any): AddCoOwnerRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new AddCoOwnerRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["coOwner"] = this.coOwner ? this.coOwner.toJSON() : undefined as any;
+        data["permission"] = this.permission;
+        return data;
+    }
+}
+
+export interface IAddCoOwnerRequest {
+    coOwner?: ContactMeta;
+    permission?: ContactPermission;
+}
+
 export class AddRelatedCasesRequest implements IAddRelatedCasesRequest {
     caseIds?: string[];
 
@@ -6789,46 +6900,6 @@ export class ApprovalRequest implements IApprovalRequest {
 export interface IApprovalRequest {
     action?: Approval;
     comment?: string | undefined;
-}
-
-export class AssignCoOwnerRequest implements IAssignCoOwnerRequest {
-    coOwner?: ContactMeta;
-    permission?: ContactPermission;
-
-    constructor(data?: IAssignCoOwnerRequest) {
-        if (data) {
-            for (var property in data) {
-                if (data.hasOwnProperty(property))
-                    (this as any)[property] = (data as any)[property];
-            }
-        }
-    }
-
-    init(_data?: any) {
-        if (_data) {
-            this.coOwner = _data["coOwner"] ? ContactMeta.fromJS(_data["coOwner"]) : undefined as any;
-            this.permission = _data["permission"];
-        }
-    }
-
-    static fromJS(data: any): AssignCoOwnerRequest {
-        data = typeof data === 'object' ? data : {};
-        let result = new AssignCoOwnerRequest();
-        result.init(data);
-        return result;
-    }
-
-    toJSON(data?: any) {
-        data = typeof data === 'object' ? data : {};
-        data["coOwner"] = this.coOwner ? this.coOwner.toJSON() : undefined as any;
-        data["permission"] = this.permission;
-        return data;
-    }
-}
-
-export interface IAssignCoOwnerRequest {
-    coOwner?: ContactMeta;
-    permission?: ContactPermission;
 }
 
 export enum AttachmentScanStatus {
@@ -10195,6 +10266,46 @@ export class UpdateCaseRequest implements IUpdateCaseRequest {
 
 export interface IUpdateCaseRequest {
     data?: any;
+}
+
+export class UpdateCoOwnerRequest implements IUpdateCoOwnerRequest {
+    userId?: string;
+    permission?: ContactPermission;
+
+    constructor(data?: IUpdateCoOwnerRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.userId = _data["userId"];
+            this.permission = _data["permission"];
+        }
+    }
+
+    static fromJS(data: any): UpdateCoOwnerRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new UpdateCoOwnerRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["userId"] = this.userId;
+        data["permission"] = this.permission;
+        return data;
+    }
+}
+
+export interface IUpdateCoOwnerRequest {
+    userId?: string;
+    permission?: ContactPermission;
 }
 
 export interface FileParameter {

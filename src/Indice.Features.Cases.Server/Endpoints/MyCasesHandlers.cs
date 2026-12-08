@@ -9,6 +9,7 @@ using Indice.Features.Cases.Core.Services.Abstractions;
 using Indice.Types;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
 namespace Indice.Features.Cases.Server.Endpoints;
@@ -59,7 +60,7 @@ internal static class MyCasesHandlers
     }
 
     /// <summary>Add a public customer comment or reply.</summary>
-    public static async Task<Results<NoContent, BadRequest>> AddMyCaseComment(Guid caseId, CustomerCommentRequest request, IFormFile file, ClaimsPrincipal user,
+    public static async Task<Results<NoContent, BadRequest>> AddMyCaseComment(Guid caseId, [FromForm] CustomerCommentRequest request, IFormFile file, ClaimsPrincipal user,
         IOptions<CasesOptions> casesOptions, IMyCaseMessageService myCaseMessageService) {
         var attachmentId = await myCaseMessageService.Send(caseId, user.UserToActor(casesOptions.Value),
                 new Message {

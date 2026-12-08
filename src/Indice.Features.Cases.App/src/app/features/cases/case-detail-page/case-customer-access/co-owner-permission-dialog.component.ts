@@ -1,7 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { TranslatePipe } from '@ngx-translate/core';
-import { AssignCoOwnerRequest, CaseCoOwner, CasesApiService, ContactMeta, ContactPermission } from 'src/app/core/services/cases-api.service';
+import { CaseCoOwner, CasesApiService, ContactPermission, UpdateCoOwnerRequest } from 'src/app/core/services/cases-api.service';
 import { DIALOG_DATA, DialogRef } from 'src/app/ui/dialog/dialog-ref';
 import { CONTACT_PERMISSIONS } from '../../contact-permissions';
 
@@ -67,15 +67,7 @@ export class CoOwnerPermissionDialogComponent {
     }
     const { caseId, coOwner } = this.data;
     this.saving.set(true);
-    // the server updates the co-owner with this user id; the contact details go along unchanged
-    const contact = new ContactMeta({
-      userId: coOwner.userId,
-      reference: coOwner.reference,
-      firstName: coOwner.firstName,
-      lastName: coOwner.lastName,
-      tin: coOwner.tin
-    });
-    this._api.assignCoOwner(caseId, new AssignCoOwnerRequest({ coOwner: contact, permission: this.permission() }))
+    this._api.updateCoOwner(caseId, new UpdateCoOwnerRequest({ userId: coOwner.userId, permission: this.permission() }))
       .subscribe({
         next: () => this.ref.close(true),
         // the problem details interceptor reports the failure

@@ -70,10 +70,6 @@ public class AttachmentScanningOptions
     public bool Enabled { get; set; }
     /// <summary>The scope a scanner needs to set the scan status of an attachment. Defaults to <strong>cases:scan</strong>.</summary>
     public string RequiredScope { get; set; } = CasesCoreConstants.DefaultScanScopeName;
-    /// <summary>When enabled, a draft cannot be submitted while its data reference an attachment that is not marked safe. Defaults to false.</summary>
-    public bool BlockSubmission { get; set; }
-    /// <summary>When enabled, a case cannot be approved, rejected or have a custom action triggered while its data reference an attachment that is not marked safe. Defaults to false.</summary>
-    public bool BlockActions { get; set; }
 }
 
 /// <summary>Options for configuring <see cref="ContactProviderIdentityServer"/>.</summary>

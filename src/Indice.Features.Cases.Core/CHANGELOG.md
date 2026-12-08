@@ -15,8 +15,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   |---|---|---|
   | `Enabled` | `false` | Only attachments marked `Safe` can be downloaded or inlined. |
   | `RequiredScope` | `cases:scan` | The scope a scanner needs to call the scan status endpoint. |
-  | `BlockSubmission` | `false` | A draft cannot be submitted while its data reference an attachment that is not `Safe`. |
-  | `BlockActions` | `false` | A case cannot be approved, rejected or have a custom action triggered while its data reference an attachment that is not `Safe`. |
 
 - A new attachment is always stored as `Pending`, whether scanning is enabled or not, until a scanner sets its status. While scanning is
   disabled the status is recorded but never checked.
@@ -25,15 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     (the back-office included) and the workflow integration API.
   - The case details never inline the content of an attachment that is not `Safe`. Its metadata and status are still returned.
   - A customer comment cannot reference an attachment that is not `Safe`.
-  - With `BlockSubmission` or `BlockActions`, the blocked call answers `409 Conflict`. Only the attachments that the current data of the case
-    point to count: a file that was replaced on the form stays on the case and does not block it.
 - Workflows (`Indice.Features.Cases.Workflows`), with scanning enabled:
   - `ICasesManager.GetAttachment` throws an `ApiException` with status code 409 for an attachment that is not `Safe`. An activity that
     does not handle it faults.
   - The `Get Case Details` activity with "Include attachment binary data" returns the attachments that are not `Safe` without their
     content and without an error. Check the `ScanStatus` of each attachment.
   - The files a workflow adds (`ICasesManager.AttachFile`, a message with a file) are scanned like any other upload. They are `Pending`
-    until a scanner reports, and a file that `AttachFile` writes in the data of the case counts for `BlockSubmission` and `BlockActions`.
+    until a scanner reports.
 - The back-office UI has its own switch, `CasesUIOptions.AttachmentScanningEnabled` in `UseCasesUI`. Set it together with `Enabled`:
   it makes the UI mark the files that are not `Safe` and disable their download buttons.
 - The scanner is wired by the host, in either of two ways:
@@ -53,7 +49,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `ICaseAttachmentScanner`). The report is also logged. The attachment keeps the time and description of the latest report.
 - The scan status is returned with the attachments of a case (`scanStatus`), with the attachment of a comment in both timelines (`scanStatus`),
   and with its description in the back-office attachment list (`scanDescription`).
-- `IAdminCaseService` has a new member, `EnsureActionsAllowed`.
 - Before deploying to an existing database, run the matching one-time script below, even when scanning is disabled.
   Replace the `case` schema if necessary. It adds the columns and marks the existing attachments `Safe` (`1`), with a description
   that says they predate scanning.
@@ -105,16 +100,18 @@ migrationBuilder.Sql("UPDATE \"case\".\"Attachment\" SET \"ScanStatus\" = 1, \"S
   The owner of a case can always do everything and has no permission to set. A co-owner gets `Reader` unless the request says otherwise.
   Only the owner and the co-owners take part in a case. Having created it gives no permission on its own.
 - The customer's list of cases (`GET /my/cases`) now includes the cases that the customer co-owns.
-- New and changed endpoints in the Manage cases API. The first two need the administrator access level (`CasesAdministrator` role, admin or system client):
-  - `PUT /manage/cases/{caseId}/co-owners` adds a co-owner, or updates the permission and contact details of that user when already a co-owner.
-    The request carries the contact as `coOwner` and the `permission` next to it.
+- New and changed endpoints in the Manage cases API. The first three need the administrator access level (`CasesAdministrator` role, admin or system client):
+  - `POST /manage/cases/{caseId}/co-owners` adds a co-owner. The request carries the contact as `coOwner` and the `permission` next to it.
+    A user that already is a co-owner of the case is refused.
+  - `PUT /manage/cases/{caseId}/co-owners` changes the permission of a co-owner. The request carries the `userId` of the co-owner and
+    the `permission`; the contact details stay as they were when the co-owner was added.
   - `DELETE /manage/cases/{caseId}/co-owners/{userId}` removes a co-owner.
   - `GET /manage/cases/{caseId}/co-owners` lists the co-owners with their contact details, permission and who added them.
   - `GET /manage/cases/{caseId}` now returns the `coOwners` of the case.
 - New endpoint in the My cases API: `GET /my/cases/{caseId}/co-owners` lists the co-owners with their names and permission.
 - A co-owner cannot be the owner of the case.
 - The `CaseCoOwnerAddedEvent` and `CaseCoOwnerRemovedEvent` are published when a co-owner is added and removed, and the
-  `CaseContactPermissionChangedEvent` when the back-office updates a co-owner. They carry the case id,
+  `CaseCoOwnerPermissionChangedEvent` when the back-office changes the permission of a co-owner. They carry the case id,
   the user id of the customer and who made the change. Handle them with `AddCaseEventHandler`.
 - `CasesAccessOwnerHandler` caches whether a customer may call an endpoint of a case, in the registered `IDistributedCache`, for five
   minutes. Using the answer does not extend it. The case server handles the three events above to remove what is cached for that customer,
@@ -125,7 +122,7 @@ migrationBuilder.Sql("UPDATE \"case\".\"Attachment\" SET \"ScanStatus\" = 1, \"S
 - Changes that can affect existing code:
   - The owner of a case that someone else created can now edit its data and upload attachments. That used to work for the creator only.
   - The user that created a case no longer reaches it through the My cases API unless that user is also its owner or a co-owner.
-  - `IAdminCaseService` has the new members `GetCoOwners`, `AssignCoOwner` and `RemoveCoOwner`, and `IMyCaseService` has `GetCoOwners`.
+  - `IAdminCaseService` has the new members `GetCoOwners`, `AddCoOwner`, `UpdateCoOwner` and `RemoveCoOwner`, and `IMyCaseService` has `GetCoOwners`.
 - Before deploying to an existing database, run the matching one-time script below. Replace the `case` schema if necessary.
 
 ```sql

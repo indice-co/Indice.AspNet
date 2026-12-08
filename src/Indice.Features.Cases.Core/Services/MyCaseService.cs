@@ -95,7 +95,7 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
         if (@case is { DataId: not null, PublicDataId: null }) {
             @case.PublicDataId = @case.DataId;
         }
-        await SaveDraftSubmission();
+        await DbContext.SaveChangesAsync();
         // TODO: check mapping for event payload
         await _platformEventService.Publish(new CaseSubmittedEvent(
             new Case { Id = @case.Id },
@@ -247,7 +247,8 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
         if (isCustomer || (!string.IsNullOrEmpty(user.Id) && author.Id == user.Id)) {
             return author;
         }
-        return new AuditMeta { Name = Options.CustomerTimelineStaffDisplayName, When = author.When };
+        // The display name is also the name of a resource, so that a host can translate it. Without such a resource the name itself is shown.
+        return new AuditMeta { Name = _caseSharedResourceService.GetLocalizedHtmlString(Options.CustomerTimelineStaffDisplayName), When = author.When };
     }
 
     /// <summary>We do not return draft cases as a default behaviour either when</summary>

@@ -27,7 +27,8 @@ internal class DbCaseCoOwnerConfiguration : IEntityTypeConfiguration<DbCaseCoOwn
             .OwnsOneAudit(x => x.AddedBy, required: true);
     }
 
-    private void ConfigureContactMeta(EntityTypeBuilder<DbCaseCoOwner> builder, string prefix = null) {
+    private static void ConfigureContactMeta(EntityTypeBuilder<DbCaseCoOwner> builder, string prefix = "") {
+
         builder
             .Property(p => p.UserId)
             .HasColumnName($"{prefix}{nameof(ContactMeta.UserId)}")

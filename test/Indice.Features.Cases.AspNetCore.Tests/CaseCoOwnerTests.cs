@@ -367,7 +367,7 @@ public class CaseCoOwnerTests : IAsyncDisposable
     }
 
     private bool IsPermissionChangedEvent(IPlatformEvent @event, Guid caseId, string userId, ContactPermission permission) =>
-        @event is CaseContactPermissionChangedEvent changed &&
+        @event is CaseCoOwnerPermissionChangedEvent changed &&
         changed.CaseId == caseId && changed.UserId == userId && changed.Permission == permission &&
         changed.ChangedBy.Id == Administrator && changed.ChangedBy.When is not null;
 
@@ -489,7 +489,7 @@ public class CaseCoOwnerTests : IAsyncDisposable
                 services.AddSingleton<IPlatformEventService>(serviceProvider => serviceProvider.GetRequiredService<RecordingEventService>());
                 services.AddCaseEventHandler<CaseCoOwnerAddedEvent, CasesAccessOwnerCacheInvalidationHandler>();
                 services.AddCaseEventHandler<CaseCoOwnerRemovedEvent, CasesAccessOwnerCacheInvalidationHandler>();
-                services.AddCaseEventHandler<CaseContactPermissionChangedEvent, CasesAccessOwnerCacheInvalidationHandler>();
+                services.AddCaseEventHandler<CaseCoOwnerPermissionChangedEvent, CasesAccessOwnerCacheInvalidationHandler>();
                 services.AddSingleton(Substitute.For<ICaseAuthorizationProvider>());
                 services.AddSingleton(Substitute.For<IAdminCaseMessageService>());
                 services.AddSingleton(Substitute.For<IJsonTranslationService>());

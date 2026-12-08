@@ -58,8 +58,7 @@ public interface IMyCaseService
     /// <summary>Get an attachment belonging to the case. The caller must authorize case access.</summary>
     /// <param name="caseId">The case identifier.</param>
     /// <param name="attachmentId">The attachment identifier.</param>
-    Task<CaseAttachment?> GetAttachment(Guid caseId, Guid attachmentId) =>
-        throw new NotSupportedException("This case service does not support attachment downloads.");
+    Task<CaseAttachment?> GetAttachment(Guid caseId, Guid attachmentId);
 
     /// <summary>Gets the attachments of the case, without their content and whatever their scan status. The caller must authorize case access.</summary>
     /// <param name="caseId">The case identifier.</param>

@@ -92,7 +92,7 @@ public static class CaseServerFeatureExtensions
         // What the owner handler caches for a customer is removed when the back-office changes what that customer can do on a case.
         builder.Services.AddCaseEventHandler<CaseCoOwnerAddedEvent, CasesAccessOwnerCacheInvalidationHandler>();
         builder.Services.AddCaseEventHandler<CaseCoOwnerRemovedEvent, CasesAccessOwnerCacheInvalidationHandler>();
-        builder.Services.AddCaseEventHandler<CaseContactPermissionChangedEvent, CasesAccessOwnerCacheInvalidationHandler>();
+        builder.Services.AddCaseEventHandler<CaseCoOwnerPermissionChangedEvent, CasesAccessOwnerCacheInvalidationHandler>();
         builder.Services.AddValidatorsFromAssemblyContaining<AddAccessRuleRequestValidator>();
         // Client side UI translations served as a JSON graph from the embedded resx files.
         builder.Services.AddTranslationGraph(options => {

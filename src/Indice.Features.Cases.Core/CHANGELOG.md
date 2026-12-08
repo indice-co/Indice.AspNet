@@ -172,6 +172,30 @@ CREATE INDEX "IX_CaseCoOwner_CaseId" ON "case"."CaseCoOwner" ("CaseId");
 COMMIT;
 ```
 
+### Changed the access rules of a case to be deleted with the case
+- Discarding a draft now deletes its access rules too. Until now the database refused to delete a case that had an access rule, and
+  the request failed.
+- Before deploying to an existing database, run the matching one-time script below. Replace the `case` schema if necessary. A host that
+  owns its EF migrations generates a migration instead.
+
+```sql
+-- SQL Server
+BEGIN TRANSACTION;
+ALTER TABLE [case].[AccessRule] DROP CONSTRAINT [FK_AccessRule_Case_R_CaseId];
+ALTER TABLE [case].[AccessRule] ADD CONSTRAINT [FK_AccessRule_Case_R_CaseId]
+    FOREIGN KEY ([R_CaseId]) REFERENCES [case].[Case] ([Id]) ON DELETE CASCADE;
+COMMIT;
+```
+
+```sql
+-- PostgreSQL
+BEGIN;
+ALTER TABLE "case"."AccessRule" DROP CONSTRAINT "FK_AccessRule_Case_R_CaseId";
+ALTER TABLE "case"."AccessRule" ADD CONSTRAINT "FK_AccessRule_Case_R_CaseId"
+    FOREIGN KEY ("R_CaseId") REFERENCES "case"."Case" ("Id") ON DELETE CASCADE;
+COMMIT;
+```
+
 ## [8.64.0]
 ### Added Azure Storage / file system support for the case attachments.
 - The binary data of the case attachments can now be stored to a file service instead of the database. Only the attachment metadata

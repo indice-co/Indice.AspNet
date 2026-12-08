@@ -1,4 +1,5 @@
-﻿using Indice.Features.Cases.Core.Models;
+﻿using System.Text.Json.Serialization;
+using Indice.Features.Cases.Core.Models;
 
 namespace Indice.Features.Cases.Core.Data.Models;
 

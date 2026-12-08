@@ -27,7 +27,10 @@ public class CasesOptions
 
     /// <summary>Enables the Case `ReferenceNumber` feature. Defaults to <see langword="true"/>.</summary>
     public bool ReferenceNumberEnabled { get; set; } = true;
-    /// <summary>Display name used in customer timelines for back-office authors. Defaults to <c>Case team</c>.</summary>
+    /// <summary>
+    /// Display name used in customer timelines for back-office authors. Defaults to <c>Case team</c>.
+    /// To translate it, add a resource with this value as its name to the <c>CaseSharedResource</c> resources of the host. Without one the value itself is shown.
+    /// </summary>
     public string CustomerTimelineStaffDisplayName { get; set; } = "Case team";
     /// <summary>Maximum customer comment length in characters. Defaults to 4000.</summary>
     public int CustomerCommentMaxLength { get; set; } = 4000;

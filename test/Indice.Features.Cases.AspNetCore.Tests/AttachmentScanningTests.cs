@@ -215,11 +215,11 @@ public class AttachmentScanningTests
         if (blocked) {
             await Assert.ThrowsAsync<AttachmentNotSafeException>(() => my.Submit(Owner, myCaseId));
             await Assert.ThrowsAsync<AttachmentNotSafeException>(() => admin.Submit(Owner, adminCaseId));
-            await Assert.ThrowsAsync<AttachmentNotSafeException>(() => admin.EnsureActionsAllowed(submittedCaseId));
+            await Assert.ThrowsAsync<AttachmentNotSafeException>(() => admin.EnsureAttachmentsSafeForActions(submittedCaseId));
         } else {
             await my.Submit(Owner, myCaseId);
             await admin.Submit(Owner, adminCaseId);
-            await admin.EnsureActionsAllowed(submittedCaseId);
+            await admin.EnsureAttachmentsSafeForActions(submittedCaseId);
         }
         var drafts = await db.Cases.AsNoTracking().Where(x => x.Id == myCaseId || x.Id == adminCaseId).Select(x => x.Draft).ToListAsync(TestContext.Current.CancellationToken);
         Assert.All(drafts, draft => Assert.Equal(blocked, draft));
@@ -229,7 +229,7 @@ public class AttachmentScanningTests
     public async Task Blocking_submission_does_not_block_actions_and_the_other_way_around() {
         await using var submissionOnly = BuildServices(options => { options.Enabled = true; options.BlockSubmission = true; });
         var (caseId, _) = await SeedCase(submissionOnly.GetRequiredService<CasesDbContext>(), draft: false, AttachmentScanStatus.Pending);
-        await submissionOnly.GetRequiredService<IAdminCaseService>().EnsureActionsAllowed(caseId);
+        await submissionOnly.GetRequiredService<IAdminCaseService>().EnsureAttachmentsSafeForActions(caseId);
 
         await using var actionsOnly = BuildServices(options => { options.Enabled = true; options.BlockActions = true; });
         (caseId, _) = await SeedCase(actionsOnly.GetRequiredService<CasesDbContext>(), draft: true, AttachmentScanStatus.Pending);

@@ -150,8 +150,7 @@ public class MyCaseDraftDeletionTests : IAsyncDisposable
             Assert.False(await db.Attachments.AnyAsync(c => c.CaseId == draftId, TestContext.Current.CancellationToken));
             Assert.False(await db.CaseData.AnyAsync(c => c.CaseId == draftId, TestContext.Current.CancellationToken));
             Assert.False(await db.CaseApprovals.AnyAsync(c => c.CaseId == draftId, TestContext.Current.CancellationToken));
-            //We decided to not delete the access rules of a case when it is deleted. - It doesnt cascade automatically.
-            //Assert.False(await db.CaseAccessRules.AnyAsync(c => c.RuleCaseId == draftId, TestContext.Current.CancellationToken));
+            Assert.False(await db.CaseAccessRules.AnyAsync(c => c.RuleCaseId == draftId, TestContext.Current.CancellationToken));
             Assert.True(await db.Cases.AnyAsync(c => c.Id == submittedId, TestContext.Current.CancellationToken));
             var fileService = scope.ServiceProvider.GetRequiredKeyedService<IFileService>(CasesCoreConstants.FileServiceKey);
             var missingFile = await Assert.ThrowsAsync<Exception>(() => fileService.GetAsync(attachmentPath));

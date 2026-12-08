@@ -47,7 +47,7 @@ internal static class AdminWorkflowInvokerHandlers
             }
         }
 
-        await adminCaseService.EnsureActionsAllowed(caseId);
+        await adminCaseService.EnsureAttachmentsSafeForActions(caseId);
         var result = await workflowManager.InvokeApprovalAsync(currentUser.UserToActor(casesOptions.Value), caseId, request);
         return result.Success ? TypedResults.NoContent() : TypedResults.Problem(detail: result.Message);
     }
@@ -127,7 +127,7 @@ internal static class AdminWorkflowInvokerHandlers
             return TypedResults.Problem(detail: "You are not authorized to access this case.");
         }
 
-        await adminCaseService.EnsureActionsAllowed(caseId);
+        await adminCaseService.EnsureAttachmentsSafeForActions(caseId);
         var result = await workflowManager.TriggerActionAsync(currentUser.UserToActor(casesOptions.Value), caseId, request);
         if (!result.Success) {
             return TypedResults.Problem(detail: result.Message);

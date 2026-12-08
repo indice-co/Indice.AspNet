@@ -50,6 +50,6 @@ internal class DbCaseAccessRuleConfiguration : IEntityTypeConfiguration<DbCaseAc
             .HasOne(p => p.Case)
             .WithMany()
             .HasForeignKey(p => p.RuleCaseId)
-            .OnDelete(DeleteBehavior.NoAction);  // todo check if this leaves garbage behind!!!
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

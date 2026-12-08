@@ -12,7 +12,7 @@ internal class DbCommentConfiguration : IEntityTypeConfiguration<DbComment>
         builder
             .HasKey(p => p.Id);
         builder
-            .OwnsOneAudit(p => p.CreatedBy, required: true);
+            .OwnsOneAudit(p => p.CreatedBy);
         builder
             .Property(p => p.Text)
             .IsRequired(false);

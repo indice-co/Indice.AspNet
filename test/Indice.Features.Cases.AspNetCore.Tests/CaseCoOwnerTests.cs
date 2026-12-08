@@ -219,7 +219,7 @@ public class CaseCoOwnerTests : IAsyncDisposable
         // a reader can look, and a successful read does not open the door to a write
         Assert.Equal(HttpStatusCode.OK, (await Send(client, Reader, HttpMethod.Get, $"/my/cases/{_submittedId}?includeAttachmentData=false")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(client, Reader, HttpMethod.Get, $"/my/cases/{_submittedId}/timeline")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Reader, HttpMethod.Post, $"/my/cases/{_submittedId}/comments", new { comment = "Hello" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Reader, HttpMethod.Post, $"/my/cases/{_submittedId}/comments", CommentForm("Hello"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Reader, HttpMethod.Put, $"/my/cases/{_draftId}", new { data = new { name = "reader" } })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Upload(client, Reader, _draftId)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Reader, HttpMethod.Post, $"/my/cases/{_draftId}/submit")).StatusCode);
@@ -238,7 +238,7 @@ public class CaseCoOwnerTests : IAsyncDisposable
         Assert.False(reader.TryGetProperty("addedBy", out _));
 
         // a contributor can do everything except discard the case
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Contributor, HttpMethod.Post, $"/my/cases/{_submittedId}/comments", new { comment = "Hello" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Contributor, HttpMethod.Post, $"/my/cases/{_submittedId}/comments", CommentForm("Hello"))).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Contributor, HttpMethod.Put, $"/my/cases/{_draftId}", new { data = new { name = "contributor" } })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Upload(client, Contributor, _draftId)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Contributor, HttpMethod.Delete, $"/my/cases/{_draftId}")).StatusCode);
@@ -331,14 +331,14 @@ public class CaseCoOwnerTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Owner, HttpMethod.Post, $"{manage}/co-owners", coOwner)).StatusCode);
 
         // the owner has no permission to set: the owner can always do everything on the case
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Owner, HttpMethod.Post, comments, new { comment = "As owner" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Owner, HttpMethod.Post, comments, CommentForm("As owner"))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(client, Owner, HttpMethod.Get, details)).StatusCode);
 
         // a user that was refused is let in right after being added
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Get, details)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Administrator, HttpMethod.Post, $"{manage}/co-owners", coOwner, BasicRoleNames.CasesAdministrator)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(client, Stranger, HttpMethod.Get, details)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Stranger, HttpMethod.Post, comments, new { comment = "As contributor" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Stranger, HttpMethod.Post, comments, CommentForm("As contributor"))).StatusCode);
         Assert.Single(events.Published, e => IsAddedEvent(e, _submittedId, Stranger, ContactPermission.Contributor));
 
         // the back-office sees the co-owners on the case, with their contact details and who added them
@@ -356,7 +356,7 @@ public class CaseCoOwnerTests : IAsyncDisposable
 
         // changing the permission of a co-owner is enforced at once too
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Administrator, HttpMethod.Put, $"{manage}/co-owners", asReader, BasicRoleNames.CasesAdministrator)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Post, comments, new { comment = "As reader" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Post, comments, CommentForm("As reader"))).StatusCode);
 
         // requests that break the rules are refused
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, Administrator, HttpMethod.Post, $"{manage}/co-owners", new { coOwner = new { userId = Owner } }, BasicRoleNames.CasesAdministrator)).StatusCode);
@@ -522,7 +522,6 @@ public class CaseCoOwnerTests : IAsyncDisposable
                 services.AddSingleton(new CaseSharedResourceService(Substitute.For<IStringLocalizerFactory>()));
                 services.AddTransient<ISchemaValidator, CasesJsonSchemaValidator>();
                 services.AddTransient<IMyCaseService, MyCaseService>();
-                services.AddSingleton(Substitute.For<ICaseAttachmentScanner>());
                 services.AddSingleton(Substitute.For<ICaseAttachmentScanService>());
                 services.AddTransient<IMyCaseMessageService, MyCaseMessageService>();
                 services.AddTransient<IAdminCaseService, AdminCaseService>();
@@ -546,16 +545,21 @@ public class CaseCoOwnerTests : IAsyncDisposable
             request.Headers.Add("X-Test-Role", role);
         }
         if (body is not null) {
-            request.Content = JsonContent.Create(body, options: Json);
+            request.Content = body as HttpContent ?? JsonContent.Create(body, options: Json);
         }
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }
+
+    private static MultipartFormDataContent CommentForm(string comment) => new() {
+        { new StringContent(comment), "comment" },
+        { new ByteArrayContent([1, 2, 3]) { Headers = { ContentType = new("image/png") } }, "file", "note.png" }
+    };
 
     private async Task<HttpResponseMessage> Upload(HttpClient client, string user, Guid caseId) {
         using var request = new HttpRequestMessage(HttpMethod.Post, $"/my/cases/{caseId}/attachments");
         request.Headers.Add("X-Test-User", user);
         var content = new MultipartFormDataContent();
-        content.Add(new ByteArrayContent([1, 2, 3]) { Headers = { ContentType = new("text/plain") } }, "file", "note.txt");
+        content.Add(new ByteArrayContent([1, 2, 3]) { Headers = { ContentType = new("image/png") } }, "file", "note.png");
         request.Content = content;
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }

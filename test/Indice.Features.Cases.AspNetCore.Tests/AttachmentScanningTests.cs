@@ -39,7 +39,7 @@ public class AttachmentScanningTests
     private static readonly byte[] Content = Encoding.UTF8.GetBytes("case document");
     private static readonly UserActor Owner = new() { Id = "owner", Name = "Owner", Email = "owner@example.test" };
 
-    private static ServiceProvider BuildServices(Action<AttachmentScanningOptions> configure, ICaseAttachmentScanner? scanner = null) {
+    private static ServiceProvider BuildServices(Action<AttachmentScanningOptions> configure) {
         var database = Guid.NewGuid().ToString();
         var services = new ServiceCollection()
             .AddDbContext<CasesDbContext>(builder => builder.UseInMemoryDatabase(database))
@@ -50,10 +50,6 @@ public class AttachmentScanningTests
         services.AddSingleton(Substitute.For<ICaseAuthorizationProvider>());
         services.AddSingleton(Substitute.For<IJsonTranslationService>());
         services.AddSingleton(new CaseSharedResourceService(Substitute.For<IStringLocalizerFactory>()));
-        // The in-process scanner is optional: a host that has none registers nothing.
-        if (scanner is not null) {
-            services.AddSingleton(scanner);
-        }
         services.AddTransient<ICaseAttachmentScanService, CaseAttachmentScanService>();
         services.AddTransient<IAdminCaseMessageService, AdminCaseMessageService>();
         services.AddTransient<IMyCaseMessageService, MyCaseMessageService>();
@@ -97,15 +93,13 @@ public class AttachmentScanningTests
 
     [Fact]
     public async Task Upload_is_pending_and_not_scanned_when_scanning_is_disabled() {
-        var scanner = Substitute.For<ICaseAttachmentScanner>();
-        await using var services = BuildServices(options => options.Enabled = false, scanner);
+        await using var services = BuildServices(options => options.Enabled = false);
         var (caseId, _) = await SeedCase(services.GetRequiredService<CasesDbContext>(), draft: true);
 
         var attachment = await Upload(services, caseId);
 
         Assert.Equal(AttachmentScanStatus.Pending, attachment.ScanStatus);
         Assert.Null(attachment.ScannedAt);
-        await scanner.DidNotReceive().Scan(Arg.Any<CaseAttachmentScanRequest>());
         var events = services.GetRequiredService<IPlatformEventService>();
         await events.Received(1).Publish(Arg.Is<IPlatformEvent>(e => e is CaseAttachmentAddedEvent &&
             ((CaseAttachmentAddedEvent)e).CaseId == caseId &&
@@ -121,7 +115,7 @@ public class AttachmentScanningTests
     }
 
     [Fact]
-    public async Task Upload_stays_pending_when_no_scanner_is_registered() {
+    public async Task Upload_stays_pending_until_the_scan_status_is_reported() {
         await using var services = BuildServices(options => options.Enabled = true);
         var (caseId, _) = await SeedCase(services.GetRequiredService<CasesDbContext>(), draft: true);
 
@@ -134,59 +128,6 @@ public class AttachmentScanningTests
             ((CaseAttachmentAddedEvent)e).AttachmentId == attachment.Id &&
             ((CaseAttachmentAddedEvent)e).ScanStatus == AttachmentScanStatus.Pending));
         await events.DidNotReceive().Publish(Arg.Is<IPlatformEvent>(e => e is CaseAttachmentScannedEvent));
-    }
-
-    [Fact]
-    public async Task Upload_takes_the_result_of_the_scanner() {
-        var scanner = Substitute.For<ICaseAttachmentScanner>();
-        CaseAttachmentScanRequest? request = null;
-        scanner.Scan(Arg.Do<CaseAttachmentScanRequest>(x => request = x))
-            .Returns(new CaseAttachmentScanResult { Status = AttachmentScanStatus.Unsafe, Description = "Eicar-Test-Signature" });
-        await using var services = BuildServices(options => options.Enabled = true, scanner);
-        var (caseId, _) = await SeedCase(services.GetRequiredService<CasesDbContext>(), draft: true);
-
-        var attachment = await Upload(services, caseId);
-
-        Assert.Equal(AttachmentScanStatus.Unsafe, attachment.ScanStatus);
-        Assert.Equal("Eicar-Test-Signature", attachment.ScanDescription);
-        Assert.NotNull(attachment.ScannedAt);
-        Assert.NotNull(request);
-        Assert.Equal(caseId, request.CaseId);
-        Assert.Equal(attachment.Id, request.AttachmentId);
-        Assert.Equal("document.txt", request.FileName);
-        Assert.Equal("text/plain", request.ContentType);
-        Assert.Equal(Content.Length, request.ContentLength);
-        Assert.Null(request.Path);
-        using var content = new MemoryStream();
-        await request.Content().CopyToAsync(content, TestContext.Current.CancellationToken);
-        Assert.Equal(Content, content.ToArray());
-        var scannerId = scanner.GetType().Name;
-        await services.GetRequiredService<IPlatformEventService>().Received(1).Publish(Arg.Is<IPlatformEvent>(e => e is CaseAttachmentScannedEvent &&
-            ((CaseAttachmentScannedEvent)e).CaseId == caseId &&
-            ((CaseAttachmentScannedEvent)e).AttachmentId == attachment.Id &&
-            ((CaseAttachmentScannedEvent)e).PreviousStatus == AttachmentScanStatus.Pending &&
-            ((CaseAttachmentScannedEvent)e).Status == AttachmentScanStatus.Unsafe &&
-            ((CaseAttachmentScannedEvent)e).Description == "Eicar-Test-Signature" &&
-            ((CaseAttachmentScannedEvent)e).ScannerId == scannerId));
-    }
-
-    [Fact]
-    public async Task Upload_succeeds_and_is_marked_failed_when_the_scanner_throws() {
-        var scanner = Substitute.For<ICaseAttachmentScanner>();
-        scanner.Scan(Arg.Any<CaseAttachmentScanRequest>()).Returns<Task<CaseAttachmentScanResult>>(_ => throw new TimeoutException("The scanner did not answer."));
-        await using var services = BuildServices(options => options.Enabled = true, scanner);
-        var (caseId, _) = await SeedCase(services.GetRequiredService<CasesDbContext>(), draft: true);
-
-        var attachment = await Upload(services, caseId);
-
-        Assert.Equal(AttachmentScanStatus.ScanFailed, attachment.ScanStatus);
-        Assert.Equal("The scanner did not answer.", attachment.ScanDescription);
-        Assert.NotNull(attachment.ScannedAt);
-        await services.GetRequiredService<IPlatformEventService>().Received(1).Publish(Arg.Is<IPlatformEvent>(e => e is CaseAttachmentScannedEvent &&
-            ((CaseAttachmentScannedEvent)e).AttachmentId == attachment.Id &&
-            ((CaseAttachmentScannedEvent)e).PreviousStatus == AttachmentScanStatus.Pending &&
-            ((CaseAttachmentScannedEvent)e).Status == AttachmentScanStatus.ScanFailed &&
-            ((CaseAttachmentScannedEvent)e).Description == "The scanner did not answer."));
     }
 
     [Fact]

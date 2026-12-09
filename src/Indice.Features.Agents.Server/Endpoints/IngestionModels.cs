@@ -21,3 +21,19 @@ public class DocumentIngestRequest
     /// <summary>Indicates whether the document is private and should not be exposed to unauthorized users.</summary>
     public bool? IsPrivate { get; set; }
 }
+
+/// <summary>A request to add a curated conversation starter.</summary>
+public class PromptSuggestionCreateRequest
+{
+    /// <summary>The prompt the user sends by picking the suggestion, at most 256 characters.</summary>
+    public string Text { get; set; } = string.Empty;
+    /// <summary>
+    /// The category path (e.g. <c>Acme/Faq</c>) of the conversations it is offered in: those grounded on that path or on one of its
+    /// ancestors. Leave it empty for a general purpose suggestion, offered in every conversation after the scoped ones.
+    /// </summary>
+    public string? Category { get; set; }
+    /// <summary>The language of the text (e.g. <c>el</c>), stored as its primary subtag; leave it empty when it suits every language.</summary>
+    public string? Language { get; set; }
+    /// <summary>The position among the other suggestions of its kind (scoped or general), ascending; defaults to 0.</summary>
+    public int? Order { get; set; }
+}

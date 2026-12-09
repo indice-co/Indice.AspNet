@@ -50,6 +50,10 @@ public static class CategoryPath
     public static IQueryable<DbChunk> WithinCategory(this IQueryable<DbChunk> chunks, string? scope) =>
         Normalize(scope) is { } path ? chunks.Where(IsWithin<DbChunk>(chunk => chunk.Document.Category, path)) : chunks;
 
+    /// <summary>Keeps the prompt suggestions within <paramref name="scope"/>; see <see cref="WithinCategory(IQueryable{DbDocument}, string?)"/>.</summary>
+    public static IQueryable<DbPromptSuggestion> WithinCategory(this IQueryable<DbPromptSuggestion> suggestions, string? scope) =>
+        Normalize(scope) is { } path ? suggestions.Where(IsWithin<DbPromptSuggestion>(suggestion => suggestion.Category, path)) : suggestions;
+
     private static Expression<Func<T, bool>> IsWithin<T>(Expression<Func<T, string?>> category, string path) {
         var nestedPrefix = path + Separator;
         Expression<Func<string?, bool>> isWithin = value => value == path || value!.StartsWith(nestedPrefix);

@@ -63,8 +63,10 @@ The knowledge agent answers from the documents you ingest, and shows where each 
 - **Strict grounding** — when the documents cannot support an answer, the assistant says so instead of improvising.
 - **Knowledge tree** — documents are filed under free-form category paths (e.g. `Acme/Faq`); a conversation grounded on a path
   (`?category=Acme` or the widget's `data-category`) searches only that branch, so several clients can share one knowledge base.
-- **Conversation starters** — a new chat offers questions from the FAQs of its branch, in the user's language, and "what can you
-  help me with?" is answered from an outline of the documents there. The same outline tells the assistant which questions are on topic.
+- **Conversation starters** — a new chat offers your curated suggestions for its branch first (managed next to ingestion, per
+  category and language, plus general ones shown everywhere), then questions from the FAQs of its branch, in the user's language,
+  and "what can you help me with?" is answered from an outline of the documents there. The same outline tells the assistant which
+  questions are on topic.
 - **Ingestion** — add your documents to the knowledge base; private ones are shown only to signed-in users.
 
 ### 🙋 Human in the loop

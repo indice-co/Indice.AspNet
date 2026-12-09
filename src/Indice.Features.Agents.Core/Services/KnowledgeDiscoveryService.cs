@@ -23,12 +23,18 @@ public class KnowledgeDiscoveryService : IKnowledgeDiscoveryService
     /// <inheritdoc/>
     public async Task<IReadOnlyList<string>> GetSuggestionsAsync(string? categoryScope, string? language = null, bool includePurposePrompt = true, CancellationToken cancellationToken = default) {
         language = LanguageCode.GetPrimary(language);
+        var scope = CategoryPath.Normalize(categoryScope);
         var purposePrompt = includePurposePrompt ? _options.GetPurposePrompt(language) : null;
-        var questionCount = _options.MaxSuggestions - (string.IsNullOrWhiteSpace(purposePrompt) ? 0 : 1);
-        var questions = questionCount > 0
-            ? await GetSampleQuestionsAsync(CategoryPath.Normalize(categoryScope), language, questionCount, cancellationToken)
+        var count = _options.MaxSuggestions - (string.IsNullOrWhiteSpace(purposePrompt) ? 0 : 1);
+        if (count <= 0) {
+            return ComposeSuggestions(purposePrompt, [], _options.GetFallbackPrompts(language), _options.MaxSuggestions);
+        }
+        var curated = await GetCuratedSuggestionsAsync(scope, language, count, cancellationToken);
+        // The questions of the knowledge base fill the slots the curated suggestions leave.
+        var questions = curated.Count < count
+            ? await GetSampleQuestionsAsync(scope, language, count, cancellationToken)
             : [];
-        return ComposeSuggestions(purposePrompt, questions, _options.GetFallbackPrompts(language), _options.MaxSuggestions);
+        return ComposeSuggestions(purposePrompt, [.. curated, .. questions], _options.GetFallbackPrompts(language), _options.MaxSuggestions);
     }
 
     /// <inheritdoc/>
@@ -52,6 +58,45 @@ public class KnowledgeDiscoveryService : IKnowledgeDiscoveryService
                 [.. documents.Take(maxDocuments).Select(d => new KnowledgeTopic(CategoryPath.GetRelative(d.Category, scope), d.Title))],
                 HasMore: documents.Count > maxDocuments);
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// The curated suggestions for <paramref name="scope"/>: those of the scope or nested under it, then the general ones (of no category);
+    /// only the general ones without a scope. In <paramref name="language"/> (or of no language) when there are any, otherwise in any
+    /// language.
+    /// </summary>
+    private Task<IReadOnlyList<string>> GetCuratedSuggestionsAsync(string? scope, string? language, int count, CancellationToken cancellationToken) {
+        var key = new CacheKey(nameof(GetCuratedSuggestionsAsync), scope?.ToUpperInvariant(), language, count, IncludePrivate: false);
+        return _cache.GetOrCreateAsync(key, async token => {
+            if (language is not null) {
+                var inLanguage = await QueryCuratedSuggestionsAsync(scope, language, count, token);
+                if (inLanguage.Count > 0) {
+                    return inLanguage;
+                }
+            }
+            return await QueryCuratedSuggestionsAsync(scope, language: null, count, token);
+        }, cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<string>> QueryCuratedSuggestionsAsync(string? scope, string? language, int count, CancellationToken cancellationToken) {
+        var suggestions = _db.Set<DbPromptSuggestion>().AsNoTracking();
+        suggestions = scope is null
+            ? suggestions.Where(s => s.Category == null)
+            : suggestions.WithinCategory(scope).Concat(suggestions.Where(s => s.Category == null));
+        if (language is not null) {
+            var regional = language + "-";
+            suggestions = suggestions.Where(s => s.Language == null || s.Language == language || s.Language.StartsWith(regional));
+        }
+        var texts = await suggestions
+            .OrderBy(s => s.Category == null)
+            .ThenBy(s => s.Order)
+            .ThenBy(s => s.CreatedAt)
+            .ThenBy(s => s.Id)
+            .Select(s => s.Text)
+            // Headroom for duplicates.
+            .Take(count * 2)
+            .ToListAsync(cancellationToken);
+        return [.. texts.Distinct(StringComparer.OrdinalIgnoreCase).Take(count)];
     }
 
     /// <summary>
@@ -97,14 +142,14 @@ public class KnowledgeDiscoveryService : IKnowledgeDiscoveryService
     private sealed record CacheKey(string Kind, string? Scope, string? Language, int Count, bool IncludePrivate);
 
     /// <summary>
-    /// The purpose prompt first (when set), then the <paramref name="questions"/>, or the <paramref name="fallbackPrompts"/> when there are
-    /// no questions; blanks and duplicates dropped, at most <paramref name="maxSuggestions"/>.
+    /// The purpose prompt first (when set), then the <paramref name="starters"/> (curated suggestions, then questions of the knowledge base),
+    /// or the <paramref name="fallbackPrompts"/> when there are no starters; blanks and duplicates dropped, at most <paramref name="maxSuggestions"/>.
     /// </summary>
-    public static IReadOnlyList<string> ComposeSuggestions(string? purposePrompt, IReadOnlyList<string> questions, IReadOnlyList<string> fallbackPrompts, int maxSuggestions) {
+    public static IReadOnlyList<string> ComposeSuggestions(string? purposePrompt, IReadOnlyList<string> starters, IReadOnlyList<string> fallbackPrompts, int maxSuggestions) {
         if (maxSuggestions <= 0) {
             return [];
         }
-        IEnumerable<string?> candidates = [purposePrompt, .. questions.Count > 0 ? questions : fallbackPrompts];
+        IEnumerable<string?> candidates = [purposePrompt, .. starters.Count > 0 ? starters : fallbackPrompts];
         return [.. candidates
             .Where(prompt => !string.IsNullOrWhiteSpace(prompt))
             .Select(prompt => prompt!.Trim())

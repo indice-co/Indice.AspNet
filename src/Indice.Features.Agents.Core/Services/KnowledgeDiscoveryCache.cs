@@ -7,7 +7,8 @@ namespace Indice.Features.Agents.Core.Services;
 /// <summary>
 /// Caches what <see cref="IKnowledgeDiscoveryService"/> reads from the knowledge base (per category scope and language) for
 /// <see cref="AgentsOptions.DiscoveryOptions.CacheDuration"/>, or until the knowledge base changes: <see cref="DocumentsService"/>
-/// calls <see cref="Invalidate"/> whenever it writes documents, and a custom <see cref="IDocumentsService"/> should do the same.
+/// and <see cref="PromptSuggestionsService"/> call <see cref="Invalidate"/> whenever they write, and custom implementations of
+/// <see cref="IDocumentsService"/> or <see cref="IPromptSuggestionsService"/> should do the same.
 /// </summary>
 /// <remarks>
 /// The cache is local to the process: on a farm, the other instances catch up when their entries expire. It is a memory cache of its own,
@@ -51,7 +52,7 @@ public sealed class KnowledgeDiscoveryCache : IDisposable
         return value;
     }
 
-    /// <summary>Evicts everything cached; call it whenever documents are added, replaced or removed.</summary>
+    /// <summary>Evicts everything cached; call it whenever documents or prompt suggestions are added, replaced or removed.</summary>
     public void Invalidate() => Interlocked.Exchange(ref _changes, new CancellationTokenSource()).Cancel();
 
     /// <inheritdoc />

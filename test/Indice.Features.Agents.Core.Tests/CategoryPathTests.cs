@@ -59,8 +59,35 @@ public class CategoryPathTests
     }
 
     [Fact]
-    public async Task GetSuggestionsAsync_QueriesPublicFaqQuestionsWithinTheScope() {
+    public async Task GetSuggestionsAsync_QueriesScopedThenGeneralCuratedSuggestionsFirst() {
         var capture = new CommandCapture();
+        await using var db = CreateDbContext(capture);
+        var service = new KnowledgeDiscoveryService(db, NewCache(), Options.Create(new AgentsOptions()));
+
+        await Assert.ThrowsAsync<CommandCapturedException>(() => service.GetSuggestionsAsync("Acme / Faq", cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Contains("[PromptSuggestion]", capture.Sql);
+        Assert.Contains("UNION ALL", capture.Sql);
+        Assert.Contains("[Category] IS NULL", capture.Sql);
+        AssertScopedByPath(capture, "Acme/Faq", "Acme/Faq/%");
+    }
+
+    [Fact]
+    public async Task GetSuggestionsAsync_WithoutScope_QueriesGeneralCuratedSuggestionsOnly() {
+        var capture = new CommandCapture();
+        await using var db = CreateDbContext(capture);
+        var service = new KnowledgeDiscoveryService(db, NewCache(), Options.Create(new AgentsOptions()));
+
+        await Assert.ThrowsAsync<CommandCapturedException>(() => service.GetSuggestionsAsync(null, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Contains("[PromptSuggestion]", capture.Sql);
+        Assert.Contains("[Category] IS NULL", capture.Sql);
+        Assert.DoesNotContain("LIKE", capture.Sql);
+    }
+
+    [Fact]
+    public async Task GetSuggestionsAsync_QueriesPublicFaqQuestionsWithinTheScope() {
+        var capture = new CommandCapture(skipping: "[PromptSuggestion]");
         await using var db = CreateDbContext(capture);
         var service = new KnowledgeDiscoveryService(db, NewCache(), Options.Create(new AgentsOptions()));
 
@@ -75,7 +102,7 @@ public class CategoryPathTests
 
     [Fact]
     public async Task GetSuggestionsAsync_WithLanguage_QueriesQuestionsInThatLanguageFirst() {
-        var capture = new CommandCapture();
+        var capture = new CommandCapture(skipping: "[PromptSuggestion]");
         await using var db = CreateDbContext(capture);
         var service = new KnowledgeDiscoveryService(db, NewCache(), Options.Create(new AgentsOptions()));
 
@@ -171,12 +198,18 @@ public class CategoryPathTests
 
     private sealed class CommandCapturedException : Exception;
 
-    private sealed class CommandCapture : DbCommandInterceptor, IDbConnectionInterceptor
+    /// <summary>
+    /// Captures the first command, or the first one whose text does not contain <paramref name="skipping"/>: those return no rows.
+    /// </summary>
+    private sealed class CommandCapture(string? skipping = null) : DbCommandInterceptor, IDbConnectionInterceptor
     {
         public string? Sql { get; private set; }
         public List<string?> Parameters { get; } = [];
 
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default) {
+            if (skipping is not null && command.CommandText.Contains(skipping)) {
+                return ValueTask.FromResult(InterceptionResult<DbDataReader>.SuppressWithResult(new System.Data.DataTable().CreateDataReader()));
+            }
             Sql = command.CommandText;
             Parameters.AddRange(command.Parameters.Cast<DbParameter>().Select(parameter => parameter.Value as string));
             throw new CommandCapturedException();

@@ -29,6 +29,9 @@ public class AgentsDbContext : DbContext
     /// <summary>Durable workflow checkpoint blobs, keyed per run (conversation).</summary>
     public DbSet<DbCheckpoint> Checkpoints => Set<DbCheckpoint>();
 
+    /// <summary>Curated conversation starters, per category and language.</summary>
+    public DbSet<DbPromptSuggestion> PromptSuggestions => Set<DbPromptSuggestion>();
+
     /// <inheritdoc/>
     protected override void OnModelCreating(ModelBuilder modelBuilder) {
         base.OnModelCreating(modelBuilder);

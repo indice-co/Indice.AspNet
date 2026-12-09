@@ -17,8 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added conversation starters driven by the knowledge base.
 - `GET {prefix}/my/chats/suggestions?category=Acme/Faq` returns the prompts offered on an empty chat
-  (`ChatSuggestions.Prompts`): the purpose prompt first, then questions of the public FAQ documents within the category, or the
-  fallback prompts when there are none; at most `Dex:Discovery:MaxSuggestions` (default 3). It is anonymous when
+  (`ChatSuggestions.Prompts`): the purpose prompt first, then the curated suggestions (see below), then questions of the public FAQ
+  documents within the category in the slots left, or the fallback prompts when there are neither; at most
+  `Dex:Discovery:MaxSuggestions` (default 3). It is anonymous when
   `AllowAnonymousChatCreation` is on. The Dex app shows these instead of its hard-coded starters, which are gone.
 - Starters are in the language of the request's UI culture (`CultureInfo.CurrentUICulture`), as resolved by the host's request
   localization middleware (`UseRequestLocalization`); without it, in the server's culture. Languages are matched by their primary
@@ -34,6 +35,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (default 1000), so that requests for arbitrary categories cannot grow it without bound.
   `DocumentsService` evicts it whenever it ingests or clears documents, on the instance that does so; a custom `IDocumentsService`
   should call `KnowledgeDiscoveryCache.Invalidate()` after its writes. `DocumentsService` takes the cache as a new constructor argument.
+
+### Added curated conversation starters (prompt suggestions).
+- Suggestions are stored in the new table `dex.PromptSuggestion` (see the breaking change below), so that demos and clients get
+  predictable starters even when their knowledge base has few or unclear FAQ questions. Each has a `Text` (max 256 characters), an
+  optional `Category` path, an optional `Language` (stored as its primary subtag) and an `Order`.
+- Managed on the documents (ingestion) endpoint group, with its authorization:
+  - `GET {prefix}/documents/suggestions?category=&language=&search=&page=&size=` lists them (`category` keeps that path and the ones
+    nested under it);
+  - `POST {prefix}/documents/suggestions` adds one (`{ "text", "category", "language", "order" }`);
+  - `DELETE {prefix}/documents/suggestions/{suggestionId}` removes one.
+- Which are offered in a conversation grounded on a category:
+  - the suggestions of that category or nested under it first, then the general ones (of no category), each group by `Order`;
+    the suggestions of an ancestor category are not offered, as its documents are out of the conversation's reach;
+  - without a category, the general ones only;
+  - in the user's language or of no language when there are any, otherwise in any language;
+  - the questions of the FAQ documents fill the slots left; the fallback prompts are offered only when there are neither.
+- They are also offered after the assistant describes itself (the purpose answer).
+- New `IPromptSuggestionsService` (`PromptSuggestionsService`, registered by `AddIngestionFeature`). Adding or removing a suggestion
+  evicts the `KnowledgeDiscoveryCache`; a custom implementation should call `KnowledgeDiscoveryCache.Invalidate()` after its writes.
+- `KnowledgeDiscoveryService.ComposeSuggestions` takes the curated suggestions and the FAQ questions together as `starters`.
 
 ### Changed questions about the assistant itself.
 - The intent classifier labels them with `Intent.Type` `"purpose"` (`Intent.PurposeType`, `Intent.IsPurpose`), which routes them to
@@ -116,3 +137,23 @@ GO
 ```
 - Existing data needs no change. Documents ingested with plain categories (e.g. `faq`) keep them; re-ingest them under a path
   (e.g. `Acme/Faq`) to scope them to a client.
+
+### Breaking: new table `dex.PromptSuggestion`.
+> **Action required: create the table before deploying this version.** The conversation starters (`my/chats/suggestions`) and the
+> purpose answer read it, so they fail until it exists. `EnsureCreated` does not add tables to an existing database: add a
+> migration for `AgentsDbContext` in the integrator project, or create it:
+```sql
+-- SQL Server
+CREATE TABLE [dex].[PromptSuggestion] (
+    [Id] UNIQUEIDENTIFIER NOT NULL,
+    [Text] NVARCHAR(256) NOT NULL,
+    [Category] NVARCHAR(256) NULL,
+    [Language] NVARCHAR(16) NULL,
+    [Order] INT NOT NULL CONSTRAINT [DF_PromptSuggestion_Order] DEFAULT 0,
+    [CreatedAt] DATETIMEOFFSET NOT NULL,
+    CONSTRAINT [PK_PromptSuggestion] PRIMARY KEY ([Id])
+);
+GO
+CREATE INDEX [IX_PromptSuggestion_Category_Language] ON [dex].[PromptSuggestion] ([Category], [Language]);
+GO
+```

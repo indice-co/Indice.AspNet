@@ -9,9 +9,12 @@ namespace Indice.Features.Agents.Core.Services;
 public interface IKnowledgeDiscoveryService
 {
     /// <summary>
-    /// Conversation starters for the knowledge base within <paramref name="categoryScope"/>: the purpose prompt first (when
-    /// <paramref name="includePurposePrompt"/>), then questions of its FAQ documents, or the configured fallback prompts when it has none.
-    /// The prompts and questions are in <paramref name="language"/> when there are any in it.
+    /// Conversation starters for the knowledge base within <paramref name="categoryScope"/>, at most
+    /// <see cref="AgentsOptions.DiscoveryOptions.MaxSuggestions"/>: the purpose prompt first (when <paramref name="includePurposePrompt"/>),
+    /// then the curated suggestions (see <see cref="IPromptSuggestionsService"/>) of the scope or nested under it, then the general ones
+    /// (of no category; the only ones without a scope), then questions of its FAQ documents in the slots left, or the configured fallback
+    /// prompts when there are neither suggestions nor questions. The suggestions and questions are in <paramref name="language"/> when
+    /// there are any in it.
     /// </summary>
     /// <param name="categoryScope">The category path the conversation is grounded on; <c>null</c> for the whole knowledge base.</param>
     /// <param name="language">The language of the user, matched by its primary subtag; <c>null</c> when unknown.</param>

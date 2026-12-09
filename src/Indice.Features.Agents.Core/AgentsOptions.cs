@@ -188,9 +188,9 @@ public class AgentsOptions
     }
 
     /// <summary>
-    /// Conversation starters offered on a new conversation and after the assistant describes itself. They come from the knowledge base
-    /// the conversation is grounded on: the questions of its FAQ documents, which it is sure to answer, in the user's language when
-    /// there are any in it.
+    /// Conversation starters offered on a new conversation and after the assistant describes itself: the curated suggestions of the
+    /// category the conversation is grounded on (see <see cref="Services.IPromptSuggestionsService"/>), then the questions of its FAQ
+    /// documents, which it is sure to answer, in the user's language when there are any in it.
     /// </summary>
     public class DiscoveryOptions
     {
@@ -206,7 +206,7 @@ public class AgentsOptions
             ["es"] = "¿En qué puedes ayudarme?",
         };
 
-        /// <summary>Starters offered when the knowledge base the conversation is grounded on holds no FAQ questions, per language code.</summary>
+        /// <summary>Starters offered when there are neither curated suggestions nor FAQ questions for the conversation, per language code.</summary>
         public Dictionary<string, List<string>> FallbackPrompts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>The language of <see cref="PurposePrompts"/> and <see cref="FallbackPrompts"/> when the user's is unknown or has none.</summary>
@@ -223,7 +223,7 @@ public class AgentsOptions
 
         /// <summary>
         /// How long the starters and outlines are cached per category scope and language; <see cref="TimeSpan.Zero"/> turns the cache off.
-        /// Ingesting or clearing documents evicts them at once on the instance that does it.
+        /// Ingesting or clearing documents, and adding or removing suggestions, evicts them at once on the instance that does it.
         /// </summary>
         public TimeSpan CacheDuration { get; set; } = TimeSpan.FromMinutes(5);
 

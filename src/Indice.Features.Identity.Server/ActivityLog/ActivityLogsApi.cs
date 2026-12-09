@@ -71,6 +71,7 @@ public static class ActivityLogsApi
                 From = filter.From,
                 To = filter.To,
                 ApplicationId = filter.ApplicationId,
+                Severity = filter.Severity,
                 Subject = currentUser.FindSubjectId()
             });
             return Results.Ok(activityLogs);

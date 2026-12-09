@@ -68,9 +68,10 @@ export interface IIdentityApiService {
      * @param from (optional) 
      * @param to (optional) 
      * @param applicationId (optional) 
+     * @param severity (optional) 
      * @return OK
      */
-    getActivityLogs(page?: number | null | undefined, size?: number | null | undefined, sort?: string | null | undefined, search?: string | null | undefined, subject?: string | null | undefined, sessionId?: string | null | undefined, markForReview?: boolean | null | undefined, succeeded?: boolean | null | undefined, actionName?: string | null | undefined, resourceId?: string | null | undefined, resourceType?: string | null | undefined, category?: string | null | undefined, subjectFilterMode?: SubjectFilterMode | undefined, from?: Date | undefined, to?: Date | undefined, applicationId?: string | null | undefined): Observable<ActivityLogEntryResultSet>;
+    getActivityLogs(page?: number | null | undefined, size?: number | null | undefined, sort?: string | null | undefined, search?: string | null | undefined, subject?: string | null | undefined, sessionId?: string | null | undefined, markForReview?: boolean | null | undefined, succeeded?: boolean | null | undefined, actionName?: string | null | undefined, resourceId?: string | null | undefined, resourceType?: string | null | undefined, category?: string | null | undefined, subjectFilterMode?: SubjectFilterMode | undefined, from?: Date | undefined, to?: Date | undefined, applicationId?: string | null | undefined, severity?: ActivityLogSeverity | undefined): Observable<ActivityLogEntryResultSet>;
     /**
      * Patches the specified log entry by updating the properties given in the request.
      * @return No Content
@@ -434,9 +435,10 @@ export interface IIdentityApiService {
      * @param from (optional) 
      * @param to (optional) 
      * @param applicationId (optional) 
+     * @param severity (optional) 
      * @return OK
      */
-    getMyActivityLogs(page?: number | null | undefined, size?: number | null | undefined, sort?: string | null | undefined, search?: string | null | undefined, from?: Date | undefined, to?: Date | undefined, applicationId?: string | null | undefined): Observable<ActivityLogEntryResultSet>;
+    getMyActivityLogs(page?: number | null | undefined, size?: number | null | undefined, sort?: string | null | undefined, search?: string | null | undefined, from?: Date | undefined, to?: Date | undefined, applicationId?: string | null | undefined, severity?: ActivityLogSeverity | undefined): Observable<ActivityLogEntryResultSet>;
     /**
      * Returns a list of registered user devices.
      * @param page (optional) The current page of the list. Default is 1.
@@ -1486,9 +1488,10 @@ export class IdentityApiService implements IIdentityApiService {
      * @param from (optional) 
      * @param to (optional) 
      * @param applicationId (optional) 
+     * @param severity (optional) 
      * @return OK
      */
-    getActivityLogs(page?: number | null | undefined, size?: number | null | undefined, sort?: string | null | undefined, search?: string | null | undefined, subject?: string | null | undefined, sessionId?: string | null | undefined, markForReview?: boolean | null | undefined, succeeded?: boolean | null | undefined, actionName?: string | null | undefined, resourceId?: string | null | undefined, resourceType?: string | null | undefined, category?: string | null | undefined, subjectFilterMode?: SubjectFilterMode | undefined, from?: Date | undefined, to?: Date | undefined, applicationId?: string | null | undefined): Observable<ActivityLogEntryResultSet> {
+    getActivityLogs(page?: number | null | undefined, size?: number | null | undefined, sort?: string | null | undefined, search?: string | null | undefined, subject?: string | null | undefined, sessionId?: string | null | undefined, markForReview?: boolean | null | undefined, succeeded?: boolean | null | undefined, actionName?: string | null | undefined, resourceId?: string | null | undefined, resourceType?: string | null | undefined, category?: string | null | undefined, subjectFilterMode?: SubjectFilterMode | undefined, from?: Date | undefined, to?: Date | undefined, applicationId?: string | null | undefined, severity?: ActivityLogSeverity | undefined): Observable<ActivityLogEntryResultSet> {
         let url_ = this.baseUrl + "/api/activity-logs?";
         if (page !== undefined && page !== null)
             url_ += "Page=" + encodeURIComponent("" + page) + "&";
@@ -1528,6 +1531,10 @@ export class IdentityApiService implements IIdentityApiService {
             url_ += "To=" + encodeURIComponent(to ? "" + to.toISOString() : "") + "&";
         if (applicationId !== undefined && applicationId !== null)
             url_ += "ApplicationId=" + encodeURIComponent("" + applicationId) + "&";
+        if (severity === null)
+            throw new globalThis.Error("The parameter 'severity' cannot be null.");
+        else if (severity !== undefined)
+            url_ += "Severity=" + encodeURIComponent("" + severity) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_ : any = {
@@ -6520,9 +6527,10 @@ export class IdentityApiService implements IIdentityApiService {
      * @param from (optional) 
      * @param to (optional) 
      * @param applicationId (optional) 
+     * @param severity (optional) 
      * @return OK
      */
-    getMyActivityLogs(page?: number | null | undefined, size?: number | null | undefined, sort?: string | null | undefined, search?: string | null | undefined, from?: Date | undefined, to?: Date | undefined, applicationId?: string | null | undefined): Observable<ActivityLogEntryResultSet> {
+    getMyActivityLogs(page?: number | null | undefined, size?: number | null | undefined, sort?: string | null | undefined, search?: string | null | undefined, from?: Date | undefined, to?: Date | undefined, applicationId?: string | null | undefined, severity?: ActivityLogSeverity | undefined): Observable<ActivityLogEntryResultSet> {
         let url_ = this.baseUrl + "/api/my/activity-logs?";
         if (page !== undefined && page !== null)
             url_ += "Page=" + encodeURIComponent("" + page) + "&";
@@ -6542,6 +6550,10 @@ export class IdentityApiService implements IIdentityApiService {
             url_ += "To=" + encodeURIComponent(to ? "" + to.toISOString() : "") + "&";
         if (applicationId !== undefined && applicationId !== null)
             url_ += "ApplicationId=" + encodeURIComponent("" + applicationId) + "&";
+        if (severity === null)
+            throw new globalThis.Error("The parameter 'severity' cannot be null.");
+        else if (severity !== undefined)
+            url_ += "Severity=" + encodeURIComponent("" + severity) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_ : any = {
@@ -13397,6 +13409,7 @@ export class ActivityLogEntry implements IActivityLogEntry {
     createdAt?: Date;
     actionName?: string | undefined;
     eventType?: string;
+    severity?: ActivityLogSeverity;
     category?: string | undefined;
     applicationId?: string | undefined;
     applicationName?: string | undefined;
@@ -13433,6 +13446,7 @@ export class ActivityLogEntry implements IActivityLogEntry {
             this.createdAt = _data["createdAt"] ? new Date(_data["createdAt"].toString()) : undefined as any;
             this.actionName = _data["actionName"];
             this.eventType = _data["eventType"];
+            this.severity = _data["severity"];
             this.category = _data["category"];
             this.applicationId = _data["applicationId"];
             this.applicationName = _data["applicationName"];
@@ -13469,6 +13483,7 @@ export class ActivityLogEntry implements IActivityLogEntry {
         data["createdAt"] = this.createdAt ? this.createdAt.toISOString() : undefined as any;
         data["actionName"] = this.actionName;
         data["eventType"] = this.eventType;
+        data["severity"] = this.severity;
         data["category"] = this.category;
         data["applicationId"] = this.applicationId;
         data["applicationName"] = this.applicationName;
@@ -13498,6 +13513,7 @@ export interface IActivityLogEntry {
     createdAt?: Date;
     actionName?: string | undefined;
     eventType?: string;
+    severity?: ActivityLogSeverity;
     category?: string | undefined;
     applicationId?: string | undefined;
     applicationName?: string | undefined;
@@ -21001,6 +21017,12 @@ export class ValidateUserNameRequest implements IValidateUserNameRequest {
 
 export interface IValidateUserNameRequest {
     userName: string;
+}
+
+export enum ActivityLogSeverity {
+    Low = "Low",
+    Medium = "Medium",
+    High = "High",
 }
 
 export interface FileResponse {

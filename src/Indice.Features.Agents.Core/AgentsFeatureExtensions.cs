@@ -8,6 +8,7 @@ using Indice.Features.Agents.Core.Data;
 using Indice.Features.Agents.Core.Extensions;
 using Indice.Features.Agents.Core.Models;
 using Indice.Features.Agents.Core.Services;
+using Indice.Features.Agents.Core.Tools;
 using Indice.Features.Agents.Core.Workflows;
 using Indice.Features.Agents.Core.Workflows.Cards;
 using Indice.Features.Agents.Core.Workflows.Demo;
@@ -162,11 +163,18 @@ public static class AgentsFeatureExtensions
                 var outOfScopeReply = sp.GetRequiredService<OutOfScopeResponder>();
                 var purposeResponder = sp.GetRequiredService<PurposeResponder>();
 
+                // A question that a tool of the agent answers on its own needs no context: it skips rewrite, retrieval
+                // and rerank and reaches the composer with no candidates.
+                Func<IntentOutput, RerankOutput> withoutContext = output => new RerankOutput(output.Intent, []);
+                var skipRetrieval = withoutContext.BindAsExecutor("SkipRetrieval");
+
                 var builder = new WorkflowBuilder(intent);
                 builder.AddSwitch(intent, sw => sw
                     .AddCase<IntentOutput>(env => env!.Intent.Category == "purpose_of_agent", purposeResponder)
+                    .AddCase<IntentOutput>(env => env!.Intent.IsInScope && env.Intent.Tool is not null, skipRetrieval)
                     .AddCase<IntentOutput>(env => env!.Intent.IsInScope, rewrite)
                     .WithDefault(outOfScopeReply));
+                builder.AddEdge(skipRetrieval, compose);
                 builder.AddEdge(rewrite, retrieve);
                 builder.AddEdge(retrieve, rerank);
                 builder.AddEdge(rerank, compose);
@@ -197,6 +205,42 @@ public static class AgentsFeatureExtensions
             (sp, key) => {
                 return DemoWorkflow.CreateDemoWorkflow(sp);
             });
+        return services;
+    }
+
+    /// <summary>
+    /// Gives the <c>knowledge</c> agent the ready-made <see cref="WeatherTool"/> (<c>get_weather</c>, current weather of a
+    /// city from WeatherAPI.com), with <see cref="AgentsConstants.ClientFunctions.ShowWeather"/> as the client function that
+    /// draws its result in the chat. Off unless called: the tool makes outbound calls to a public API and needs an API
+    /// key, read from <c>Dex:Weather:ApiKey</c> (see <see cref="WeatherToolOptions"/>). Without a key the host fails at startup.
+    /// </summary>
+    /// <remarks>
+    /// A tool reaches an agent through its registration: an <see cref="AITool"/> under the agent's name as service key.
+    /// A host adds its own tools the same way; <see cref="AgentsConstants.ToolProperties.ClientFunction"/> in the tool's
+    /// additional properties names the client function that shows the result, if any.
+    /// </remarks>
+    /// <param name="services">The service collection to add the tool to.</param>
+    /// <param name="configureOptions">Changes the settings read from configuration.</param>
+    /// <returns>The updated service collection.</returns>
+    public static IServiceCollection AddWeatherTool(this IServiceCollection services, Action<WeatherToolOptions>? configureOptions = null) {
+        var optionsBuilder = services.AddOptions<WeatherToolOptions>().BindConfiguration("Dex:Weather");
+        if (configureOptions is not null) {
+            optionsBuilder.Configure(configureOptions);
+        }
+        optionsBuilder.Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey), "The weather tool needs a WeatherAPI.com API key: set 'Dex:Weather:ApiKey'.")
+                      .ValidateOnStart();
+        // The answer waits on this call, so it gives up early when the service does not respond.
+        services.AddHttpClient(nameof(WeatherTool), (sp, client) => {
+            client.BaseAddress = new Uri(sp.GetRequiredService<IOptions<WeatherToolOptions>>().Value.Endpoint.TrimEnd('/') + "/");
+            client.Timeout = TimeSpan.FromSeconds(5);
+        });
+        services.TryAddSingleton<WeatherTool>();
+        services.AddKeyedSingleton<AITool>(AgentsConstants.AgentNames.Knowledge, (sp, key) => AIFunctionFactory.Create(
+            sp.GetRequiredService<WeatherTool>().GetWeatherAsync,
+            new AIFunctionFactoryOptions {
+                Name = WeatherTool.Name,
+                AdditionalProperties = new Dictionary<string, object?> { [AgentsConstants.ToolProperties.ClientFunction] = AgentsConstants.ClientFunctions.ShowWeather }
+            }));
         return services;
     }
 

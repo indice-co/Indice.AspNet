@@ -24,6 +24,8 @@ using Indice.Features.Identity.Core.Events;
 using Indice.Features.Identity.Core.Events.Models;
 using Indice.Features.Identity.Core.Extensions;
 using Indice.Features.Identity.Core.Models;
+
+using Indice.Features.Identity.Server.ActivityLog;
 using Indice.Features.Identity.Server.Manager.Models;
 using Indice.Serialization;
 using Indice.Types;
@@ -397,7 +399,7 @@ internal static class ClientHandlers
         return TypedResults.NoContent();
     }
 
-    internal static async Task<Results<Ok<SecretInfo>, NotFound, ValidationProblem>> AddClientSecret(ExtendedConfigurationDbContext configurationDbContext, string clientId, CreateSecretRequest request) {
+    internal static async Task<Results<Ok<SecretInfo>, NotFound, ValidationProblem>> AddClientSecret(ExtendedConfigurationDbContext configurationDbContext, string clientId, CreateSecretRequest request, IPlatformEventService platformEvents) {
         var client = await configurationDbContext.Clients.SingleOrDefaultAsync(x => x.ClientId == clientId);
         if (client is null) {
             return TypedResults.NotFound();
@@ -411,6 +413,7 @@ internal static class ClientHandlers
         };
         client.ClientSecrets = [newSecret];
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ClientSecretAddedEvent(clientId));
         return TypedResults.Ok(new SecretInfo {
             Id = newSecret.Id,
             Description = newSecret.Description,
@@ -420,7 +423,7 @@ internal static class ClientHandlers
         });
     }
 
-    internal static async Task<Results<Ok<SecretInfo>, NotFound, ValidationProblem>> UploadCertificate(ExtendedConfigurationDbContext configurationDbContext, string clientId, CertificateUploadRequest request) {
+    internal static async Task<Results<Ok<SecretInfo>, NotFound, ValidationProblem>> UploadCertificate(ExtendedConfigurationDbContext configurationDbContext, string clientId, CertificateUploadRequest request, IPlatformEventService platformEvents) {
         if (request?.File == null) {
             return TypedResults.ValidationProblem(ValidationErrors.AddError("file", "Please upload a certificate."));
         }
@@ -441,6 +444,7 @@ internal static class ClientHandlers
         };
         client.ClientSecrets = [newSecret];
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ClientSecretAddedEvent(clientId));
         return TypedResults.Ok(new SecretInfo {
             Id = newSecret.Id,
             Description = newSecret.Description,
@@ -511,7 +515,7 @@ internal static class ClientHandlers
         return TypedResults.File(certificateBytes, contentType: "application/x-x509-user-cert", fileDownloadName: $"{client.ClientId}.cer");
     }
 
-    internal static async Task<Results<NoContent, NotFound, ValidationProblem>> DeleteClientSecret(ExtendedConfigurationDbContext configurationDbContext, string clientId, int secretId) {
+    internal static async Task<Results<NoContent, NotFound, ValidationProblem>> DeleteClientSecret(ExtendedConfigurationDbContext configurationDbContext, string clientId, int secretId, IPlatformEventService platformEvents) {
         var client = await configurationDbContext.Clients.Include(x => x.ClientSecrets).SingleOrDefaultAsync(x => x.ClientId == clientId);
         if (client == null) {
             return TypedResults.NotFound();
@@ -523,6 +527,7 @@ internal static class ClientHandlers
         }
         client.ClientSecrets.Remove(secretToRemove);
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ClientSecretDeletedEvent(clientId));
         return TypedResults.NoContent();
     }
 
@@ -564,7 +569,7 @@ internal static class ClientHandlers
 
     internal static async Task<Results<NoContent, ValidationProblem>> CreateOrUpdateClientTheme(
         ExtendedConfigurationDbContext configurationDbContext,
-        string clientId, ClientThemeConfigRequest request) {
+        string clientId, ClientThemeConfigRequest request, IPlatformEventService platformEvents) {
         var client = await configurationDbContext
             .Clients
             .Include(x => x.Properties)
@@ -586,6 +591,7 @@ internal static class ClientHandlers
             themeConfig.Value = themeConfigValue;
         }
         await configurationDbContext.SaveChangesAsync();
+        await platformEvents.Publish(new ClientThemeUpdatedEvent(clientId));
         return TypedResults.NoContent();
     }
 

@@ -73,7 +73,7 @@ import { MFA_POLICIES, PASSWORD_EXPIRATION_POLICIES, claimValueValidators, passw
                   <option value="">{{ 'Users.Details.NotSet' | translate }}</option>
                   @for (policy of passwordPolicies; track policy.value) { <option [value]="policy.value">{{ policy.label | translate }}</option> }
                 </select>
-                <p class="label">
+                <p class="label whitespace-normal">
                   {{ user.passwordExpirationDate
                     ? ((user.passwordIsTemporary ? 'Users.Details.TemporaryPasswordValidUntil' : 'Users.Details.CurrentPasswordExpires') | translate: { date: (user.passwordExpirationDate | date: 'medium') })
                     : ('Users.Details.PasswordNeverExpires' | translate) }}

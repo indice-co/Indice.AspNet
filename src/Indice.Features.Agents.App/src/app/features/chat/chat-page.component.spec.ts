@@ -223,6 +223,25 @@ describe('ChatPageComponent deep link startup', () => {
     expect(creates[1].body.topic).toEqual({ referenceId: 'order-7', referenceType: 'order' });
   });
 
+  it('clears a failed start when the visitor asks for a new chat, and starts nothing by itself', async () => {
+    respond = () => new Response('', { status: 503 });
+
+    await open(DEEP_LINK);
+    await until(() => !!page().querySelector('[role="alert"]'), 'failure shown');
+    expect(activeId()).withContext('failed before the start frame').toBeNull();
+
+    const newChat = Array.from(document.querySelectorAll('app-sidebar button')).find(
+      (button) => button.textContent?.trim() === 'New chat' || button.getAttribute('aria-label') === 'New chat',
+    ) as HTMLButtonElement | undefined;
+    expect(newChat).withContext('the rail offers a new chat').toBeDefined();
+    newChat!.click();
+
+    await until(() => !page().querySelector('[role="alert"]'), 'failure cleared');
+    await until(() => page().textContent!.includes('What can I help with?'), 'empty chat shown');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(creates.length).withContext('no second start').toBe(1);
+  });
+
   it('starts nothing for a link without a reference', async () => {
     await open('/?uitheme=acme');
     await harness.fixture.whenStable();

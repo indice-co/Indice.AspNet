@@ -28,6 +28,11 @@ export class ConversationsStore {
   readonly loading = signal(false);
   /** The open conversation, or `null` for an unsent new chat. */
   readonly activeId = signal<string | null>(null);
+  /**
+   * Bumped by every `startNew`. A new chat asked for while none is open leaves `activeId` at `null`, so the chat page
+   * watches this too, to reset its surface (a failed start, a pending deep-link start) even then.
+   */
+  readonly newChatGeneration = signal(0);
   /** Last list-level failure (a delete that the server rejected); the rail shows and clears it. */
   readonly error = signal<string | null>(null);
 
@@ -46,7 +51,9 @@ export class ConversationsStore {
     this.guest.cleared$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.cancelRefresh();
       this.sessions.set([]);
-      this.startNew();
+      // Not a new chat the visitor asked for: a create in flight may have just dropped a dead guest and be retrying
+      // anonymously, and the chat page must not reset under it.
+      this.activeId.set(null);
     });
   }
 
@@ -75,6 +82,7 @@ export class ConversationsStore {
   /** Start an unsent chat: no conversation is open until the first turn creates one. */
   startNew(): void {
     this.activeId.set(null);
+    this.newChatGeneration.update((generation) => generation + 1);
   }
 
   /**

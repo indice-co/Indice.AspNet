@@ -108,23 +108,29 @@ export class ChatPageComponent {
   private threadSub?: Subscription;
   /** The conversation whose thread is on screen — `null` for an unsent new chat. */
   private loadedId: string | null = null;
+  /** The store's `newChatGeneration` this page last acted on — a newer one is a new chat even when no id changed. */
+  private loadedGeneration = this.store.newChatGeneration();
 
   constructor() {
     this.destroyRef.onDestroy(() => (this.destroyed = true));
     let firstRun = true;
     effect(() => {
       const id = this.store.activeId();
-      if (id === this.loadedId) {
+      const generation = this.store.newChatGeneration();
+      if (id === this.loadedId && generation === this.loadedGeneration) {
         // Already on screen, or a session this page just streamed into existence.
         firstRun = false;
         return;
       }
       if (!firstRun) {
-        // The visitor opened another conversation or a new chat: the deep link no longer starts one by itself.
+        // The visitor opened another conversation or a new chat: the deep link no longer starts one by itself, and a
+        // failed start is no longer theirs to retry.
         this.autostartArmed = false;
+        this.startupReference = null;
       }
       firstRun = false;
       this.loadedId = id;
+      this.loadedGeneration = generation;
       if (id) {
         this.loadThread(id);
       } else {
@@ -233,9 +239,10 @@ export class ChatPageComponent {
       return;
     }
     if (this.store.activeId()) {
-      // Claim the change first, so the effect neither reloads nor resets what is started below.
+      // Claim the change, so the effect neither reloads nor resets what is started below.
       this.loadedId = null;
       this.store.startNew();
+      this.loadedGeneration = this.store.newChatGeneration();
     }
     this.resetThread();
     this.externalReference.set(reference);

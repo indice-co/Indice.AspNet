@@ -62,7 +62,9 @@ The knowledge agent answers from the documents you ingest, and shows where each 
 - **Citations** — each answer lists its sources, with a link to the original document.
 - **Strict grounding** — when the documents cannot support an answer, the assistant says so instead of improvising.
 - **Knowledge tree** — documents are filed under free-form category paths (e.g. `Acme/Faq`); a conversation grounded on a path
-  (`?category=Acme` or the widget's `data-category`) searches only that branch, so several clients can share one knowledge base.
+  (`?category=Acme` or the widget's `data-category`) scopes retrieval to that branch. This is a caller-controlled retrieval
+  filter, not an authorization or tenant-isolation boundary: callers can change or omit the category, and an empty scope searches
+  the whole knowledge base. Deployments requiring tenant isolation must enforce each caller's authorized category server-side.
 - **Conversation starters** — a new chat offers your curated suggestions for its branch first (managed next to ingestion, per
   category and language, plus general ones shown everywhere), then questions from the FAQs of its branch, in the user's language,
   and "what can you help me with?" is answered from an outline of the documents there. The same outline tells the assistant which

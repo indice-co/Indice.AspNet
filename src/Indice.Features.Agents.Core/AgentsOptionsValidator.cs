@@ -23,12 +23,18 @@ public sealed class AgentsOptionsValidator : IValidateOptions<AgentsOptions>
             failures.Add("Dex:AzureOpenAI:Deployments:Fast must be configured.");
         if (string.IsNullOrWhiteSpace(options.AzureOpenAI.Deployments.Embedding))
             failures.Add("Dex:AzureOpenAI:Deployments:Embedding must be configured.");
-        if (options.Taxonomy.Categories.Count == 0 || options.Taxonomy.Categories.Any(string.IsNullOrWhiteSpace))
-            failures.Add("Dex:Taxonomy:Categories must contain at least one non-empty string.");
         if (options.Taxonomy.Languages.Count == 0 || options.Taxonomy.Languages.Any(string.IsNullOrWhiteSpace))
             failures.Add("Dex:Taxonomy:Languages must contain at least one non-empty string.");
         if (options.Retrieval.RerankSnippetLength <= 0)
             failures.Add("Dex:Retrieval:RerankSnippetLength must be positive.");
+        if (options.Discovery.MaxSuggestions < 0)
+            failures.Add("Dex:Discovery:MaxSuggestions must not be negative.");
+        if (options.Discovery.MaxOutlineDocuments <= 0)
+            failures.Add("Dex:Discovery:MaxOutlineDocuments must be positive.");
+        if (options.Discovery.CacheDuration < TimeSpan.Zero)
+            failures.Add("Dex:Discovery:CacheDuration must not be negative.");
+        if (options.Discovery.MaxCacheEntries <= 0)
+            failures.Add("Dex:Discovery:MaxCacheEntries must be positive.");
         if (string.IsNullOrWhiteSpace(options.Routing.DefaultAgent))
             failures.Add("Dex:Routing:DefaultAgent must be configured (e.g. \"auto\").");
         if (options.SystemOne.Enabled && options.SystemOne.MinConfidence is <= 0 or > 1)

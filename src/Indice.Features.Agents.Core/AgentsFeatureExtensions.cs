@@ -95,6 +95,8 @@ public static class AgentsFeatureExtensions
         services.TryAddTransient<UserClaimsAIContextProvider>();
         services.TryAddSingleton<AgentIdentityAIContextProvider>();
         services.TryAddTransient<IConversationStore, ConversationStore>();
+        services.TryAddSingleton<KnowledgeDiscoveryCache>();
+        services.TryAddTransient<IKnowledgeDiscoveryService, KnowledgeDiscoveryService>();
         services.TryAddScoped<PersistedCheckpointStore>();
         services.TryAddScoped(sp => CheckpointManager.CreateJson(sp.GetRequiredService<PersistedCheckpointStore>()));
         services.TryAddTransient<IUsageGuardService, UsageGuardService>();
@@ -170,7 +172,7 @@ public static class AgentsFeatureExtensions
 
                 var builder = new WorkflowBuilder(intent);
                 builder.AddSwitch(intent, sw => sw
-                    .AddCase<IntentOutput>(env => env!.Intent.Category == "purpose_of_agent", purposeResponder)
+                    .AddCase<IntentOutput>(env => env!.Intent.IsPurpose, purposeResponder)
                     .AddCase<IntentOutput>(env => env!.Intent.IsInScope && env.Intent.Tool is not null, skipRetrieval)
                     .AddCase<IntentOutput>(env => env!.Intent.IsInScope, rewrite)
                     .WithDefault(outOfScopeReply));
@@ -194,10 +196,10 @@ public static class AgentsFeatureExtensions
         services.AddRoutableAgent(
             new AgentInfo(
                 Name: AgentsConstants.AgentNames.Demo,
-                Description: "Its the demo agent that mainly acts as a placeholder and tests capabilities.",
+                Description: "A demo agent that tests new workflow interactions. Used only when the user explicitly asks for the demo agent.",
                 InputContentTypes: ["text/plain"],
                 OutputContentTypes: ["text/markdown"],
-                Capabilities: [new AgentCapability("Demo Agent", "Its the demo agent for testing new workflow interactions.")],
+                Capabilities: [new AgentCapability("Demo Agent", "Tests new workflow interactions. Only used if asked explicitly.")],
                 Domains: [],
                 Tags: ["Demo", "SCA"],
                 Links: [],

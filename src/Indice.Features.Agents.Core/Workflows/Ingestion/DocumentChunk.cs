@@ -18,9 +18,6 @@ public class DocumentChunk
     /// <summary>Nearest heading text used as a display label; <c>null</c> when the chunk starts above any heading.</summary>
     public string? Title { get; init; }
 
-    /// <summary>Per-chunk category, set by the parser to the most recent <c>#</c> heading in scope; <c>null</c> when no <c>#</c> precedes the chunk. Denormalized onto <see cref="Data.DbChunk.Category"/>.</summary>
-    public string? Category { get; init; }
-
     /// <summary>Token count of <see cref="Content"/>. Currently written as <c>0</c> — no live consumer slices on it.</summary>
     public int TokenCount { get; init; }
 }

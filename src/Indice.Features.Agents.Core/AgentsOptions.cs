@@ -25,8 +25,11 @@ public class AgentsOptions
     /// <summary>Ingestion-time knobs (root path, chunk sizes, embedding batch size).</summary>
     public IngestionOptions Ingestion { get; set; } = new();
 
-    /// <summary>Allowed categorical/language values constrained by the host application.</summary>
+    /// <summary>Allowed language values constrained by the host application.</summary>
     public TaxonomyOptions Taxonomy { get; set; } = new();
+
+    /// <summary>What the assistant offers to help the user discover the knowledge base (conversation starters).</summary>
+    public DiscoveryOptions Discovery { get; set; } = new();
 
     /// <summary>Master-router behavior (the default agent an unspecified request maps to).</summary>
     public RoutingOptions Routing { get; set; } = new();
@@ -175,17 +178,81 @@ public class AgentsOptions
     }
 
     /// <summary>
-    /// Allowed categorical / language values constrained by the host application.
-    /// The intent classifier is instructed to pick one value from each list and validate against it
-    /// before populating retrieval filters. Edit per client; no migration needed.
+    /// Allowed language values constrained by the host application (e.g. a user's preferred language). Edit per client; no migration needed.
     /// </summary>
+    /// <remarks>Document categories are not configured: they are internal, free-form paths (see <see cref="Models.CategoryPath"/>).</remarks>
     public class TaxonomyOptions
     {
-        /// <summary>Allowed document categories. Used as the retrieval filter domain and to constrain the intent classifier's category Output.</summary>
-        public IReadOnlyList<string> Categories { get; set; } = ["policy", "faq", "identity", "purpose_of_agent"];
-
         /// <summary>Allowed ISO-639-1 (or BCP-47) language codes.</summary>
         public IReadOnlyList<string> Languages { get; set; } = ["en", "el", "de", "fr", "es"];
+    }
+
+    /// <summary>
+    /// Conversation starters offered on a new conversation and after the assistant describes itself. They come from the knowledge base
+    /// the conversation is grounded on: the questions of its FAQ documents, which it is sure to answer, in the user's language when
+    /// there are any in it.
+    /// </summary>
+    public class DiscoveryOptions
+    {
+        /// <summary>
+        /// The starter that asks the assistant what it can help with, offered first, per language code (matched by its primary subtag).
+        /// Map a language to an empty string to leave it out in that language.
+        /// </summary>
+        public Dictionary<string, string> PurposePrompts { get; set; } = new(StringComparer.OrdinalIgnoreCase) {
+            ["en"] = "What can you help me with?",
+            ["el"] = "Πώς μπορείς να με βοηθήσεις;",
+            ["de"] = "Wobei kannst du mir helfen?",
+            ["fr"] = "En quoi peux-tu m'aider ?",
+            ["es"] = "¿En qué puedes ayudarme?",
+        };
+
+        /// <summary>Starters offered when the knowledge base the conversation is grounded on holds no FAQ questions, per language code.</summary>
+        public Dictionary<string, List<string>> FallbackPrompts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The language of <see cref="PurposePrompts"/> and <see cref="FallbackPrompts"/> when the user's is unknown or has none.</summary>
+        public string DefaultLanguage { get; set; } = "en";
+
+        /// <summary>The maximum number of starters offered, the purpose prompt included; <c>0</c> offers none.</summary>
+        public int MaxSuggestions { get; set; } = 3;
+
+        /// <summary>
+        /// The maximum number of documents in the knowledge base outline given to the intent classifier (to judge what is in scope) and to
+        /// the purpose responder (to describe what the assistant can help with).
+        /// </summary>
+        public int MaxOutlineDocuments { get; set; } = 50;
+
+        /// <summary>
+        /// How long the starters and outlines are cached per category scope and language; <see cref="TimeSpan.Zero"/> turns the cache off.
+        /// Ingesting or clearing documents evicts them at once on the instance that does it.
+        /// </summary>
+        public TimeSpan CacheDuration { get; set; } = TimeSpan.FromMinutes(5);
+
+        /// <summary>
+        /// The maximum number of starters and outlines cached (one per category scope, language and kind); when full, what is read is not
+        /// cached until entries expire.
+        /// </summary>
+        public int MaxCacheEntries { get; set; } = 1000;
+
+        /// <summary>The purpose prompt in <paramref name="language"/>, or in <see cref="DefaultLanguage"/> when there is none in it.</summary>
+        public string? GetPurposePrompt(string? language) => Localize(PurposePrompts, language);
+
+        /// <summary>The fallback prompts in <paramref name="language"/>, or in <see cref="DefaultLanguage"/> when there are none in it.</summary>
+        public IReadOnlyList<string> GetFallbackPrompts(string? language) => Localize(FallbackPrompts, language) ?? [];
+
+        private T? Localize<T>(IDictionary<string, T> values, string? language) where T : class {
+            foreach (var candidate in new[] { Models.LanguageCode.GetPrimary(language), Models.LanguageCode.GetPrimary(DefaultLanguage) }) {
+                if (candidate is null) {
+                    continue;
+                }
+                // The keys are compared by their primary subtag, whatever the comparer of a dictionary bound from configuration.
+                foreach (var (key, value) in values) {
+                    if (Models.LanguageCode.GetPrimary(key) == candidate) {
+                        return value;
+                    }
+                }
+            }
+            return null;
+        }
     }
 
     /// <summary>Master intent-router behavior.</summary>

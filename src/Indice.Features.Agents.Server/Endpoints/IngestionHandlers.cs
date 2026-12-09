@@ -60,6 +60,9 @@ internal static class IngestionHandlers
         if (request.ActualSourceFile is not null && request.ActualSourceFile.Length == 0) {
             errors.AddError(nameof(request.ActualSourceFile), "The actual source file was provided but is empty.");
         }
+        if (CategoryPath.Normalize(request.Category)?.Length > CategoryPath.MaxLength) {
+            errors.AddError(nameof(request.Category), $"The category must be at most {CategoryPath.MaxLength} characters.");
+        }
         if (!string.IsNullOrWhiteSpace(request.Language) && !IsValidCulture(request.Language)) {
             errors.AddError(nameof(request.Language), "Invalid or unsupported language.");
         }

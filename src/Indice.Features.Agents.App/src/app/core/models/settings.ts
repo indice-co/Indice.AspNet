@@ -9,6 +9,10 @@ const THEME_STORAGE_KEY = 'theme';
 // must not re-theme that tab (session storage is shared by same-origin frames of one tab).
 const EMBED_THEME_STORAGE_KEY = 'dex.embed.theme';
 const THEME_QUERY_PARAM = 'uitheme';
+// Same lifetime and frame separation as the theme, so a deep-linked category survives sign-in, reloads and in-app navigation.
+const KNOWLEDGE_CATEGORY_STORAGE_KEY = 'dex.category';
+const EMBED_KNOWLEDGE_CATEGORY_STORAGE_KEY = 'dex.embed.category';
+const KNOWLEDGE_CATEGORY_QUERY_PARAM = 'category';
 
 // Theme names end up in a CSS selector and in the `{theme}-logo.png` file name, so keep them to a safe slug.
 const toThemeName = (value: string | null | undefined) => (value || '').trim().toLowerCase().replace(/[^a-z0-9_-]/gu, '');
@@ -38,6 +42,26 @@ function resolveTheme(storageKey: string): string {
     root.dataset['theme'] = theme;
   }
   return theme;
+}
+
+// Picks the knowledge base category new conversations are grounded on. A `?category=Acme/Faq` query string argument is
+// written to session storage, so it sticks for the rest of the browser session (an empty `?category=` clears it).
+function resolveKnowledgeCategory(storageKey: string): string | null {
+  const params = new URLSearchParams(window.location.search);
+  const requested = params.has(KNOWLEDGE_CATEGORY_QUERY_PARAM) ? (params.get(KNOWLEDGE_CATEGORY_QUERY_PARAM) || '').trim() : null;
+  try {
+    if (requested !== null) {
+      if (requested) {
+        sessionStorage.setItem(storageKey, requested);
+      } else {
+        sessionStorage.removeItem(storageKey);
+      }
+    }
+    return sessionStorage.getItem(storageKey)?.trim() || null;
+  } catch {
+    // Session storage can be unavailable (blocked site data, private window) — the category holds for this page load only.
+    return requested || null;
+  }
 }
 
 // Decodes the escapes of a CSS string body (CSS Syntax §4.3.7): `\41 ` hex escapes with their optional whitespace
@@ -123,6 +147,7 @@ function createAppSettings(): IAppSettings {
   return {
     assistant_name: readThemeAssistantName() || assistantName || 'Dex',
     theme,
+    knowledge_category: resolveKnowledgeCategory(embed ? EMBED_KNOWLEDGE_CATEGORY_STORAGE_KEY : KNOWLEDGE_CATEGORY_STORAGE_KEY),
     embed,
     widget_origins: widgetOrigins,
     // The generated DexApiService / ChatStreamService append "/api/..." to this base, so it must be the

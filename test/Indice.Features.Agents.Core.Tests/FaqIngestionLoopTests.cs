@@ -72,7 +72,6 @@ public class FaqIngestionLoopTests
                 ContentHash = Sha256Hex(embedded),
                 HeadingPath = headingPath,
                 Title = pendingQuestion,
-                Category = currentCategory,
                 TokenCount = 0,
             });
             pendingQuestion = null;

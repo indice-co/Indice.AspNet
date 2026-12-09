@@ -44,18 +44,12 @@ public class IngestionPipeline : IIngestionPipeline
             _ => throw new BusinessException($"Unsupported document type '{request.DocumentType}'.", "UNSUPPORTED_DOCUMENT_TYPE"),
         };
 
-        var effectiveCategory = firstCategory ?? (string.IsNullOrWhiteSpace(request.Category) ? null : request.Category.Trim());
+        // Categories are internal, free-form paths (e.g. 'Acme/Faq') that scope grounded conversations, and languages are free-form too:
+        // neither is restricted to a configured list. An explicit category wins; a FAQ's first '#' heading is the fallback.
+        var effectiveCategory = CategoryPath.Normalize(request.Category) ?? CategoryPath.Normalize(firstCategory);
         var effectiveLanguage = string.IsNullOrWhiteSpace(request.Language) ? null : request.Language.Trim();
-
-        if (effectiveCategory is not null && !_options.Taxonomy.Categories.Contains(effectiveCategory, StringComparer.OrdinalIgnoreCase)) {
-            throw new BusinessException($"Unknown category '{effectiveCategory}'.", "TAXONOMY_INVALID", [
-                $"Allowed categories: {string.Join(", ", _options.Taxonomy.Categories)}.",
-            ]);
-        }
-        if (effectiveLanguage is not null && !_options.Taxonomy.Languages.Contains(effectiveLanguage, StringComparer.OrdinalIgnoreCase)) {
-            throw new BusinessException($"Unknown language '{effectiveLanguage}'.", "TAXONOMY_INVALID", [
-                $"Allowed languages: {string.Join(", ", _options.Taxonomy.Languages)}.",
-            ]);
+        if (effectiveCategory?.Length > CategoryPath.MaxLength) {
+            throw new BusinessException($"The category must be at most {CategoryPath.MaxLength} characters.", "CATEGORY_TOO_LONG");
         }
 
         byte[]? data = null;

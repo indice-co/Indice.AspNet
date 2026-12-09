@@ -98,6 +98,21 @@ internal static class MyChatsApi
              .WithSummary("List the caller's chat sessions, paged.")
              .WithDescription("Returns a paged list of sessions owned by the caller, ordered by most recent activity.");
 
+        var suggestionsEndpoint = group.MapGet("suggestions", MyChatsHandlers.Suggestions)
+             .WithName(nameof(MyChatsHandlers.Suggestions))
+             .WithSummary("Get conversation starters for a new chat session.")
+             .WithDescription("""
+                Returns the prompts offered on an empty chat: the prompt that asks the assistant what it can help with, then questions of
+                the FAQ documents within the optional `category` the conversation is to be grounded on (the same value sent as the topic
+                category on creation), or the configured fallback prompts when there are none. Only public documents are surfaced.
+                The prompts and questions are in the language of the request's UI culture, as set by the host's request localization
+                middleware, when there are any in it.
+                Available to anonymous callers when anonymous chat creation is enabled.
+                """);
+        if (options.AllowAnonymousChatCreation) {
+            suggestionsEndpoint.AllowAnonymous();
+        }
+
         group.MapGet("{chatId:guid}", MyChatsHandlers.GetChatSession)
              .WithName(nameof(MyChatsHandlers.GetChatSession))
              .WithSummary("Get a chat session with its recent messages.")

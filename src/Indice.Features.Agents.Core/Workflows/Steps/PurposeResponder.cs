@@ -2,6 +2,7 @@ using System.Net.Mime;
 using System.Text;
 using Indice.Features.Agents.Core.Extensions;
 using Indice.Features.Agents.Core.Models;
+using Indice.Features.Agents.Core.Services;
 using Indice.Features.Agents.Core.Workflows.Events;
 using Indice.Features.Agents.Core.Workflows.Prompts;
 using Indice.Features.Agents.Core.Workflows.State;
@@ -14,18 +15,18 @@ using Microsoft.Extensions.Options;
 namespace Indice.Features.Agents.Core.Workflows.Steps;
 
 /// <summary>
-/// Terminal branch of the pipeline when <c>IntentClassifier</c> decides the
-/// question is a general question about the capabilities of the agent.
+/// Terminal branch of the pipeline when <c>IntentClassifier</c> decides the question is about the assistant itself
+/// (<see cref="Intent.PurposeType"/>). Answers from an outline of the knowledge base the conversation is grounded on and
+/// offers conversation starters from it.
 /// </summary>
 internal class PurposeResponder : Executor<IntentOutput, GroundedAnswerOutput>
 {
-
     /// <summary> The sample image embedded in this assembly, or empty if the assembly was built without it. </summary>
     private static readonly ReadOnlyMemory<byte> _logo = ReadSampleLogo();
 
     private readonly AIAgent _agent;
     private readonly AgentsOptions _options;
-    private readonly string _model;
+    private readonly IKnowledgeDiscoveryService _discovery;
 
 
     /// <summary>Creates a new <see cref="PurposeResponder"/>.</summary>
@@ -35,9 +36,10 @@ internal class PurposeResponder : Executor<IntentOutput, GroundedAnswerOutput>
         IOptions<ModelsOptions> models, IPromptTemplateRenderer prompts,
         AgentIdentityAIContextProvider identityProvider,
         UserClaimsAIContextProvider userClaimsProvider,
-        ConversationStoreChatHistoryProvider historyProvider) : base("PurposeResponder") {
+        ConversationStoreChatHistoryProvider historyProvider,
+        IKnowledgeDiscoveryService discovery) : base("PurposeResponder") {
         _options = options.Value;
-        _model = _options.AzureOpenAI.Deployments.Reasoning!;
+        _discovery = discovery;
 
         var chatOptions = models.Value.BaseReasoningModelOptions.Clone();
         chatOptions.Instructions = prompts.Render("PurposeResponder", new {
@@ -61,7 +63,9 @@ internal class PurposeResponder : Executor<IntentOutput, GroundedAnswerOutput>
         IntentOutput intentResult, IWorkflowContext context,
         CancellationToken cancellationToken = default) {
         var state = await context.GetConversationStateAsync(cancellationToken);
-        var prompt = state.Message.Text;
+        var scope = intentResult.Filters.CategoryScope;
+        var outline = await _discovery.GetOutlineAsync(scope, cancellationToken: cancellationToken);
+        var prompt = outline.FormatPrompt(state.Message.Text);
         var agentSession = await _agent.CreateSessionAsync(cancellationToken);
         ConversationStoreChatHistoryProvider.SetSessionId(agentSession, Guid.Parse(state.ConversationId));
 
@@ -74,6 +78,13 @@ internal class PurposeResponder : Executor<IntentOutput, GroundedAnswerOutput>
                 answer.Append(update.Text);
             }
             await context.AddEventAsync(new AgentResponseUpdateEvent(Id, update), cancellationToken);
+        }
+        // The user just asked what the assistant can help with, so the starters leave that prompt out; they are in the language asked in.
+        var starters = await _discovery.GetSuggestionsAsync(scope, intentResult.Intent.Language, includePurposePrompt: false, cancellationToken);
+        if (starters.Count > 0) {
+            await context.AddEventAsync(new AgentResponseUpdateEvent(Id, new AgentResponseUpdate(ChatRole.Assistant, [
+                DataContentExtensions.JsonPart(new MultipleChoice { Options = [.. starters] }, AgentsConstants.MediaTypes.MultipleChoice)
+            ])), cancellationToken);
         }
         if(_options.DebugMode) {
             foreach (var demoPart in BuildContents()) {
@@ -130,12 +141,6 @@ internal class PurposeResponder : Executor<IntentOutput, GroundedAnswerOutput>
                 CancelText = "No, thanks"
             }, AgentsConstants.MediaTypes.Confirmation)
         };
-        var subjects = _options.Taxonomy.Categories.ToList();
-        if (subjects.Count > 0) {
-            contents.Add(DataContentExtensions.JsonPart(new MultipleChoice {
-                Options = [.. subjects.Select(category => $"What can you tell me about {category}?")]
-            }, AgentsConstants.MediaTypes.MultipleChoice));
-        }
         return contents;
     }
 

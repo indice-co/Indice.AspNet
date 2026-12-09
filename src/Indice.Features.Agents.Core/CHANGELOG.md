@@ -1,0 +1,118 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [8.68.0]
+### Added grounding a conversation to a knowledge base category.
+- `ChatTopic` has a new optional `Category` (max 256 characters). When a conversation is created with it, every knowledge (RAG) answer
+  is retrieved only from documents whose category is that path or nested under it, using `/` as the separator:
+  `Acme` matches `Acme`, `Acme/Faq` and `Acme/Faq/Cards` but not `AcmeCorp`. Documents without a category are excluded.
+- The Dex app picks it up from the `?category=Acme/Faq` deep link (sticky for the browser tab, an empty `?category=` clears it)
+  and the widget from `data-category="Acme/Faq"`.
+- A topic with only a category (no `ReferenceId`) does not autostart the conversation nor skip asking for a case reference.
+- `CategoryPath` holds the path rules (`Normalize`, `GetRelative`, the `WithinCategory` query filters and `MaxLength`).
+
+### Added conversation starters driven by the knowledge base.
+- `GET {prefix}/my/chats/suggestions?category=Acme/Faq` returns the prompts offered on an empty chat
+  (`ChatSuggestions.Prompts`): the purpose prompt first, then questions of the public FAQ documents within the category, or the
+  fallback prompts when there are none; at most `Dex:Discovery:MaxSuggestions` (default 3). It is anonymous when
+  `AllowAnonymousChatCreation` is on. The Dex app shows these instead of its hard-coded starters, which are gone.
+- Starters are in the language of the request's UI culture (`CultureInfo.CurrentUICulture`), as resolved by the host's request
+  localization middleware (`UseRequestLocalization`); without it, in the server's culture. Languages are matched by their primary
+  subtag (`el-GR` matches documents ingested as `el`, and the other way round); FAQ questions in that language (or of no language)
+  are preferred, questions in any other language are offered when there are none.
+- `Dex:Discovery:PurposePrompts` and `Dex:Discovery:FallbackPrompts` are keyed by language code, falling back to
+  `Dex:Discovery:DefaultLanguage` (default `en`). The purpose prompt ships in `en`, `el`, `de`, `fr` and `es`; map a language to an
+  empty string to leave it out in that language.
+- New `IKnowledgeDiscoveryService` (registered by `AddAgents`) behind the endpoint, the purpose answer and the intent classifier,
+  and `LanguageCode` with the language matching rules.
+- What it reads is cached per category and language for `Dex:Discovery:CacheDuration` (default 5 minutes, `00:00:00` turns it off)
+  by the new singleton `KnowledgeDiscoveryCache`, in a memory cache of its own of at most `Dex:Discovery:MaxCacheEntries` entries
+  (default 1000), so that requests for arbitrary categories cannot grow it without bound.
+  `DocumentsService` evicts it whenever it ingests or clears documents, on the instance that does so; a custom `IDocumentsService`
+  should call `KnowledgeDiscoveryCache.Invalidate()` after its writes. `DocumentsService` takes the cache as a new constructor argument.
+
+### Changed questions about the assistant itself.
+- The intent classifier labels them with `Intent.Type` `"purpose"` (`Intent.PurposeType`, `Intent.IsPurpose`), which routes them to
+  the purpose responder. Previously the route depended on a `purpose_of_agent` category that the classifier never returned.
+- The purpose responder answers from an outline of the public documents within the conversation's category (titles grouped by
+  their category relative to it) and then offers the conversation starters, in the language of the question, as a multiple choice.
+- Hosts that override the `IntentClassifier` or `PurposeResponder` prompts should apply the same changes to their copies:
+  the `Type` "purpose" rule replaces the `Category` line (the `categories` template argument is gone), and the purpose
+  responder is told about the `KNOWLEDGE BASE OUTLINE` of its user message.
+
+### Changed the intent classifier to judge what is in scope against the knowledge base.
+- Its user message now holds the `KNOWLEDGE BASE OUTLINE` of the documents within the conversation's category (private ones
+  included, at most `Dex:Discovery:MaxOutlineDocuments`, default 50) before the `QUESTION`, so a conversation grounded on a client
+  is in scope for that client's subjects only. The default prompt no longer describes a fixed set of subjects.
+- `Intent.Language` now holds the language the question is written in (one of `Dex:Taxonomy:Languages`), used for the starters;
+  retrieval is still not filtered by language.
+- `IntentClassifier` takes `IKnowledgeDiscoveryService` as a new constructor argument.
+
+> **Action required: hosts that override the `IntentClassifier` prompt must update their copy.**
+> Replace the description of the subjects with the outline rules of the default prompt (`AgentsConstants.IntentClassifier`):
+> - **`IsInScope`** is judged by the subjects of the `KNOWLEDGE BASE OUTLINE`, not by a fixed list of subjects.
+> - **`Language`** is the language the `QUESTION` is written in.
+>
+> An override that keeps a fixed list of subjects ignores the outline: in a conversation grounded on one client, questions about
+> the subjects of other clients are still taken as in scope (and answered from that client's documents only), and the starters
+> may be offered in the wrong language.
+
+### Changed the master intent router to send requests for information to the knowledge agent.
+- The default `IntentRouter` prompt now has routing rules: a request for information (products, services, features, policies,
+  procedures, comparisons with other products) goes to the `knowledge` agent even when the router is unsure its knowledge base
+  covers it, since that agent judges it against its documents; an agent described as used only when asked explicitly is never
+  chosen as a fallback. Previously a question such as "How does IAM compare with Azure Entra?" could go to the `demo` agent.
+- The router prompt now lists each agent's capabilities and domains (template arguments `capabilities` and `domains` of each
+  of the `agents`), as the system-one router already did, besides its description and tools.
+- The `demo` agent's description says it is used only when the user explicitly asks for it.
+
+> **Action required: hosts that override the `IntentRouter` prompt (`Prompts/IntentRouter.txt`) should update their copy.**
+> - The field of the agent is **`AgentName`** (the `RouteDecision` property); a copy that asks for another name, such as `Target`,
+>   contradicts the response schema.
+> - Add the routing rules and the `capabilities`, `domains` and `tools` of each agent from the default prompt
+>   (`AgentsConstants.PromptDefaults.IntentRouter`). Without them, the router sees only the descriptions, and a generic agent such
+>   as `demo` may be picked for questions the `knowledge` agent should answer.
+
+### Changed the language of the answers to the language of the user's message.
+- The default `AnswerComposer` and `PurposeResponder` prompts tell the model to answer in the language of the question, whatever
+  the language of the documents, the conversation history or the user interface, translating what it uses from the documents.
+  Previously no prompt named the answer language, so an English question answered from Greek documents could get a Greek answer.
+- The out-of-scope explanations of the intent classifier (`OutOfScopeReason`) and of the master intent router (`Reason`) are in
+  the language of the user's message too.
+- `Profile.PreferredLanguage` now only settles messages whose language is unclear (a name, a code or a single word); before,
+  the answer was always written in it.
+
+> **Action required: hosts that override the `AnswerComposer`, `PurposeResponder`, `IntentClassifier` or `IntentRouter` prompts**
+> should add the language rules of the default prompts to their copies; without them, the model tends to answer in the language
+> of the documents.
+
+### Changed document ingestion: categories and languages are free-form.
+- Categories are internal paths that organize the documents in a tree and are never validated against a list; languages are
+  not validated against `Dex:Taxonomy:Languages` either (the ingest endpoint still requires a valid culture name).
+- The `category` of the ingest request takes precedence over the first `#` heading of a FAQ document; the heading is the fallback.
+- Categories are stored normalized: every segment trimmed, empty segments dropped (` /Acme / Faq/ ` becomes `Acme/Faq`).
+- Categories longer than 256 characters are rejected (`CATEGORY_TOO_LONG`, or a validation problem on the ingest endpoint).
+
+### Removed
+- `Dex:Taxonomy:Categories` (`TaxonomyOptions.Categories`). The setting is ignored if left in configuration.
+- `Intent.Category`, `RetrievalFilters.Category` and `DocumentChunk.Category`: chunks no longer carry a category of their own,
+  retrieval filters by the document category only.
+- `Profile.PreferredCategories` is kept for future use; it is not validated nor used yet.
+
+### Breaking: the `Category` column of `dex.Document` grew from 128 to 256 characters, and `dex.Chunk` lost its `Category` column.
+- Databases created by `EnsureCreated` or migrations of the integrator project must be updated before deploying this version,
+  either by adding a migration for `AgentsDbContext` or by altering the tables:
+```sql
+-- SQL Server
+ALTER TABLE [dex].[Document] ALTER COLUMN [Category] NVARCHAR(256) NULL;
+GO
+-- Optional: the column is no longer mapped, so it can stay until it is convenient to drop it.
+ALTER TABLE [dex].[Chunk] DROP COLUMN [Category];
+GO
+```
+- Existing data needs no change. Documents ingested with plain categories (e.g. `faq`) keep them; re-ingest them under a path
+  (e.g. `Acme/Faq`) to scope them to a client.

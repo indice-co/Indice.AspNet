@@ -8,7 +8,7 @@ public class DocumentIngestRequest
 {
     /// <summary>The type of the document.</summary>
     public DocumentType DocumentType { get; set; }
-    /// <summary>The category of the document.</summary>
+    /// <summary>The category of the document; takes precedence over the first <c>#</c> heading of a FAQ. A path such as <c>Acme/Faq</c> lets conversations grounded on <c>Acme</c> or <c>Acme/Faq</c> find it; path categories need not be listed in the taxonomy.</summary>
     public string Category { get; set; } = string.Empty;
     /// <summary>The two letter ISO language code of the document.</summary>
     public string Language { get; set; } = string.Empty;

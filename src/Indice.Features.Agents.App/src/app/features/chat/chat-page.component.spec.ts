@@ -9,8 +9,9 @@ import {
   withInterceptors,
   withXhr,
 } from '@angular/common/http';
-import { Injectable, inject, provideZonelessChangeDetection } from '@angular/core';
+import { Injectable, Provider, inject, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AUTH_SETTINGS, AuthService } from '@indice/ng-auth';
@@ -21,6 +22,7 @@ import { mergeMap } from 'rxjs/operators';
 import { AuthGuestService } from '../../core/auth/auth-guest.service';
 import { authInterceptor } from '../../core/auth/auth.interceptor';
 import { ShellComponent } from '../../core/layout/shell.component';
+import { KNOWLEDGE_CATEGORY } from '../../core/models/knowledge-category';
 import { ConversationsStore } from '../../core/services/conversations.store';
 import { DEX_API_BASE_URL, DexApiService } from '../../core/services/dex-api.service';
 import { ChatPageComponent } from './chat-page.component';
@@ -56,6 +58,12 @@ class FakeDexApi {
   discovery() {
     return of([]);
   }
+  /** The categories the starters were asked for. */
+  readonly suggestionRequests: (string | null | undefined)[] = [];
+  suggestions(category: string | null | undefined) {
+    this.suggestionRequests.push(category);
+    return of({ prompts: ['What can you help me with?', 'How do I pay?'] });
+  }
   delete() {
     return of(void 0);
   }
@@ -63,7 +71,7 @@ class FakeDexApi {
 
 interface CreateCall {
   authorization: string | null;
-  body: { parts: unknown[]; topic?: { referenceId?: string; referenceType?: string } };
+  body: { parts: unknown[]; topic?: { referenceId?: string; referenceType?: string; category?: string } };
 }
 
 const sse = (frames: object[]) =>
@@ -104,7 +112,7 @@ describe('ChatPageComponent deep link startup', () => {
     expect(condition()).withContext(what).toBeTrue();
   }
 
-  async function open(url: string): Promise<void> {
+  async function open(url: string, providers: Provider[] = []): Promise<void> {
     // The page reads the deep link from the address it was opened with, before the router has settled.
     history.replaceState(null, '', url);
     TestBed.configureTestingModule({
@@ -127,6 +135,7 @@ describe('ChatPageComponent deep link startup', () => {
         { provide: AUTH_SETTINGS, useValue: { authority: 'https://my.indice.gr' } },
         { provide: DEX_API_BASE_URL, useValue: API },
         { provide: DexApiService, useClass: FakeDexApi },
+        ...providers,
       ],
     });
     harness = await RouterTestingHarness.create(url);
@@ -249,5 +258,39 @@ describe('ChatPageComponent deep link startup', () => {
 
     expect(creates.length).toBe(0);
     expect(page().textContent).toContain('What can I help with?');
+  });
+
+  it('grounds every conversation the page creates on the knowledge category, after the reference is spent too', async () => {
+    await open(DEEP_LINK, [{ provide: KNOWLEDGE_CATEGORY, useValue: 'Acme/Faq' }]);
+    await until(() => activeId() === 'c-1', 'conversation adopted');
+    expect(creates[0].body.topic).toEqual({ referenceId: 'order-7', referenceType: 'order', category: 'Acme/Faq' });
+
+    TestBed.inject(ConversationsStore).startNew();
+    await until(() => activeId() === null, 'new chat opened');
+    const chatPage = harness.fixture.debugElement.query(By.directive(ChatPageComponent)).componentInstance as unknown as {
+      send(text: string): void;
+    };
+    chatPage.send('What are your opening hours?');
+
+    await until(() => creates.length === 2, 'second conversation created');
+    expect(creates[1].body.topic).toEqual({ category: 'Acme/Faq' });
+  });
+
+  it('starts nothing by itself for a knowledge category without a reference', async () => {
+    await open('/?uitheme=acme', [{ provide: KNOWLEDGE_CATEGORY, useValue: 'Acme' }]);
+    await harness.fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(creates.length).toBe(0);
+  });
+
+  it('offers the starters of the knowledge base the page is grounded on', async () => {
+    await open('/?uitheme=acme', [{ provide: KNOWLEDGE_CATEGORY, useValue: 'Acme/Faq' }]);
+    const starters = () =>
+      Array.from(page().querySelectorAll('.flex-wrap > button')).map((button) => button.textContent?.trim());
+    await until(() => starters().length === 2, 'starters shown');
+
+    expect(starters()).toEqual(['What can you help me with?', 'How do I pay?']);
+    expect((TestBed.inject(DexApiService) as unknown as FakeDexApi).suggestionRequests).toEqual(['Acme/Faq']);
   });
 });

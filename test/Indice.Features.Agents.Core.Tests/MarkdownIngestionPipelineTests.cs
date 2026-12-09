@@ -20,10 +20,7 @@ public class MarkdownIngestionPipelineTests
             Install steps.
             """;
         var store = new CapturingDocumentsService();
-        var options = Microsoft.Extensions.Options.Options.Create(new AgentsOptions {
-            Taxonomy = new AgentsOptions.TaxonomyOptions { Categories = ["general"], Languages = ["en"] },
-        });
-        var pipeline = new IngestionPipeline(store, options, new StubEmbeddingGenerator());
+        var pipeline = new IngestionPipeline(store, DefaultOptions(), new StubEmbeddingGenerator());
 
         var report = await pipeline.IngestAsync(Request(body, DocumentType.Markdown), CancellationToken.None);
 
@@ -36,27 +33,87 @@ public class MarkdownIngestionPipelineTests
         Assert.All(store.Captured, c => Assert.DoesNotContain("Q: ", c.Chunk.Content));
     }
 
-    private static IngestRequest Request(string body, DocumentType type) => new() {
+    [Theory]
+    [InlineData("general", "general")]
+    [InlineData(null, "Acme/Payments")]
+    public async Task IngestingFaqPrefersRequestCategoryOverFirstHeading(string? requestCategory, string expectedCategory) {
+        var body = """
+            # Acme / Payments
+
+            ## How do I pay?
+
+            By card.
+            """;
+        var store = new CapturingDocumentsService();
+        var pipeline = new IngestionPipeline(store, DefaultOptions(), new StubEmbeddingGenerator());
+
+        await pipeline.IngestAsync(Request(body, DocumentType.MarkdownFaq, requestCategory), CancellationToken.None);
+
+        Assert.Equal(expectedCategory, store.Document?.Category);
+    }
+
+    [Theory]
+    [InlineData("AwsomeCompany/Faq", "AwsomeCompany/Faq")]
+    [InlineData(" /AwsomeCompany / Faq/ ", "AwsomeCompany/Faq")]
+    [InlineData("AwsomeCompany", "AwsomeCompany")]
+    public async Task IngestingAnyCategoryIsAcceptedAndNormalized(string requestCategory, string expectedCategory) {
+        var store = new CapturingDocumentsService();
+        var pipeline = new IngestionPipeline(store, DefaultOptions(), new StubEmbeddingGenerator());
+
+        await pipeline.IngestAsync(Request("# Guide\n\nSome text.", DocumentType.Markdown, requestCategory), CancellationToken.None);
+
+        Assert.Equal(expectedCategory, store.Document?.Category);
+    }
+
+    [Fact]
+    public async Task IngestingAnyLanguageIsAccepted() {
+        var store = new CapturingDocumentsService();
+        var pipeline = new IngestionPipeline(store, DefaultOptions(), new StubEmbeddingGenerator());
+
+        await pipeline.IngestAsync(Request("# Guide\n\nSome text.", DocumentType.Markdown, language: " pt-BR "), CancellationToken.None);
+
+        Assert.Equal("pt-BR", store.Document?.Language);
+    }
+
+    [Theory]
+    [InlineData(DocumentType.Markdown, "# Guide\n\nSome text.", true)]
+    [InlineData(DocumentType.MarkdownFaq, "# {0}\n\n## Question?\n\nAnswer.", false)]
+    public async Task IngestingOverlongCategoryIsRejected(DocumentType type, string bodyFormat, bool viaRequest) {
+        var tooLong = "Acme/" + new string('a', CategoryPath.MaxLength);
+        var pipeline = new IngestionPipeline(new CapturingDocumentsService(), DefaultOptions(), new StubEmbeddingGenerator());
+
+        var error = await Assert.ThrowsAsync<Indice.Types.BusinessException>(() =>
+            pipeline.IngestAsync(Request(string.Format(bodyFormat, tooLong), type, viaRequest ? tooLong : null), CancellationToken.None));
+
+        Assert.Equal("CATEGORY_TOO_LONG", error.Code);
+    }
+
+    private static Microsoft.Extensions.Options.IOptions<AgentsOptions> DefaultOptions() =>
+        Microsoft.Extensions.Options.Options.Create(new AgentsOptions());
+
+    private static IngestRequest Request(string body, DocumentType type, string? category = "general", string? language = "en") => new() {
         DocumentType = type,
         OpenMarkdownSourceStream = () => new MemoryStream(Encoding.UTF8.GetBytes(body)),
         Source = "local://test.md",
         FileName = "test.md",
         ContentType = "text/markdown",
         ContentLength = body.Length,
-        Category = "general",
-        Language = "en",
+        Category = category,
+        Language = language,
         IsPrivate = false,
     };
 
     private sealed class CapturingDocumentsService : IDocumentsService
     {
         public List<EmbeddedChunk> Captured { get; } = [];
+        public IngestedDocument? Document { get; private set; }
 
         public Task<SourceDocument?> FindBySourceAsync(string source, bool includeData, CancellationToken cancellationToken) =>
             Task.FromResult<SourceDocument?>(null);
 
         public Task<Guid> ReplaceAsync(Guid? existingDocumentId, IngestedDocument document, IReadOnlyList<EmbeddedChunk> chunks, CancellationToken cancellationToken) {
             Captured.AddRange(chunks);
+            Document = document;
             return Task.FromResult(new Guid("11111111-1111-1111-1111-111111111111"));
         }
 

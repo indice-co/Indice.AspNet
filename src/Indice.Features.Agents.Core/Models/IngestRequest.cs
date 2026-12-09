@@ -21,7 +21,7 @@ public class IngestRequest
     public string ContentType { get; set; } = null!;
     /// <summary>Original content length</summary>
     public long ContentLength { get; set; }
-    /// <summary>Category</summary>
+    /// <summary>Document category; takes precedence over the first <c>#</c> heading of a FAQ.</summary>
     public string? Category { get; set; }
     /// <summary>Two letter language iso code</summary>
     public string? Language { get; set; }

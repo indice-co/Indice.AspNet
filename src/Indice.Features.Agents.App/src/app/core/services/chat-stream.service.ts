@@ -73,9 +73,9 @@ export class ChatStreamService {
   );
 
   /**
-   * POST /my/chats/stream — create a session and stream the first turn. An `externalReference` grounds the
-   * new conversation on a record of the hosting system (the `?refid=...&reftype=...` deep link), which the
-   * server persists as the conversation's workflow state.
+   * POST /my/chats/stream — create a session and stream the first turn. A `topic` grounds the new conversation on a
+   * record of the hosting system (the `?refid=...&reftype=...` deep link), which the server persists as the
+   * conversation's workflow state, and/or scopes its knowledge base retrieval to a category (`?category=...`).
    */
   streamCreate(
     parts: IChatMessagePart[],

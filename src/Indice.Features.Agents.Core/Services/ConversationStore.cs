@@ -1,5 +1,6 @@
 using System.Globalization;
 using Indice.Features.Agents.Core.Data;
+using Indice.Features.Agents.Core.Extensions;
 using Indice.Features.Agents.Core.Models;
 using Indice.Features.Agents.Core.Workflows;
 using Indice.Security;
@@ -328,9 +329,9 @@ public class ConversationStore : IConversationStore
         Messages = messages,
     };
 
-    /// <summary>Whether the user message is an autostart turn: it carries a <see cref="ChatTopic"/> and no content other than blank text.</summary>
+    /// <summary>Whether the user message is an autostart turn: it carries a <see cref="ChatTopic"/> with a reference and no content other than blank text.</summary>
     private static bool IsAutostart(ChatMessage userMessage) =>
-        userMessage.AdditionalProperties?.ContainsKey(nameof(ChatTopic)) == true &&
+        userMessage.TryGetAdditionalProperty<ChatTopic>(nameof(ChatTopic), out var topic) && !string.IsNullOrWhiteSpace(topic.ReferenceId) &&
         userMessage.Contents.All(content => content is TextContent text && string.IsNullOrWhiteSpace(text.Text));
 
     private static string DeriveTitle(ChatMessage firstUserMessage) {

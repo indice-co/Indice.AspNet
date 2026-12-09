@@ -4,6 +4,11 @@ export interface IAppSettings {
   assistant_name: string;
   /** Theme the app started with: session storage `theme` (fed by the `?uitheme=` query string argument), else the host's `<html data-theme>` (`AgentsUIOptions.Theme`), else `dex`. */
   theme: string;
+  /**
+   * Knowledge base category every conversation this tab creates is grounded on: session storage (fed by the `?category=`
+   * query string argument, e.g. `Acme/Faq`), else `null`. Retrieval is limited to documents under that category path.
+   */
+  knowledge_category: string | null;
   /** Whether this page is the compact `/embed` route framed by the chat widget (`widget.js`). Guests only: no sign-in, and no use of a signed-in user. */
   embed: boolean;
   /** Parent origins allowed to frame `/embed` and talk to it over `postMessage` (`AgentsUIOptions.Widget.AllowedOrigins`). */

@@ -64,6 +64,9 @@ public class ActivityLogStore : IActivityLogStore
             if (filter.Succeeded is bool succeeded) {
                 query = query.Where(log => log.Succeeded == succeeded);
             }
+            if (filter.Severity is ActivityLogSeverity severity) {
+                query = query.Where(log => log.Severity == severity);
+            }
             filter.SubjectFilterMode ??= SubjectFilterMode.Actor;
             switch (filter.SubjectFilterMode) {
                 case SubjectFilterMode.Actor:

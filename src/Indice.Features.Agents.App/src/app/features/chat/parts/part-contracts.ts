@@ -39,8 +39,19 @@ export const HITL_REQUEST_MEDIA_TYPE = 'application/vnd.indice.function-call.req
  */
 export const HITL_RESPONSE_MEDIA_TYPE = 'application/vnd.indice.function-call.response+json';
 
+/**
+ * A one-way call of a client function: the part's `name` is the function name and its value the arguments. The app
+ * ships some functions itself ({@link SHOW_WEATHER_FUNCTION}) and the hosting page can register more on
+ * `window.DexClientFunctions`. Nothing is sent back, so no answer is owed.
+ */
+export const CLIENT_FUNCTION_MEDIA_TYPE = 'application/vnd.indice.client-function+json';
+
+/** The client function that draws a {@link WeatherReport}. Mirrors the server's `ClientFunctions.ShowWeather`. */
+export const SHOW_WEATHER_FUNCTION = 'showWeather';
+
 /** What `ChatMessagePartComponent` renders a part as. */
 export type PartKind =
+  | 'client-function'
   | 'markdown'
   | 'html'
   | 'image'
@@ -75,6 +86,8 @@ export function partKind(contentType: string | undefined): PartKind {
       return 'callout';
     case CONFIRM_MEDIA_TYPE:
       return 'confirm';
+    case CLIENT_FUNCTION_MEDIA_TYPE:
+      return 'client-function';
     case HITL_REQUEST_MEDIA_TYPE:
       console.log('partKind: hitl-request');
       return 'hitl-request';
@@ -123,6 +136,31 @@ export interface Callout {
   title?: string;
   text: string;
 }
+
+/** The glyph a weather report is drawn with. Mirrors the values of the server's `WeatherReport.Icon`. */
+export type WeatherIcon = 'sun' | 'moon' | 'cloud' | 'fog' | 'rain' | 'snow' | 'storm';
+
+/** The current weather of a city: the arguments of {@link SHOW_WEATHER_FUNCTION}. Mirrors the server's `WeatherReport`. */
+export interface WeatherReport {
+  city: string;
+  country?: string;
+  condition?: string;
+  icon: WeatherIcon;
+  /** °C. */
+  temperature: number;
+  /** °C. */
+  feelsLike?: number;
+  /** %. */
+  humidity?: number;
+  /** km/h. */
+  windSpeed?: number;
+}
+
+/**
+ * A function the hosting page registered to display a client function part: it is given the arguments and an empty
+ * element to draw in. It returns nothing.
+ */
+export type ClientFunction = (args: Record<string, unknown>, element: HTMLElement) => void;
 
 /** A two-way choice whose button labels are the messages posted. Mirrors the server's `Confirmation`. */
 export interface Confirmation {
@@ -254,6 +292,41 @@ export function parseCallout(value: string | undefined): Callout | null {
     text,
   };
 }
+
+/** Finds the function the hosting page registered under `name` on `window.DexClientFunctions`, if any. */
+export function findClientFunction(name: string | undefined): ClientFunction | null {
+  const registry = (globalThis as { DexClientFunctions?: Record<string, unknown> }).DexClientFunctions;
+  const candidate = name && registry && Object.hasOwn(registry, name) ? registry[name] : undefined;
+  return typeof candidate === 'function' ? (candidate as ClientFunction) : null;
+}
+
+/** Reads the arguments of a client function call out of a part value; anything but a JSON object yields `null`. */
+export function parseClientFunctionArguments(value: string | undefined): Record<string, unknown> | null {
+  return parseObject<Record<string, unknown>>(value);
+}
+
+/** Reads a weather report out of a part value. A report needs a city and a temperature; the rest is optional. */
+export function parseWeather(value: string | undefined): WeatherReport | null {
+  const parsed = parseObject<Record<string, unknown>>(value);
+  const city = text(parsed?.['city']);
+  const temperature = parsed?.['temperature'];
+  if (!city || typeof temperature !== 'number') {
+    return null;
+  }
+  const measure = (field: string) => (typeof parsed?.[field] === 'number' ? (parsed[field] as number) : undefined);
+  return {
+    city,
+    country: text(parsed?.['country']),
+    condition: text(parsed?.['condition']),
+    icon: WEATHER_ICONS.find((icon) => icon === parsed?.['icon']) ?? 'cloud',
+    temperature,
+    feelsLike: measure('feelsLike'),
+    humidity: measure('humidity'),
+    windSpeed: measure('windSpeed'),
+  };
+}
+
+const WEATHER_ICONS: readonly WeatherIcon[] = ['sun', 'moon', 'cloud', 'fog', 'rain', 'snow', 'storm'];
 
 /** Reads a confirmation out of a part value. Missing labels fall back to Yes/No, matching the server's defaults. */
 export function parseConfirmation(value: string | undefined): Confirmation | null {

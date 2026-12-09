@@ -13,26 +13,32 @@ namespace Indice.Features.Agents.Core.Workflows.Steps;
 /// <summary>
 /// Classifies the user's question (intent + category + language) and decides whether it is in scope.
 /// On out-of-scope the workflow routes to <see cref="OutOfScopeResponder"/> via a conditional edge; otherwise
-/// downstream steps receive validated <see cref="Intent"/> and <see cref="RetrievalFilters"/>.
+/// downstream steps receive validated <see cref="Intent"/> and <see cref="RetrievalFilters"/>. When a tool of the
+/// agent answers the question on its own (<see cref="Intent.Tool"/>), the workflow skips retrieval.
 /// </summary>
 public sealed class IntentClassifier : Executor<ChatMessage, IntentOutput>
 {
     private readonly AIAgent _agent;
     private readonly AgentsOptions _options;
     private readonly string _model;
+    private readonly HashSet<string> _tools;
 
     /// <summary>Creates a new <see cref="IntentClassifier"/>.</summary>
     public IntentClassifier(
         [FromKeyedServices(nameof(AgentsOptions.AzureOpenAIDeployments.Reasoning))] IChatClient chatClient,
         IOptions<AgentsOptions> options,
         IOptions<ModelsOptions> models, IPromptTemplateRenderer prompts,
-        ConversationStoreChatHistoryProvider historyProvider) : base("IntentClassifier") {
+        ConversationStoreChatHistoryProvider historyProvider,
+        [FromKeyedServices(AgentsConstants.AgentNames.Knowledge)] IEnumerable<AITool> tools) : base("IntentClassifier") {
         _options = options.Value;
         _model = _options.AzureOpenAI.Deployments.Reasoning!;
+        _tools = [.. tools.Select(tool => tool.Name)];
         var chatOptions = models.Value.BaseReasoningModelOptions.Clone();
         chatOptions.Instructions = prompts.Render("IntentClassifier", new {
             categories = _options.Taxonomy.Categories,
             languages = _options.Taxonomy.Languages,
+            // What a tool of the knowledge agent covers is in scope, whatever the knowledge base holds.
+            tools = tools.Select(tool => new { name = tool.Name, description = tool.Description }).ToList(),
         });
         _agent = chatClient.AsAIAgent(options: new ChatClientAgentOptions() {
                 ChatOptions = chatOptions,
@@ -73,6 +79,8 @@ public sealed class IntentClassifier : Executor<ChatMessage, IntentOutput>
             Language = language,
             IsInScope = result.IsInScope,
             OutOfScopeReason = result.OutOfScopeReason,
+            // Only a tool the agent really has counts; anything else the model names is ignored.
+            Tool = result.Tool is not null && _tools.Contains(result.Tool) ? result.Tool : null,
         };
         await context.SetIntentStateAsync(new IntentState(intent, new RetrievalFilters { Category = category, Language = language }), cancellationToken);
         return new IntentOutput (
@@ -88,6 +96,7 @@ public sealed class IntentClassifier : Executor<ChatMessage, IntentOutput>
         public string? Language { get; set; }
         public bool IsInScope { get; set; }
         public string? OutOfScopeReason { get; set; }
+        public string? Tool { get; set; }
     }
 }
 /// <summary>Output payload of <c>IntentClassifier</c>.</summary>

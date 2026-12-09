@@ -17,4 +17,7 @@ public class Intent
 
     /// <summary>Polite human-readable reason when <see cref="IsInScope"/> is false.</summary>
     public string? OutOfScopeReason { get; init; }
+
+    /// <summary>The name of the agent's tool that answers the question on its own, or null. When set, the pipeline skips retrieval.</summary>
+    public string? Tool { get; init; }
 }

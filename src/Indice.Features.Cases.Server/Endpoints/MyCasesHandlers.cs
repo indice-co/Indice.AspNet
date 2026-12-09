@@ -78,7 +78,7 @@ internal static class MyCasesHandlers
     /// <param name="casesOptions">CasesOptions settings</param>
     /// <param name="myCaseService"></param>
     /// <returns></returns>
-    public static async Task<Ok<CreateCaseResponse>> CreateDraftCase(CreateDraftCaseRequest request, ClaimsPrincipal user,
+    public static async Task<Ok<CreateCaseResponse>> CreateDraftCase(CreateMyDraftCaseRequest request, ClaimsPrincipal user,
         IOptions<CasesOptions> casesOptions, IMyCaseService myCaseService) =>
         TypedResults.Ok(await myCaseService.CreateDraft(user.UserToActor(casesOptions.Value), request.CaseTypeCode, request.GroupId, request.Owner ?? user.UserToContactMeta(casesOptions.Value), request.Metadata, request.Channel, request.ReferenceNumber, request.RelationKey));
 

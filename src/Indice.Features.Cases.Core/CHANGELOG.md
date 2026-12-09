@@ -40,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     ```csharp
     builder.Services.AddTransient<ICaseAttachmentScanner, MyAntivirusScanner>();
     ```
-  - Out of process: `PUT /manage/attachments/{attachmentId}/scan-status` with `{ "status": "Safe", "description": "..." }`. The caller must be a
+  - Out of process: `PUT /attachments/{attachmentId}/scan-status` with `{ "status": "Safe", "description": "..." }`. The caller must be a
     system client with the `cases:scan` scope. `ICaseAttachmentScanService.SetStatus` does the same from code.
 - New events, handled with `AddCaseEventHandler`:
   - `CaseAttachmentAddedEvent` is published after a new attachment is stored, whether scanning is enabled or not.

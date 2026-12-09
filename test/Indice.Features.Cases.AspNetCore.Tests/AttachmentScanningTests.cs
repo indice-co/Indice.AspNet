@@ -155,14 +155,14 @@ public class AttachmentScanningTests
             (caseId, attachmentId) = await SeedCase(scope.ServiceProvider.GetRequiredService<CasesDbContext>(), draft: false, AttachmentScanStatus.Pending);
         }
         using var client = host.GetTestClient();
-        var url = $"/manage/attachments/{attachmentId}/scan-status";
+        var url = $"/attachments/{attachmentId}/scan-status";
         var unsafeResult = new { status = "Unsafe", description = "Eicar-Test-Signature" };
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await Put(client, url, unsafeResult, clientId: null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Put(client, url, unsafeResult, scope: CasesCoreConstants.DefaultScopeName)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Put(client, url, unsafeResult, system: false)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Put(client, url, new { status = 999 })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Put(client, $"/manage/attachments/{Guid.NewGuid()}/scan-status", unsafeResult)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Put(client, $"/attachments/{Guid.NewGuid()}/scan-status", unsafeResult)).StatusCode);
         using (var scope = host.Services.CreateScope()) {
             var untouched = await scope.ServiceProvider.GetRequiredService<CasesDbContext>().Attachments.AsNoTracking().SingleAsync(x => x.Id == attachmentId, TestContext.Current.CancellationToken);
             Assert.Equal(AttachmentScanStatus.Pending, untouched.ScanStatus);

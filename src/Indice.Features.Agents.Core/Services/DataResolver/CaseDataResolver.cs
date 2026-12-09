@@ -29,10 +29,10 @@ public class CaseDataResolver : ICustomerDataResolver
             Data = caseData.Deserialize<JsonElement>(),
             DataType = caseData["caseType"]?["code"]?.GetValue<string>() ?? throw new InvalidOperationException("DataType not found in case data."),
             ReferenceId = caseData["id"]?.GetValue<string>() ?? throw new InvalidOperationException("ReferenceId not found in case data."),
-            PhoneNumber = caseData["data"]?["phoneNumber"]?.GetValue<string>(),
-            Email = caseData["data"]?["email"]?.GetValue<string>(),
-            ChallengeValue = caseData["data"]?["carPlate"]?.GetValue<string>(),
-            ChallengeType = "carPlate"
+            PhoneNumber = caseData["data"]?["customer"]?["phone"]?.GetValue<string>(),
+            Email = caseData["data"]?["customer"]?["email"]?.GetValue<string>(),
+            ChallengeValue = caseData["data"]?["ServiceInfo"]?["vehicle"]?["licensePlate"]?.GetValue<string>(),
+            ChallengeType = "licensePlate"
         };
     }
 

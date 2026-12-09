@@ -34,7 +34,8 @@ public class MessageEventService : IMessageEventService
             Recipient = x.Recipient,
             Title = x.Title,
             Success = x.Success,
-            ReceiptId = x.ReceiptId
+            ReceiptId = x.ReceiptId,
+            Orphan = x.Orphan
         });
         if (options.Filter is not null) {
             if (options.Filter.CampaignId is Guid campaignId) {

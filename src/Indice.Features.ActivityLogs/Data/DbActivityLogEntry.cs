@@ -12,6 +12,8 @@ public class DbActivityLogEntry
     public DateTimeOffset CreatedAt { get; set; }
     /// <summary>The type of event for activity log.</summary>
     public string EventType { get; set; } = "Base";
+    /// <summary>The severity of the activity, independent of its outcome.</summary>
+    public ActivityLogSeverity Severity { get; set; } = ActivityLogSeverity.Low;
     /// <summary>The category of the action.</summary>
     public string? Category { get; set; }
     /// <summary>The name of the action.</summary>

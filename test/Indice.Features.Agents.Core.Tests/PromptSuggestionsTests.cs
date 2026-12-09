@@ -43,6 +43,28 @@ public class PromptSuggestionsTests : IDisposable
     }
 
     [Fact]
+    public async Task GetSuggestions_MatchesScopeWithoutCase_RegardlessOfCacheOrder() {
+        await _suggestions.CreateAsync("Exact", "Acme", cancellationToken: Token);
+        await _suggestions.CreateAsync("Nested", "ACME/Faq", order: 1, cancellationToken: Token);
+        await _suggestions.CreateAsync("Other", "AcmeCorp", cancellationToken: Token);
+
+        Assert.Equal(["Exact", "Nested"], await Starters("acme"));
+        Assert.Equal(["Exact", "Nested"], await Starters("ACME"));
+        Assert.Equal(["Exact", "Nested"], (await _suggestions.ListAsync(new ListOptions(), "aCmE", cancellationToken: Token)).Items.Select(s => s.Text));
+    }
+
+    [Fact]
+    public async Task GetSuggestions_DoesNotReuseCaseFoldedCacheKeys() {
+        await _suggestions.CreateAsync("First", "Acme", cancellationToken: Token);
+        Assert.Equal(["First"], await Starters("ACME"));
+
+        _db.Add(new DbPromptSuggestion { Id = Guid.NewGuid(), Text = "Second", Category = "Acme", CreatedAt = DateTimeOffset.UtcNow });
+        await _db.SaveChangesAsync(Token);
+
+        Assert.Equal(["First", "Second"], await Starters("acme"));
+    }
+
+    [Fact]
     public async Task GetSuggestions_DoesNotOfferTheSuggestionsOfAnAncestor() {
         await _suggestions.CreateAsync("Company wide", "Acme", cancellationToken: Token);
         await _suggestions.CreateAsync("General", cancellationToken: Token);

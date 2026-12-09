@@ -116,7 +116,7 @@ public class DocumentsService : IDocumentsService
         var maxDistance = 1 - minScore;
         var language = filters.Language;
 
-        var candidates = _db.Set<DbChunk>().AsNoTracking().WithinCategory(filters.CategoryScope);
+        var candidates = _db.Set<DbChunk>().AsNoTracking().WithinCategory(filters.CategoryScope, _db.Database.IsSqlServer());
         if (!string.IsNullOrEmpty(language)) {
             candidates = candidates.Where(c => c.Language == null || c.Language == language);
         }

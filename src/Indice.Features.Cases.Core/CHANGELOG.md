@@ -31,21 +31,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     until a scanner reports.
 - The back-office UI has its own switch, `CasesUIOptions.AttachmentScanningEnabled` in `UseCasesUI`. Set it together with `Enabled`:
   it makes the UI mark the files that are not `Safe` and disable their download buttons.
-- The scanner is wired by the host, in either of two ways:
-  - In process, optional: register an `ICaseAttachmentScanner`. It is called after an attachment is stored, with the content, and returns a
-    `CaseAttachmentScanResult`. Return the status `Pending` when the result arrives later. A scanner that throws does not fail the upload:
-    the attachment becomes `ScanFailed`, with the message of the exception as its description. No scanner is registered by default, and
-    nothing is called then.
-    ```csharp
-    builder.Services.AddTransient<ICaseAttachmentScanner, MyAntivirusScanner>();
-    ```
-  - Out of process: `PUT /attachments/{attachmentId}/scan-status` with `{ "status": "Safe", "description": "..." }`. The caller must be a
-    system client with the `cases:scan` scope. `ICaseAttachmentScanService.SetStatus` does the same from code.
+- The scanner is wired by the host. Nothing scans an attachment by default. A scanner reports the status in either of two ways:
+  - Over HTTP: `PUT /attachments/{attachmentId}/scan-status` with `{ "status": "Safe", "description": "..." }`. The caller must be a
+    system client with the `cases:scan` scope.
+  - From code: `ICaseAttachmentScanService.SetStatus`, for example from a handler of the `CaseAttachmentAddedEvent`.
 - New events, handled with `AddCaseEventHandler`:
-  - `CaseAttachmentAddedEvent` is published after a new attachment is stored, whether scanning is enabled or not.
+  - `CaseAttachmentAddedEvent` is published after a new attachment is stored, whether scanning is enabled or not. It carries the ids of
+    the case and the attachment, the file name, the content type and the size, not the content.
   - `CaseAttachmentScannedEvent` is published every time a scanner reports the status of an attachment, also when the status is the same
-    as before. It carries the previous and reported status, the description and the scanner (the client id, or the type name of the
-    `ICaseAttachmentScanner`). The report is also logged. The attachment keeps the time and description of the latest report.
+    as before. It carries the previous and reported status, the description and the scanner (the client id of the caller, or the
+    scanner id given to `SetStatus`). The report is also logged. The attachment keeps the time and description of the latest report.
 - The scan status is returned with the attachments of a case (`scanStatus`), with the attachment of a comment in both timelines (`scanStatus`),
   and with its description in the back-office attachment list (`scanDescription`).
 - Before deploying to an existing database, run the matching one-time script below, even when scanning is disabled.
@@ -84,6 +79,36 @@ migrationBuilder.Sql("UPDATE \"case\".\"Attachment\" SET \"ScanStatus\" = 1, \"S
 
 - When `Enabled` is turned on later, the attachments that were uploaded in the meantime are `Pending` and are refused until they are
   scanned. To accept them as they are, run the update above once more, limited to `WHERE [ScanStatus] = 0`.
+
+### Added the timeline, comments and attachments of a case to the My cases API
+- New endpoints. The customer must be the owner or a co-owner of the case; the permission each one needs is in the table of the
+  co-owners section below.
+  - `GET /my/cases/{caseId}/timeline` returns the public timeline of the case, newest first: the public checkpoints and the public
+    comments, each comment with the comment it replies to and its attachment. `filter` limits it to `Comments` or `Checkpoints`.
+    A draft has an empty timeline.
+  - `POST /my/cases/{caseId}/comments` adds a comment, with `{ "comment": "...", "replyToCommentId": "..." }`. The `replyToCommentId`
+    is optional and must be a public comment of the same case. The comment has up to `CustomerCommentMaxLength` characters, 4000 by
+    default.
+  - `GET /my/cases/{caseId}/attachments` lists the attachments of the case without their content, whatever their scan status.
+  - `GET /my/cases/{caseId}/attachments/{attachmentId}` downloads an attachment.
+  - `DELETE /my/cases/{caseId}` discards a draft. A submitted case cannot be deleted.
+- What a customer adds is always public and is marked as the customer's (`isCustomer`) in both timelines: a comment, and the timeline
+  entry of an uploaded attachment. What the back-office adds is as before: a comment is private unless the request says otherwise, and
+  the timeline entry of an upload is private.
+- The customer timeline does not name the back-office. Its entries show the `CustomerTimelineStaffDisplayName` (`Case team` by default)
+  as their author, without a user id or an email. The entries of a customer keep their author. To translate the display name, add a
+  resource with that value as its name to the `CaseSharedResource` resources of the host.
+- `GET /my/cases/{caseId}` takes `includeAttachmentData`, `true` by default; `false` leaves out the content of the attachments. It returns
+  the `coOwners` of the case with their user id, names and permission only.
+- Changes that can affect existing code:
+  - `POST /my/cases/{caseId}/attachments` now applies the upload limits of `ConfigureLimitUpload`, like the upload of the back-office.
+    A file that it used to accept can be refused.
+  - The timeline entry of a customer upload used to be private. It is now public, so the other customers of the case see it.
+  - `POST /my/cases` refuses the `Managed` channel, and its legacy name `Agent`, with a validation problem. A customer cannot reach a case
+    of that channel.
+  - `GET /my/cases/{caseId}/download` answers `404` when there is no such case.
+  - `IMyCaseService` has the new members `GetTimeline`, `GetAttachments`, `GetAttachment` and `DeleteDraft`, and a `GetCaseById`
+    overload that takes `includeAttachmentData`.
 
 ### Added co-owners and contact permissions for cases
 - A case can have co-owners: other customers that work on the same case next to its owner. The back-office adds and removes them;

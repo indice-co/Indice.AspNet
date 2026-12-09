@@ -361,9 +361,13 @@ public class UserHandlersTests : IAsyncLifetime
         var createdUser = await identityDbContext.Users.FirstOrDefaultAsync(u => u.Email == "test.user5@indice.gr", cancellationToken: TestContext.Current.CancellationToken);
         var orgiginalPasswordHash = createdUser?.PasswordHash;
         Assert.NotNull(createdUser);
+        if (createdUser is null) {
+            throw new InvalidOperationException("Test setup failed: created user was not found.");
+        }
 
         // Remove users password via the api
-        var result = await UserHandlers.RemovePassword(userManager, currentUser, createdUser.Id);
+        var platformEvents = _serviceProvider.GetRequiredService<IPlatformEventService>();
+        var result = await UserHandlers.RemovePassword(userManager, currentUser, createdUser.Id, platformEvents);
         Assert.IsType<NoContent>(result.Result);
 
         // Verify the user has null password hash stored in database
@@ -382,7 +386,7 @@ public class UserHandlersTests : IAsyncLifetime
         Assert.False(validPassword);
 
         // Verify that trying to remove password again does not cause any issues and returns no content
-        var removeSecondTimeResult = await UserHandlers.RemovePassword(userManager, currentUser, updatedUser.Id);
+        var removeSecondTimeResult = await UserHandlers.RemovePassword(userManager, currentUser, updatedUser.Id, platformEvents);
         Assert.IsType<NoContent>(removeSecondTimeResult.Result);
 
         var self = new ClaimsPrincipal(new ClaimsIdentity(
@@ -392,7 +396,7 @@ public class UserHandlersTests : IAsyncLifetime
             ], "TestAuthentication"));
 
         // Verify that trying to remove password for self returns bad request since user cannot remove his own password.
-        var selfRemovePasswordResult = await UserHandlers.RemovePassword(userManager, self, updatedUser.Id);
+        var selfRemovePasswordResult = await UserHandlers.RemovePassword(userManager, self, updatedUser.Id, platformEvents);
         Assert.IsType<ValidationProblem>(selfRemovePasswordResult.Result);
     }
 

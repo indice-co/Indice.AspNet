@@ -115,7 +115,7 @@ internal abstract class BaseCaseMessageService
     private async Task AddComment(AuditMeta createdBy, Guid caseId, string? text, Guid? replyToCommentId, bool? @private, bool isCustomer = false) {
         var newComment = new DbComment {
             IsCustomer = isCustomer,
-            Private = isCustomer ? false : @private ?? true,
+            Private = !isCustomer && (@private ?? true),
             CaseId = caseId,
             Text = text,
             ReplyToCommentId = replyToCommentId,

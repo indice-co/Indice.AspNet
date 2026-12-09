@@ -22,7 +22,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Every download of an attachment that is not `Safe` answers `409 Conflict` with problem details, in the My cases API, the Manage cases API
     (the back-office included) and the workflow integration API.
   - The case details never inline the content of an attachment that is not `Safe`. Its metadata and status are still returned.
-  - A customer comment cannot reference an attachment that is not `Safe`.
 - Workflows (`Indice.Features.Cases.Workflows`), with scanning enabled:
   - `ICasesManager.GetAttachment` throws an `ApiException` with status code 409 for an attachment that is not `Safe`. An activity that
     does not handle it faults.

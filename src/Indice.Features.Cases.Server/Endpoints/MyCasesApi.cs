@@ -74,10 +74,8 @@ internal static class MyCasesApi
 
         group.MapPost("{caseId}/comments", MyCasesHandlers.AddMyCaseComment)
             .WithName(nameof(MyCasesHandlers.AddMyCaseComment))
-            .DisableAntiforgery()
-            .WithSummary("Add a public comment or reply to a submitted, non-final case.")
+            .WithSummary("Add a comment or a reply to the case. A customer comment is always public.")
             .WithParameterValidation<CustomerCommentRequest>()
-            .LimitUpload(uploadlimit.DefaultMaxFileSizeBytes, string.Join(',', uploadlimit.DefaultAllowedFileExtensions))
             .RequireAuthorization(policy => policy.RequireCasesOwnershipAccess(ContactPermission.Contributor));
 
         group.MapPost("{caseId}/attachments", MyCasesHandlers.UploadCaseAttachment)

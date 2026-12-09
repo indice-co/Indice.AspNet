@@ -219,7 +219,7 @@ public class CaseCoOwnerTests : IAsyncDisposable
         // a reader can look, and a successful read does not open the door to a write
         Assert.Equal(HttpStatusCode.OK, (await Send(client, Reader, HttpMethod.Get, $"/my/cases/{_submittedId}?includeAttachmentData=false")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(client, Reader, HttpMethod.Get, $"/my/cases/{_submittedId}/timeline")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Reader, HttpMethod.Post, $"/my/cases/{_submittedId}/comments", CommentForm("Hello"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Reader, HttpMethod.Post, $"/my/cases/{_submittedId}/comments", new { comment = "Hello" })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Reader, HttpMethod.Put, $"/my/cases/{_draftId}", new { data = new { name = "reader" } })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Upload(client, Reader, _draftId)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Reader, HttpMethod.Post, $"/my/cases/{_draftId}/submit")).StatusCode);
@@ -237,12 +237,37 @@ public class CaseCoOwnerTests : IAsyncDisposable
         Assert.False(reader.TryGetProperty("reference", out _));
         Assert.False(reader.TryGetProperty("addedBy", out _));
 
+        // the case details list the co-owners the same way, without the back-office fields
+        var detailsResponse = await Send(client, Reader, HttpMethod.Get, $"/my/cases/{_submittedId}?includeAttachmentData=false");
+        var detailsCoOwners = (await detailsResponse.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("coOwners");
+        Assert.Equal(2, detailsCoOwners.GetArrayLength());
+        var detailsReader = Assert.Single(detailsCoOwners.EnumerateArray(), x => x.GetProperty("userId").GetString() == Reader);
+        Assert.Equal("Reader", detailsReader.GetProperty("permission").GetString());
+        Assert.Equal(Reader, detailsReader.GetProperty("firstName").GetString());
+        Assert.True(!detailsReader.TryGetProperty("tin", out var detailsTin) || detailsTin.ValueKind == JsonValueKind.Null);
+        Assert.True(!detailsReader.TryGetProperty("reference", out var detailsReference) || detailsReference.ValueKind == JsonValueKind.Null);
+        Assert.True(!detailsReader.TryGetProperty("addedBy", out var detailsAddedBy) || detailsAddedBy.ValueKind == JsonValueKind.Null);
+
         // a contributor can do everything except discard the case
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Contributor, HttpMethod.Post, $"/my/cases/{_submittedId}/comments", CommentForm("Hello"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Contributor, HttpMethod.Post, $"/my/cases/{_submittedId}/comments", new { comment = "Hello" })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Contributor, HttpMethod.Put, $"/my/cases/{_draftId}", new { data = new { name = "contributor" } })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Upload(client, Contributor, _draftId)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Contributor, HttpMethod.Delete, $"/my/cases/{_draftId}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Contributor, HttpMethod.Post, $"/my/cases/{_secondDraftId}/submit")).StatusCode);
+
+        // what a customer writes or uploads is public and keeps the customer's own name, also for the other participants
+        Assert.Equal(HttpStatusCode.OK, (await Upload(client, Contributor, _submittedId)).StatusCode);
+        var timelineResponse = await Send(client, Reader, HttpMethod.Get, $"/my/cases/{_submittedId}/timeline");
+        Assert.Equal(HttpStatusCode.OK, timelineResponse.StatusCode);
+        var timeline = await timelineResponse.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        var written = timeline.EnumerateArray().Where(x => !x.GetProperty("isCheckpoint").GetBoolean()).ToList();
+        Assert.Equal(2, written.Count);
+        Assert.All(written, entry => {
+            Assert.Equal(Contributor, entry.GetProperty("createdBy").GetProperty("id").GetString());
+            Assert.True(entry.GetProperty("comment").GetProperty("isCustomer").GetBoolean());
+        });
+        Assert.Single(written, entry => entry.GetProperty("comment").GetProperty("text").GetString() == "Hello");
+        Assert.Single(written, entry => entry.GetProperty("comment").TryGetProperty("attachment", out var file) && file.ValueKind == JsonValueKind.Object);
 
         // the file a participant uploaded is listed for the others, without its content
         var attachmentsResponse = await Send(client, Reader, HttpMethod.Get, $"/my/cases/{_draftId}/attachments");
@@ -331,14 +356,14 @@ public class CaseCoOwnerTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Owner, HttpMethod.Post, $"{manage}/co-owners", coOwner)).StatusCode);
 
         // the owner has no permission to set: the owner can always do everything on the case
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Owner, HttpMethod.Post, comments, CommentForm("As owner"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Owner, HttpMethod.Post, comments, new { comment = "As owner" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(client, Owner, HttpMethod.Get, details)).StatusCode);
 
         // a user that was refused is let in right after being added
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Get, details)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Administrator, HttpMethod.Post, $"{manage}/co-owners", coOwner, BasicRoleNames.CasesAdministrator)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(client, Stranger, HttpMethod.Get, details)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Stranger, HttpMethod.Post, comments, CommentForm("As contributor"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Stranger, HttpMethod.Post, comments, new { comment = "As contributor" })).StatusCode);
         Assert.Single(events.Published, e => IsAddedEvent(e, _submittedId, Stranger, ContactPermission.Contributor));
 
         // the back-office sees the co-owners on the case, with their contact details and who added them
@@ -356,7 +381,7 @@ public class CaseCoOwnerTests : IAsyncDisposable
 
         // changing the permission of a co-owner is enforced at once too
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Administrator, HttpMethod.Put, $"{manage}/co-owners", asReader, BasicRoleNames.CasesAdministrator)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Post, comments, CommentForm("As reader"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Post, comments, new { comment = "As reader" })).StatusCode);
 
         // requests that break the rules are refused
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, Administrator, HttpMethod.Post, $"{manage}/co-owners", new { coOwner = new { userId = Owner } }, BasicRoleNames.CasesAdministrator)).StatusCode);
@@ -549,11 +574,6 @@ public class CaseCoOwnerTests : IAsyncDisposable
         }
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }
-
-    private static MultipartFormDataContent CommentForm(string comment) => new() {
-        { new StringContent(comment), "comment" },
-        { new ByteArrayContent([1, 2, 3]) { Headers = { ContentType = new("image/png") } }, "file", "note.png" }
-    };
 
     private async Task<HttpResponseMessage> Upload(HttpClient client, string user, Guid caseId) {
         using var request = new HttpRequestMessage(HttpMethod.Post, $"/my/cases/{caseId}/attachments");

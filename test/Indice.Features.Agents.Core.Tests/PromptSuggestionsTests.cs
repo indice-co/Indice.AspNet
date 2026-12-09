@@ -23,7 +23,7 @@ public class PromptSuggestionsTests : IDisposable
     private readonly KnowledgeDiscoveryService _discovery;
 
     public PromptSuggestionsTests() {
-        _cache = new KnowledgeDiscoveryCache(Options.Create(_options));
+        _cache = TestDiscoveryCache.Create(_options);
         _suggestions = new PromptSuggestionsService(_db, _cache);
         _discovery = new KnowledgeDiscoveryService(_db, _cache, Options.Create(_options));
     }
@@ -90,6 +90,24 @@ public class PromptSuggestionsTests : IDisposable
 
         Assert.Equal(["Fallback"], await Starters("Other"));
         Assert.Equal(["Scoped"], await Starters("Acme"));
+    }
+
+    [Fact]
+    public async Task GetSuggestions_SharesTheStartersThroughTheDistributedCache() {
+        var distributed = new TestDiscoveryCache.DistributedCache();
+        KnowledgeDiscoveryService Instance() => new(_db, TestDiscoveryCache.Create(_options, distributed), Options.Create(_options));
+        await _suggestions.CreateAsync("General", cancellationToken: Token);
+        AddFaqQuestion("Acme", "How do I pay?");
+        await _db.SaveChangesAsync(Token);
+
+        var first = await Instance().GetSuggestionsAsync("Acme", "en", includePurposePrompt: false, Token);
+        // Changed behind the cache's back: another instance reads what the first one cached.
+        _db.RemoveRange(_db.Set<DbPromptSuggestion>());
+        await _db.SaveChangesAsync(Token);
+        var second = await Instance().GetSuggestionsAsync("Acme", "en", includePurposePrompt: false, Token);
+
+        Assert.Equal(["General", "How do I pay?"], first);
+        Assert.Equal(first, second);
     }
 
     [Fact]
@@ -178,6 +196,5 @@ public class PromptSuggestionsTests : IDisposable
 
     public void Dispose() {
         _db.Dispose();
-        _cache.Dispose();
     }
 }

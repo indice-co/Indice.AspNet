@@ -95,6 +95,8 @@ public static class AgentsFeatureExtensions
         services.TryAddTransient<UserClaimsAIContextProvider>();
         services.TryAddSingleton<AgentIdentityAIContextProvider>();
         services.TryAddTransient<IConversationStore, ConversationStore>();
+        // Idempotent: a host that configures its own HybridCache (e.g. with a distributed cache as L2) keeps its configuration.
+        services.AddHybridCache();
         services.TryAddSingleton<KnowledgeDiscoveryCache>();
         services.TryAddTransient<IKnowledgeDiscoveryService, KnowledgeDiscoveryService>();
         services.TryAddScoped<PersistedCheckpointStore>();

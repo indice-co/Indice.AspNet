@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Indice.Features.Agents.Core.Data;
 using Indice.Features.Agents.Core.Models;
 using Indice.Features.Agents.Core.Workflows.Ingestion;
@@ -41,7 +42,7 @@ public class KnowledgeDiscoveryService : IKnowledgeDiscoveryService
     public Task<KnowledgeOutline> GetOutlineAsync(string? categoryScope, bool includePrivate = false, CancellationToken cancellationToken = default) {
         var scope = CategoryPath.Normalize(categoryScope);
         var maxDocuments = _options.MaxOutlineDocuments;
-        var key = new CacheKey(nameof(GetOutlineAsync), scope?.ToUpperInvariant(), Language: null, maxDocuments, includePrivate);
+        var key = CacheKey("outline", scope, language: null, maxDocuments, includePrivate);
         return _cache.GetOrCreateAsync(key, async token => {
             var query = _db.Set<DbDocument>().AsNoTracking().WithinCategory(scope);
             if (!includePrivate) {
@@ -65,17 +66,18 @@ public class KnowledgeDiscoveryService : IKnowledgeDiscoveryService
     /// only the general ones without a scope. In <paramref name="language"/> (or of no language) when there are any, otherwise in any
     /// language.
     /// </summary>
-    private Task<IReadOnlyList<string>> GetCuratedSuggestionsAsync(string? scope, string? language, int count, CancellationToken cancellationToken) {
-        var key = new CacheKey(nameof(GetCuratedSuggestionsAsync), scope?.ToUpperInvariant(), language, count, IncludePrivate: false);
-        return _cache.GetOrCreateAsync(key, async token => {
+    private async Task<IReadOnlyList<string>> GetCuratedSuggestionsAsync(string? scope, string? language, int count, CancellationToken cancellationToken) {
+        var key = CacheKey("curated", scope, language, count, includePrivate: false);
+        var starters = await _cache.GetOrCreateAsync(key, async token => {
             if (language is not null) {
                 var inLanguage = await QueryCuratedSuggestionsAsync(scope, language, count, token);
                 if (inLanguage.Count > 0) {
-                    return inLanguage;
+                    return new Starters(inLanguage);
                 }
             }
-            return await QueryCuratedSuggestionsAsync(scope, language: null, count, token);
+            return new Starters(await QueryCuratedSuggestionsAsync(scope, language: null, count, token));
         }, cancellationToken);
+        return starters.Texts;
     }
 
     private async Task<IReadOnlyList<string>> QueryCuratedSuggestionsAsync(string? scope, string? language, int count, CancellationToken cancellationToken) {
@@ -103,17 +105,18 @@ public class KnowledgeDiscoveryService : IKnowledgeDiscoveryService
     /// The questions of the FAQ documents within <paramref name="scope"/>: in <paramref name="language"/> (or of no language) when there
     /// are any, otherwise in any language, as they are still answerable.
     /// </summary>
-    private Task<IReadOnlyList<string>> GetSampleQuestionsAsync(string? scope, string? language, int count, CancellationToken cancellationToken) {
-        var key = new CacheKey(nameof(GetSampleQuestionsAsync), scope?.ToUpperInvariant(), language, count, IncludePrivate: false);
-        return _cache.GetOrCreateAsync(key, async token => {
+    private async Task<IReadOnlyList<string>> GetSampleQuestionsAsync(string? scope, string? language, int count, CancellationToken cancellationToken) {
+        var key = CacheKey("questions", scope, language, count, includePrivate: false);
+        var starters = await _cache.GetOrCreateAsync(key, async token => {
             if (language is not null) {
                 var inLanguage = await QuerySampleQuestionsAsync(scope, language, count, token);
                 if (inLanguage.Count > 0) {
-                    return inLanguage;
+                    return new Starters(inLanguage);
                 }
             }
-            return await QuerySampleQuestionsAsync(scope, language: null, count, token);
+            return new Starters(await QuerySampleQuestionsAsync(scope, language: null, count, token));
         }, cancellationToken);
+        return starters.Texts;
     }
 
     /// <summary>
@@ -139,7 +142,16 @@ public class KnowledgeDiscoveryService : IKnowledgeDiscoveryService
         return [.. questions.Distinct(StringComparer.OrdinalIgnoreCase).Take(count)];
     }
 
-    private sealed record CacheKey(string Kind, string? Scope, string? Language, int Count, bool IncludePrivate);
+    /// <summary>
+    /// The key of a cached read; the scope (compared case-insensitively, like the category filter) goes last and the language is
+    /// length-prefixed, so that no two reads share a key whatever characters they hold.
+    /// </summary>
+    private static string CacheKey(string kind, string? scope, string? language, int count, bool includePrivate) =>
+        $"{kind}:{(includePrivate ? "all" : "public")}:{count}:{language?.Length}:{language}:{scope?.ToUpperInvariant()}";
+
+    /// <summary>Cached starters; sealed and immutable, so that the local cache hands out the same instance on every hit.</summary>
+    [ImmutableObject(true)]
+    private sealed record Starters(IReadOnlyList<string> Texts);
 
     /// <summary>
     /// The purpose prompt first (when set), then the <paramref name="starters"/> (curated suggestions, then questions of the knowledge base),

@@ -76,7 +76,7 @@ public class KnowledgeDiscoveryTests
         Assert.Equal(1, await cache.GetOrCreateAsync("key", Read, TestContext.Current.CancellationToken));
         Assert.Equal(2, await cache.GetOrCreateAsync("other", Read, TestContext.Current.CancellationToken));
 
-        cache.Invalidate();
+        await cache.InvalidateAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(3, await cache.GetOrCreateAsync("key", Read, TestContext.Current.CancellationToken));
         Assert.Equal(3, await cache.GetOrCreateAsync("key", Read, TestContext.Current.CancellationToken));
@@ -87,10 +87,10 @@ public class KnowledgeDiscoveryTests
         var cache = NewCache(TimeSpan.FromMinutes(5));
         var reads = 0;
 
-        await cache.GetOrCreateAsync("key", _ => {
+        await cache.GetOrCreateAsync("key", async token => {
             reads++;
-            cache.Invalidate();
-            return Task.FromResult(reads);
+            await cache.InvalidateAsync(token);
+            return reads;
         }, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, await cache.GetOrCreateAsync("key", _ => Task.FromResult(++reads), TestContext.Current.CancellationToken));
@@ -108,19 +108,40 @@ public class KnowledgeDiscoveryTests
     }
 
     [Fact]
-    public async Task Cache_WhenFull_ReadsWithoutCaching() {
-        using var cache = new KnowledgeDiscoveryCache(Options.Create(new AgentsOptions {
-            Discovery = new AgentsOptions.DiscoveryOptions { MaxCacheEntries = 1 }
-        }));
-        var reads = 0;
-        Task<int> Read(CancellationToken _) => Task.FromResult(++reads);
+    public async Task Cache_SharesOutlinesThroughTheDistributedCache() {
+        var distributed = new TestDiscoveryCache.DistributedCache();
+        var first = TestDiscoveryCache.Create(options: null, distributed);
+        var outline = new KnowledgeOutline([new(null, "Overview"), new("Cards", "Lost card")], HasMore: true);
 
-        await cache.GetOrCreateAsync("key", Read, TestContext.Current.CancellationToken);
-        await cache.GetOrCreateAsync("other", Read, TestContext.Current.CancellationToken);
+        await first.GetOrCreateAsync("outline", _ => Task.FromResult(outline), TestContext.Current.CancellationToken);
+        var shared = await TestDiscoveryCache.Create(options: null, distributed)
+            .GetOrCreateAsync("outline", _ => Task.FromResult(new KnowledgeOutline([], HasMore: false)), TestContext.Current.CancellationToken);
 
-        Assert.Equal(3, await cache.GetOrCreateAsync("other", Read, TestContext.Current.CancellationToken));
+        Assert.Equal(outline.Topics, shared.Topics);
+        Assert.True(shared.HasMore);
     }
 
-    private static KnowledgeDiscoveryCache NewCache(TimeSpan duration) =>
-        new(Options.Create(new AgentsOptions { Discovery = new AgentsOptions.DiscoveryOptions { CacheDuration = duration } }));
+    [Fact]
+    public async Task Cache_InvalidatesTheDistributedCacheToo() {
+        var distributed = new TestDiscoveryCache.DistributedCache();
+        var first = TestDiscoveryCache.Create(options: null, distributed);
+        await first.GetOrCreateAsync("key", _ => Task.FromResult(1), TestContext.Current.CancellationToken);
+
+        await first.InvalidateAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, await TestDiscoveryCache.Create(options: null, distributed)
+            .GetOrCreateAsync("key", _ => Task.FromResult(2), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Cache_HandsOutTheSameImmutableOutline() {
+        var cache = NewCache(TimeSpan.FromMinutes(5));
+
+        var read = await cache.GetOrCreateAsync("outline", _ => Task.FromResult(new KnowledgeOutline([new(null, "Overview")], HasMore: false)), TestContext.Current.CancellationToken);
+        var hit = await cache.GetOrCreateAsync("outline", _ => Task.FromResult(new KnowledgeOutline([], HasMore: false)), TestContext.Current.CancellationToken);
+
+        Assert.Same(read, hit);
+    }
+
+    private static KnowledgeDiscoveryCache NewCache(TimeSpan duration) => TestDiscoveryCache.Create(duration);
 }

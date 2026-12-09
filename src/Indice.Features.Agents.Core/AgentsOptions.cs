@@ -222,16 +222,11 @@ public class AgentsOptions
         public int MaxOutlineDocuments { get; set; } = 50;
 
         /// <summary>
-        /// How long the starters and outlines are cached per category scope and language; <see cref="TimeSpan.Zero"/> turns the cache off.
-        /// Ingesting or clearing documents, and adding or removing suggestions, evicts them at once on the instance that does it.
+        /// How long the starters and outlines are cached per category scope and language, in the host's <c>HybridCache</c>;
+        /// <see cref="TimeSpan.Zero"/> turns the cache off. Ingesting or clearing documents, and adding or removing suggestions, evicts
+        /// them at once on the instance that does it and in the distributed cache (when configured).
         /// </summary>
         public TimeSpan CacheDuration { get; set; } = TimeSpan.FromMinutes(5);
-
-        /// <summary>
-        /// The maximum number of starters and outlines cached (one per category scope, language and kind); when full, what is read is not
-        /// cached until entries expire.
-        /// </summary>
-        public int MaxCacheEntries { get; set; } = 1000;
 
         /// <summary>The purpose prompt in <paramref name="language"/>, or in <see cref="DefaultLanguage"/> when there is none in it.</summary>
         public string? GetPurposePrompt(string? language) => Localize(PurposePrompts, language);

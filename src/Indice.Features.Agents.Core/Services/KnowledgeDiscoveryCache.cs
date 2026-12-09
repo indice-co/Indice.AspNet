@@ -1,60 +1,71 @@
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Options;
-using Microsoft.Extensions.Primitives;
 
 namespace Indice.Features.Agents.Core.Services;
 
 /// <summary>
-/// Caches what <see cref="IKnowledgeDiscoveryService"/> reads from the knowledge base (per category scope and language) for
-/// <see cref="AgentsOptions.DiscoveryOptions.CacheDuration"/>, or until the knowledge base changes: <see cref="DocumentsService"/>
-/// and <see cref="PromptSuggestionsService"/> call <see cref="Invalidate"/> whenever they write, and custom implementations of
-/// <see cref="IDocumentsService"/> or <see cref="IPromptSuggestionsService"/> should do the same.
+/// Caches what <see cref="IKnowledgeDiscoveryService"/> reads from the knowledge base (per category scope and language) in the host's
+/// <see cref="HybridCache"/> for <see cref="AgentsOptions.DiscoveryOptions.CacheDuration"/>, or until the knowledge base changes:
+/// <see cref="DocumentsService"/> and <see cref="PromptSuggestionsService"/> call <see cref="InvalidateAsync"/> whenever they write, and
+/// custom implementations of <see cref="IDocumentsService"/> or <see cref="IPromptSuggestionsService"/> should do the same.
 /// </summary>
 /// <remarks>
-/// The cache is local to the process: on a farm, the other instances catch up when their entries expire. It is a memory cache of its own,
-/// at most <see cref="AgentsOptions.DiscoveryOptions.MaxCacheEntries"/> entries, so that callers asking for many categories cannot grow it
-/// (or press the host's <see cref="IMemoryCache"/>) without bound.
+/// The entries are tagged with <see cref="Tag"/>. Invalidating evicts them from the local cache of the instance that does it and from the
+/// distributed cache (when the host configures one); the other instances of a farm catch up when their local entries expire.
 /// </remarks>
-public sealed class KnowledgeDiscoveryCache : IDisposable
+public sealed class KnowledgeDiscoveryCache
 {
-    private readonly MemoryCache _cache;
+    /// <summary>The tag of every entry, removed by <see cref="InvalidateAsync"/>.</summary>
+    public const string Tag = "dex:discovery";
+
+    private const string KeyPrefix = "dex:discovery:";
+    private static readonly string[] Tags = [Tag];
+    private readonly HybridCache _cache;
     private readonly TimeSpan _duration;
-    private CancellationTokenSource _changes = new();
+    private readonly HybridCacheEntryOptions _entryOptions;
+    private long _generation;
 
     /// <summary>Creates a new <see cref="KnowledgeDiscoveryCache"/>.</summary>
-    public KnowledgeDiscoveryCache(IOptions<AgentsOptions> options) {
+    public KnowledgeDiscoveryCache(HybridCache cache, IOptions<AgentsOptions> options) {
+        _cache = cache ?? throw new ArgumentNullException(nameof(cache));
         ArgumentNullException.ThrowIfNull(options);
-        var discovery = options.Value.Discovery;
-        _duration = discovery.CacheDuration;
-        _cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = Math.Max(1, discovery.MaxCacheEntries) });
+        _duration = options.Value.Discovery.CacheDuration;
+        _entryOptions = new HybridCacheEntryOptions { Expiration = _duration, LocalCacheExpiration = _duration };
     }
 
     /// <summary>The cached value of <paramref name="key"/>, read with <paramref name="factory"/> when missing or when caching is off.</summary>
-    /// <param name="key">The cache key; a value type or record, so that equal keys share the entry.</param>
+    /// <param name="key">The cache key, unique per kind of value and its arguments; it is prefixed so that it does not clash with the host's keys.</param>
     /// <param name="factory">Reads the value from the knowledge base.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    public async Task<T> GetOrCreateAsync<T>(object key, Func<CancellationToken, Task<T>> factory, CancellationToken cancellationToken = default) {
-        ArgumentNullException.ThrowIfNull(key);
+    /// <remarks>
+    /// Use a sealed type marked <see cref="System.ComponentModel.ImmutableObjectAttribute"/> for <typeparamref name="T"/>, so that the local
+    /// cache hands out the same instance instead of deserializing a copy on every hit.
+    /// </remarks>
+    public async Task<T> GetOrCreateAsync<T>(string key, Func<CancellationToken, Task<T>> factory, CancellationToken cancellationToken = default) {
+        ArgumentException.ThrowIfNullOrEmpty(key);
         ArgumentNullException.ThrowIfNull(factory);
         if (_duration <= TimeSpan.Zero) {
             return await factory(cancellationToken);
         }
-        if (_cache.TryGetValue(key, out var cached) && cached is T hit) {
-            return hit;
+        key = KeyPrefix + key;
+        // Taken before reading: a change of the knowledge base while reading evicts what was read, which the tag does not, as the
+        // entry is stamped once read.
+        var generation = Interlocked.Read(ref _generation);
+        var read = false;
+        var value = await _cache.GetOrCreateAsync(key, async token => {
+            read = true;
+            return await factory(token);
+        }, _entryOptions, Tags, cancellationToken);
+        if (read && Interlocked.Read(ref _generation) != generation) {
+            await _cache.RemoveAsync(key, CancellationToken.None);
         }
-        // Taken before reading, so that a change of the knowledge base while reading evicts what was read.
-        var changes = Volatile.Read(ref _changes).Token;
-        var value = await factory(cancellationToken);
-        _cache.Set(key, value, new MemoryCacheEntryOptions {
-            AbsoluteExpirationRelativeToNow = _duration,
-            Size = 1,
-        }.AddExpirationToken(new CancellationChangeToken(changes)));
         return value;
     }
 
     /// <summary>Evicts everything cached; call it whenever documents or prompt suggestions are added, replaced or removed.</summary>
-    public void Invalidate() => Interlocked.Exchange(ref _changes, new CancellationTokenSource()).Cancel();
-
-    /// <inheritdoc />
-    public void Dispose() => _cache.Dispose();
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public ValueTask InvalidateAsync(CancellationToken cancellationToken = default) {
+        Interlocked.Increment(ref _generation);
+        return _cache.RemoveByTagAsync(Tag, cancellationToken);
+    }
 }

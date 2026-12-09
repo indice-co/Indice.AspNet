@@ -31,10 +31,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New `IKnowledgeDiscoveryService` (registered by `AddAgents`) behind the endpoint, the purpose answer and the intent classifier,
   and `LanguageCode` with the language matching rules.
 - What it reads is cached per category and language for `Dex:Discovery:CacheDuration` (default 5 minutes, `00:00:00` turns it off)
-  by the new singleton `KnowledgeDiscoveryCache`, in a memory cache of its own of at most `Dex:Discovery:MaxCacheEntries` entries
-  (default 1000), so that requests for arbitrary categories cannot grow it without bound.
-  `DocumentsService` evicts it whenever it ingests or clears documents, on the instance that does so; a custom `IDocumentsService`
-  should call `KnowledgeDiscoveryCache.Invalidate()` after its writes. `DocumentsService` takes the cache as a new constructor argument.
+  by the new singleton `KnowledgeDiscoveryCache`, over the host's `HybridCache` (`Microsoft.Extensions.Caching.Hybrid`):
+  - `AddAgents` calls `services.AddHybridCache()`, which keeps a `HybridCache` the host registers itself (e.g. to configure
+    `HybridCacheOptions`); its L1 is the host's `IMemoryCache`, and an `IDistributedCache` the host registers (Redis, SQL Server)
+    becomes its L2, so the instances of a farm share the starters and outlines;
+  - lookups of the same key at once read the knowledge base once (stampede protection), and the cached outlines and starters are
+    immutable, so local hits hand out the same instance without deserializing;
+  - the entries are keyed `dex:discovery:*` and tagged `KnowledgeDiscoveryCache.Tag` (`dex:discovery`); `DocumentsService` evicts
+    them (`RemoveByTagAsync`) whenever it ingests or clears documents, locally and in the distributed cache; the local caches of the
+    other instances catch up when their entries expire. A custom `IDocumentsService` should call
+    `await KnowledgeDiscoveryCache.InvalidateAsync()` after its writes. `DocumentsService` takes the cache as a new constructor argument.
+  - As the local cache is the host's `IMemoryCache`, bound it there (`AddMemoryCache(o => o.SizeLimit = ...)`) if requests for many
+    categories are a concern; `HybridCacheOptions.MaximumKeyLength` (default 1024) is well above the longest key.
 
 ### Added curated conversation starters (prompt suggestions).
 - Suggestions are stored in the new table `dex.PromptSuggestion` (see the breaking change below), so that demos and clients get
@@ -53,7 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - the questions of the FAQ documents fill the slots left; the fallback prompts are offered only when there are neither.
 - They are also offered after the assistant describes itself (the purpose answer).
 - New `IPromptSuggestionsService` (`PromptSuggestionsService`, registered by `AddIngestionFeature`). Adding or removing a suggestion
-  evicts the `KnowledgeDiscoveryCache`; a custom implementation should call `KnowledgeDiscoveryCache.Invalidate()` after its writes.
+  evicts the `KnowledgeDiscoveryCache`; a custom implementation should call `await KnowledgeDiscoveryCache.InvalidateAsync()` after its writes.
 - `KnowledgeDiscoveryService.ComposeSuggestions` takes the curated suggestions and the FAQ questions together as `starters`.
 
 ### Changed questions about the assistant itself.

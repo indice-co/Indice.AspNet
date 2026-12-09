@@ -72,7 +72,7 @@ public class PromptSuggestionsService : IPromptSuggestionsService
         };
         _db.Add(suggestion);
         await _db.SaveChangesAsync(cancellationToken);
-        _discoveryCache.Invalidate();
+        await _discoveryCache.InvalidateAsync(CancellationToken.None);
         return new PromptSuggestion {
             Id = suggestion.Id,
             Text = suggestion.Text,
@@ -91,7 +91,7 @@ public class PromptSuggestionsService : IPromptSuggestionsService
         }
         _db.Remove(suggestion);
         await _db.SaveChangesAsync(cancellationToken);
-        _discoveryCache.Invalidate();
+        await _discoveryCache.InvalidateAsync(CancellationToken.None);
         return true;
     }
 }

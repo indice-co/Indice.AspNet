@@ -105,7 +105,8 @@ public class DocumentsService : IDocumentsService
         }
         await _db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
-        _discoveryCache.Invalidate();
+        // Not cancelled once committed, so that the starters and outlines do not outlive the change.
+        await _discoveryCache.InvalidateAsync(CancellationToken.None);
         return docId;
     }
 
@@ -199,7 +200,7 @@ public class DocumentsService : IDocumentsService
 
         await _db.Set<DbChunk>().ExecuteDeleteAsync();
         await _db.Set<DbDocument>().ExecuteDeleteAsync();
-        _discoveryCache.Invalidate();
+        await _discoveryCache.InvalidateAsync();
     }
 
 }

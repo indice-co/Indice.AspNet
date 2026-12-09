@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Text;
 
 namespace Indice.Features.Agents.Core.Services;
@@ -40,6 +41,7 @@ public record KnowledgeTopic(string? Category, string Title);
 /// <summary>An outline of the knowledge base within a category scope: the documents the assistant answers from.</summary>
 /// <param name="Topics">The documents, ordered by category then title.</param>
 /// <param name="HasMore">Whether the knowledge base holds more documents than <paramref name="Topics"/> lists.</param>
+[ImmutableObject(true)]
 public sealed record KnowledgeOutline(IReadOnlyList<KnowledgeTopic> Topics, bool HasMore)
 {
     /// <summary>

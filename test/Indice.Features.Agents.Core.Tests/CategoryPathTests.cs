@@ -186,8 +186,7 @@ public class CategoryPathTests
     }
 
     /// <summary>A discovery cache of its own for each test, with the default options.</summary>
-    private static KnowledgeDiscoveryCache NewCache() =>
-        new(Options.Create(new AgentsOptions()));
+    private static KnowledgeDiscoveryCache NewCache() => TestDiscoveryCache.Create();
 
     /// <summary>A SQL Server context that needs no server: the connection is never opened and the first command throws <see cref="CommandCapturedException"/>.</summary>
     private static AgentsDbContext CreateDbContext(CommandCapture capture) =>

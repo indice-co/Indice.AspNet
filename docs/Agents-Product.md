@@ -311,7 +311,7 @@ Everything that can be a setting is a setting. Code is for agents, tools and the
 | `Dex:Models` | temperature and output limits per role |
 | `Dex:Retrieval` / `Dex:Pipeline` | candidates, results, query expansion, minimum score; rerank, rewrite and strict-grounding switches |
 | `Dex:Session` | history window, auto titles, per-conversation and per-user limits and their messages |
-| `Dex:Ingestion` / `Dex:Taxonomy` / `Dex:Discovery` | chunk sizes, embedding batch size; allowed languages; conversation starters, outline size, cache duration and size |
+| `Dex:Ingestion` / `Dex:Taxonomy` / `Dex:Discovery` | chunk sizes, embedding batch size; allowed languages; conversation starters, outline size, cache duration (in the host's `HybridCache`) |
 | `Dex:Routing` / `Dex:SystemOne` | default agent; decision model switch and confidence threshold |
 | `Dex:UI` | theme, assistant name |
 | `Prompts/*.txt` · `Cards/*.hbs` | prompt templates per step, agent identity, card templates per record type |

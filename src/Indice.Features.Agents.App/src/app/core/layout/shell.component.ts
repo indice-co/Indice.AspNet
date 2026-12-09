@@ -232,6 +232,9 @@ export class ShellComponent {
     // afterRender, not effect: the `inert` attribute must be off the drawer before we focus into
     // it — focusing inside a still-inert subtree is a no-op.
     afterRenderEffect(() => {
+      if (this.hideSidebar()) {
+        this.drawerOpen.set(false);
+      }
       const open = this.drawerOpen();
       if (open) {
         this.drawer()?.nativeElement.focus();

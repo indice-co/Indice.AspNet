@@ -88,6 +88,19 @@ public class MarkdownIngestionPipelineTests
         Assert.Equal("CATEGORY_TOO_LONG", error.Code);
     }
 
+    [Fact]
+    public async Task IngestingOverlongLanguageIsRejectedBeforeEmbedding() {
+        var store = new CapturingDocumentsService();
+        var generator = new StubEmbeddingGenerator();
+        var pipeline = new IngestionPipeline(store, DefaultOptions(), generator);
+
+        var error = await Assert.ThrowsAsync<Indice.Types.BusinessException>(() =>
+            pipeline.IngestAsync(Request("# Guide\n\nSome text.", DocumentType.Markdown, language: new string('x', LanguageCode.MaxLength + 1)), CancellationToken.None));
+
+        Assert.Equal("LANGUAGE_TOO_LONG", error.Code);
+        Assert.Equal(0, generator.Calls);
+    }
+
     private static Microsoft.Extensions.Options.IOptions<AgentsOptions> DefaultOptions() =>
         Microsoft.Extensions.Options.Options.Create(new AgentsOptions());
 
@@ -125,7 +138,10 @@ public class MarkdownIngestionPipelineTests
 
     private sealed class StubEmbeddingGenerator : IEmbeddingGenerator<string, Embedding<float>>
     {
+        public int Calls { get; private set; }
+
         public Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(IEnumerable<string> values, EmbeddingGenerationOptions? options = null, CancellationToken cancellationToken = default) {
+            Calls++;
             var embeddings = values.Select(_ => new Embedding<float>(new float[] { 0f, 0f, 0f })).ToList();
             return Task.FromResult(new GeneratedEmbeddings<Embedding<float>>(embeddings));
         }

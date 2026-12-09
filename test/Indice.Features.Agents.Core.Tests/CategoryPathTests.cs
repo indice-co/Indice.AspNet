@@ -202,12 +202,15 @@ public class CategoryPathTests
     /// </summary>
     private sealed class CommandCapture(string? skipping = null) : DbCommandInterceptor, IDbConnectionInterceptor
     {
+        /// <summary>The rows of the skipped commands: none. Shared, as its readers only ever read it.</summary>
+        private static readonly System.Data.DataTable NoRows = new();
+
         public string? Sql { get; private set; }
         public List<string?> Parameters { get; } = [];
 
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default) {
             if (skipping is not null && command.CommandText.Contains(skipping)) {
-                return ValueTask.FromResult(InterceptionResult<DbDataReader>.SuppressWithResult(new System.Data.DataTable().CreateDataReader()));
+                return ValueTask.FromResult(InterceptionResult<DbDataReader>.SuppressWithResult(NoRows.CreateDataReader()));
             }
             Sql = command.CommandText;
             Parameters.AddRange(command.Parameters.Cast<DbParameter>().Select(parameter => parameter.Value as string));

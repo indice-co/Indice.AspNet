@@ -51,6 +51,10 @@ public class IngestionPipeline : IIngestionPipeline
         if (effectiveCategory?.Length > CategoryPath.MaxLength) {
             throw new BusinessException($"The category must be at most {CategoryPath.MaxLength} characters.", "CATEGORY_TOO_LONG");
         }
+        // Checked before the embeddings are generated, as the column would only refuse it on save.
+        if (effectiveLanguage?.Length > LanguageCode.MaxLength) {
+            throw new BusinessException($"The language must be at most {LanguageCode.MaxLength} characters.", "LANGUAGE_TOO_LONG");
+        }
 
         byte[]? data = null;
         var toByteArray = (Stream stream) => {

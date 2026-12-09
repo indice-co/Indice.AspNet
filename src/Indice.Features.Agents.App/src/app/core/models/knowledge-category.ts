@@ -11,3 +11,15 @@ export const KNOWLEDGE_CATEGORY = new InjectionToken<string | null>('KNOWLEDGE_C
   providedIn: 'root',
   factory: () => settings.knowledge_category,
 });
+
+/** Whether two category paths are the same, as the server compares them: segments trimmed, empty ones dropped, case-insensitive. */
+export function isSameCategory(a: string | null | undefined, b: string | null | undefined): boolean {
+  const normalize = (path: string | null | undefined) =>
+    (path ?? '')
+      .split('/')
+      .map((segment) => segment.trim())
+      .filter((segment) => segment.length > 0)
+      .join('/')
+      .toLowerCase();
+  return normalize(a) === normalize(b);
+}

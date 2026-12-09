@@ -12,7 +12,7 @@
  *   data-label     accessible name and tooltip of the launcher (default `Chat`)
  *   data-open      open the panel straight away
  *   data-refid     the record this page is about; grounds a new chat on it (with the optional data-reftype)
- *   data-category  the knowledge base category (a path such as `Acme/Faq`) new chats are limited to
+ *   data-category  the knowledge base category (a path such as `Acme/Faq`) new chats are limited to; none when left out
  *
  * Page API, on `window.DexWidget` once the `dexwidget:ready` event has fired:
  *   open(), close(), toggle(), isOpen(), identify({ name })
@@ -73,9 +73,8 @@
         params.set('reftype', refType);
       }
     }
-    if (category) {
-      params.set('category', category);
-    }
+    // Always sent, empty too: the frame keeps the category for the tab, so a page without one must clear the previous page's.
+    params.set('category', category);
     const query = params.toString();
     return dexOrigin + basePath + '/embed' + (query ? '?' + query : '');
   }

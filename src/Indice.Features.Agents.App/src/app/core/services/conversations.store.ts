@@ -41,7 +41,7 @@ export class ConversationsStore {
 
   /** The list fetch in flight, if any — at most one is ever allowed to land. */
   private refreshSub?: Subscription;
-  /** Topics of the conversations this page created grounded on a record (see `adopt`). */
+  /** Topics of the conversations this page created grounded on a record or a knowledge category (see `adopt`). */
   private readonly createdTopics = new Map<string, ChatTopic>();
 
   constructor() {
@@ -86,19 +86,19 @@ export class ConversationsStore {
   }
 
   /**
-   * Take ownership of a conversation the stream just created — no thread fetch follows. `topic` is the record the
-   * creating request was grounded on, if any; it is recorded before `activeId` changes, so readers of `topicOf` see it.
+   * Take ownership of a conversation the stream just created — no thread fetch follows. `topic` is the record and knowledge
+   * category the creating request was grounded on, if any; it is recorded before `activeId` changes, so readers of `topicOf` see it.
    */
   adopt(id: string, topic: ChatTopic | null = null): void {
-    if (topic?.referenceId) {
+    if (topic?.referenceId || topic?.category) {
       this.createdTopics.set(id, topic);
     }
     this.activeId.set(id);
   }
 
   /**
-   * The record a conversation was created on, when this page created it with one. Unknown (`null`) for conversations
-   * created without a topic or opened from the list — the list does not carry topics.
+   * The record and knowledge category a conversation was created on, when this page created it with them. Unknown (`null`)
+   * for conversations created without a topic or opened from the list — the list does not carry topics.
    */
   topicOf(id: string): ChatTopic | null {
     return this.createdTopics.get(id) ?? null;

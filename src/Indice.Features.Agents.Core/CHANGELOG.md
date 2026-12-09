@@ -11,7 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is retrieved only from documents whose category is that path or nested under it, using `/` as the separator:
   `Acme` matches `Acme`, `Acme/Faq` and `Acme/Faq/Cards` but not `AcmeCorp`. Documents without a category are excluded.
 - The Dex app picks it up from the `?category=Acme/Faq` deep link (sticky for the browser tab, an empty `?category=` clears it)
-  and the widget from `data-category="Acme/Faq"`.
+  and the widget from `data-category="Acme/Faq"`. The widget always passes its category, so a widget without `data-category` clears
+  the one a previous widget left in the tab.
+- An embedded chat is resumed only in the category it was created in (compared as a normalized, case-insensitive path); a widget
+  of another category starts a new chat.
 - A topic with only a category (no `ReferenceId`) does not autostart the conversation nor skip asking for a case reference.
 - `CategoryPath` holds the path rules (`Normalize`, `GetRelative`, the `WithinCategory` query filters and `MaxLength`).
 
@@ -125,6 +128,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `category` of the ingest request takes precedence over the first `#` heading of a FAQ document; the heading is the fallback.
 - Categories are stored normalized: every segment trimmed, empty segments dropped (` /Acme / Faq/ ` becomes `Acme/Faq`).
 - Categories longer than 256 characters are rejected (`CATEGORY_TOO_LONG`, or a validation problem on the ingest endpoint).
+- Languages longer than 16 characters are rejected with `LANGUAGE_TOO_LONG` before any embedding is generated (callers of
+  `IngestionPipeline` that bypass the ingest endpoint's validation no longer fail on save after paying for the embeddings).
 
 ### Removed
 - `Dex:Taxonomy:Categories` (`TaxonomyOptions.Categories`). The setting is ignored if left in configuration.

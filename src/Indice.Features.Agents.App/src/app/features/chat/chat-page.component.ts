@@ -320,8 +320,8 @@ export class ChatPageComponent {
         if (!this.store.activeId() && frame.conversationId) {
           // Claim the id before publishing it, so the effect sees no change and skips the fetch.
           this.loadedId = frame.conversationId;
-          // The reference still set here is the one the creating request carried.
-          this.store.adopt(frame.conversationId, this.externalReference());
+          // The topic still built here is the one the creating request carried.
+          this.store.adopt(frame.conversationId, this.creationTopic());
           this.externalReference.set(null);
           // Drop the deep link from the address bar, so a reload does not ground (or autostart) a second conversation.
           void this.router.navigate([], {

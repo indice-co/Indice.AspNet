@@ -90,7 +90,8 @@ internal abstract class BaseCaseService
     private async Task DeleteAttachmentFile(Guid caseId, string path) {
         try {
             await FileService!.DeleteAsync(path);
-        } catch (FileNotFoundServiceException) {
+        } catch (FileNotFoundServiceException exception) {
+            Logger.LogDebug(exception, "File '{Path}' of discarded draft '{CaseId}' was already missing during cleanup.", path, caseId);
         } catch (Exception exception) {
             Logger.LogWarning(exception, "Could not delete the file '{Path}' of the discarded draft '{CaseId}'. The file is orphaned.", path, caseId);
         }

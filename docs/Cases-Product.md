@@ -358,7 +358,7 @@ app.MapCases();           // my + manage + workflow-integration + translation en
 - **Platform events** — `CaseSubmittedEvent`, `CaseMessageCreatedEvent`, `CaseMessageSentEvent`, `CaseDownloadedEvent`,
   `CaseAttachmentAddedEvent` and `CaseAttachmentScannedEvent` **(next release)**; subscribe with `AddCaseEventHandler<TEvent, THandler>()`.
 - **Scanner integration** **(next release)** — an in-process `ICaseAttachmentScanner`, or
-  `PUT manage/attachments/{attachmentId}/scan-status` for a system client with the `cases:scan` scope.
+  `PUT attachments/{attachmentId}/scan-status` for a system client with the `cases:scan` scope.
 - **Workflow integration API** — `manage/workflow-integration/*`: get a case, patch data (merge or JSON Patch) and metadata,
   attach files, add or roll back approvals, assign, send messages, publish data, list subscribers.
 - **`ICasesManager`** — the workflow-side client of that API, for your own activities.

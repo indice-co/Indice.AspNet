@@ -50,7 +50,7 @@ internal static class MyCasesApi
         group.MapPost(string.Empty, MyCasesHandlers.CreateDraftCase)
             .WithName(nameof(MyCasesHandlers.CreateDraftCase))
             .WithSummary("Create a new draft case.")
-            .WithParameterValidation<CreateDraftCaseRequest>();
+            .WithParameterValidation<CreateMyDraftCaseRequest>();
 
         group.MapGet("{caseId}", MyCasesHandlers.GetMyCaseById)
             .WithName(nameof(MyCasesHandlers.GetMyCaseById))

@@ -18,7 +18,7 @@ internal static class AttachmentScanningApi
         var options = routes.ServiceProvider.GetRequiredService<IOptions<CaseServerOptions>>().Value;
 
         // The scanner is a system client with its own scope, not a back-office user, so it does not share the admin attachments group.
-        var group = routes.MapGroup($"{options.PathPrefix.Value!.Trim('/')}/manage/attachments");
+        var group = routes.MapGroup($"{options.PathPrefix.Value!.Trim('/')}/attachments");
         group.WithTags("AttachmentScanning");
 
         group.WithGroupName("cases-workflow");

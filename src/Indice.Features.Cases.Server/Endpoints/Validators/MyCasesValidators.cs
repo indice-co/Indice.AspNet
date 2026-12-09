@@ -8,7 +8,7 @@ namespace Indice.Features.Cases.Server.Endpoints.Validators;
     
 
 /// <summary>
-/// Validator for My Create Draft Case Request
+/// Validator for <see cref="CreateDraftCaseRequest"/>, the rules that the manage and the my API share.
 /// </summary>
 public class CreateDraftCaseRequestValidator : AbstractValidator<CreateDraftCaseRequest>
 {
@@ -20,6 +20,21 @@ public class CreateDraftCaseRequestValidator : AbstractValidator<CreateDraftCase
         RuleFor(x => x.RelationKey).MaximumLength(CaseMetadataValidator.RelationKeyMaxLength);
         RuleFor(x => x.Metadata).SetValidator(x => new CaseMetadataValidator())
             .When(x => string.IsNullOrWhiteSpace(x.RelationKey));
+    }
+}
+
+/// <summary>
+/// Validator for <see cref="CreateMyDraftCaseRequest"/>.
+/// </summary>
+/// <remarks>A customer cannot see the cases of the managed channel, so a customer cannot create one either.</remarks>
+public class CreateMyDraftCaseRequestValidator : AbstractValidator<CreateMyDraftCaseRequest>
+{
+    /// <inheritdoc/>
+    public CreateMyDraftCaseRequestValidator() {
+        Include(new CreateDraftCaseRequestValidator());
+        RuleFor(x => x.Channel)
+            .Must(channel => !CasesCoreConstants.Channels.StoredValues(CasesCoreConstants.Channels.Managed).Contains(channel, StringComparer.OrdinalIgnoreCase))
+            .WithMessage("The channel '{PropertyValue}' is reserved for the cases created through the manage API.");
     }
 }
 

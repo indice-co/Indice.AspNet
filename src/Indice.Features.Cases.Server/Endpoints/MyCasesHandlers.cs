@@ -9,7 +9,6 @@ using Indice.Features.Cases.Core.Services.Abstractions;
 using Indice.Types;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
 namespace Indice.Features.Cases.Server.Endpoints;
@@ -60,16 +59,13 @@ internal static class MyCasesHandlers
     }
 
     /// <summary>Add a public customer comment or reply.</summary>
-    public static async Task<Results<NoContent, BadRequest>> AddMyCaseComment(Guid caseId, [FromForm] CustomerCommentRequest request, IFormFile file, ClaimsPrincipal user,
+    public static async Task<NoContent> AddMyCaseComment(Guid caseId, CustomerCommentRequest request, ClaimsPrincipal user,
         IOptions<CasesOptions> casesOptions, IMyCaseMessageService myCaseMessageService) {
-        var attachmentId = await myCaseMessageService.Send(caseId, user.UserToActor(casesOptions.Value),
-                new Message {
-                    FileName = file.FileName,
-                    FileStreamAccessor = file.OpenReadStream,
-                    Comment = request.Comment,
-                    ReplyToCommentId = request.ReplyToCommentId
-                });
-        return attachmentId is null ? TypedResults.BadRequest() : TypedResults.NoContent();
+        _ = await myCaseMessageService.Send(caseId, user.UserToActor(casesOptions.Value), new Message {
+            Comment = request.Comment,
+            ReplyToCommentId = request.ReplyToCommentId
+        });
+        return TypedResults.NoContent();
     }
 
     /// <summary>Create a new case in draft mode. That means no one will be able to edit it besides the creator of the case.</summary>

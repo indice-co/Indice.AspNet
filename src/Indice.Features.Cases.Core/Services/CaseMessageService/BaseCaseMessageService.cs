@@ -97,6 +97,17 @@ internal abstract class BaseCaseMessageService
         }
 
         await DbContext.SaveChangesAsync();
+        if (newAttachment is not null) {
+            // Published after the save, so that a handler can find the attachment.
+            await _platformEventService.Publish(new CaseAttachmentAddedEvent {
+                CaseId = caseId,
+                AttachmentId = newAttachment.Id,
+                FileName = newAttachment.Name,
+                ContentType = newAttachment.ContentType,
+                ContentLength = newAttachment.ContentLength,
+                ScanStatus = newAttachment.ScanStatus
+            });
+        }
         await _platformEventService.Publish(new CaseMessageSentEvent(caseId, message));
         return attachmentId;
     }
@@ -137,20 +148,12 @@ internal abstract class BaseCaseMessageService
         var commentEntity = new DbComment {
             CreatedBy = createdBy,
             CaseId = @case.Id,
+            IsCustomer = isCustomer,
             Private = !isCustomer,
             AttachmentId = attachment.Id,
             Text = comment ?? $"{link.Label} {link.SizeText}"
         };
         await DbContext.Comments.AddAsync(commentEntity);
-        await _platformEventService.Publish(new CaseAttachmentAddedEvent {
-            CaseId = @case.Id,
-            AttachmentId = attachment.Id,
-            FileName = attachment.Name,
-            ContentType = attachment.ContentType,
-            ContentLength = attachment.ContentLength,
-            ScanStatus = attachment.ScanStatus
-        });
-
         return attachment;
     }
 

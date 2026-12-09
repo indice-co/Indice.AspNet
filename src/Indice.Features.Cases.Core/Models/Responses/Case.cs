@@ -9,6 +9,6 @@ public class Case : CasePartial
     /// <summary>The back-office users that approved the case.</summary>
     public List<AuditMeta> Approvers { get; set; } = new();
 
-    /// <summary>The co-owners of the case. Filled only by the back-office case details endpoint.</summary>
+    /// <summary>The co-owners of the case.</summary>
     public List<CaseCoOwner>? CoOwners { get; set; }
 }

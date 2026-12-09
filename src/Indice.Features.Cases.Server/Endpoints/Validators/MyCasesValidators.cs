@@ -53,7 +53,7 @@ public class UpdateCaseRequestValidator : AbstractValidator<UpdateCaseRequest>
 /// <summary>
 /// Validator for <see cref="CustomerCommentRequest"/>.
 /// </summary>
-/// <remarks>The state of the case, the comment being replied to and the attachment are checked by the message service, since they require database access.</remarks>
+/// <remarks>The comment being replied to is checked by the message service, since it requires database access.</remarks>
 public class CustomerCommentRequestValidator : AbstractValidator<CustomerCommentRequest>
 {
     /// <inheritdoc/>

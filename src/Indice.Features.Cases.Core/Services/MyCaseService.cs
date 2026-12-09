@@ -131,6 +131,11 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
             await PopulateAttachmentData(@case.Attachments);
         }
 
+        // A customer sees of the co-owners what the co-owners endpoint shows. The tax number, the reference and who added each one are for the back-office.
+        @case.CoOwners = @case.CoOwners?
+            .Select(x => new CaseCoOwner { UserId = x.UserId, FirstName = x.FirstName, LastName = x.LastName, Permission = x.Permission })
+            .ToList();
+
         @case.CaseType = TranslateCaseType(@case.CaseType, CultureInfo.CurrentCulture.TwoLetterISOLanguageName, true);
         @case.CheckpointType = @case.CheckpointType?.Translate(CultureInfo.CurrentCulture.TwoLetterISOLanguageName, true)!;
         return @case;

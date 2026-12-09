@@ -131,6 +131,25 @@ public class AttachmentScanningTests
     }
 
     [Fact]
+    public async Task Upload_is_stored_when_its_event_is_published() {
+        await using var services = BuildServices(options => options.Enabled = true);
+        var (caseId, _) = await SeedCase(services.GetRequiredService<CasesDbContext>(), draft: true);
+        // A handler runs in its own scope, so it only finds what is already saved.
+        bool? storedOnPublish = null;
+        services.GetRequiredService<IPlatformEventService>()
+            .When(x => x.Publish(Arg.Is<IPlatformEvent>(e => e is CaseAttachmentAddedEvent)))
+            .Do(call => {
+                using var scope = services.CreateScope();
+                var attachmentId = call.Arg<CaseAttachmentAddedEvent>().AttachmentId;
+                storedOnPublish = scope.ServiceProvider.GetRequiredService<CasesDbContext>().Attachments.Any(x => x.Id == attachmentId);
+            });
+
+        await Upload(services, caseId);
+
+        Assert.True(storedOnPublish);
+    }
+
+    [Fact]
     public async Task Timelines_return_the_scan_status_of_the_attachments() {
         await using var services = BuildServices(options => options.Enabled = true);
         var (caseId, attachmentId) = await SeedCase(services.GetRequiredService<CasesDbContext>(), draft: false, AttachmentScanStatus.Pending);

@@ -66,6 +66,7 @@ import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, input 
     .dex-html .dex-sheet-media { text-align: center; }
     .dex-html .dex-sheet-media img { display: inline-block; max-width: 100%; height: auto; max-height: 10rem; border-radius: 0; }
     .dex-html .dex-sheet-row { align-items: center; }
+    .dex-html .dex-stack { display: flex; flex-direction: column; gap: 0.75rem; }
     .dex-html .dex-sheet-foot { align-items: flex-end; background: var(--color-base-200); }
     .dex-html .dex-eyebrow, .dex-html .dex-facts dt {
       font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
@@ -82,6 +83,32 @@ import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, input 
     .dex-html .dex-facts dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
     .dex-html .dex-amount { font-size: 1.6rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
     .dex-html .dex-code { font-family: var(--font-mono); font-size: 0.9rem; letter-spacing: 0.04em; overflow-wrap: anywhere; }
+    /* Collapsible group (<details class="dex-lines">): native toggle, no script, so it survives the sanitizer. */
+    .dex-html details > summary {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+      cursor: pointer; list-style: none; user-select: none;
+    }
+    .dex-html details > summary::-webkit-details-marker { display: none; }
+    .dex-html details > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 0.25rem; }
+    .dex-html .dex-toggle {
+      display: inline-flex; align-items: center; justify-content: center; flex: none;
+      width: 1.5rem; height: 1.5rem; border: 1px solid var(--color-base-300); border-radius: 9999px;
+      font-weight: 600; line-height: 1; color: var(--color-primary);
+    }
+    .dex-html .dex-toggle::before { content: '+'; }
+    .dex-html details[open] > summary .dex-toggle::before { content: '\\2212'; }
+    .dex-html .dex-lines { margin-top: 0.25rem; padding-top: 0.75rem; border-top: 1px solid var(--color-base-300); }
+    .dex-html .dex-lines > summary + * { margin-top: 0.75rem; }
+    .dex-html .dex-count {
+      display: inline-block; min-width: 1.25rem; margin-left: 0.375rem; padding: 0 0.375rem; border-radius: 9999px;
+      text-align: center; letter-spacing: 0; background: var(--color-base-200); color: var(--color-base-content);
+    }
+    .dex-html .dex-count:empty { display: none; }
+    /* Receipt row: description and line total share the first row, quantity × unit price sits muted beneath. */
+    .dex-html .dex-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; row-gap: 0.125rem; }
+    .dex-html .dex-line-total { font-weight: 600; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .dex-html .dex-line + .dex-line { margin-top: 0.625rem; padding-top: 0.625rem; border-top: 1px dashed var(--color-base-300); }
+    .dex-html .dex-total { padding-top: 0.75rem; border-top: 1px solid var(--color-base-300); }
   `,
   template: `
     @if (content(); as fragment) {

@@ -137,7 +137,7 @@ internal abstract class BaseCaseMessageService
         var commentEntity = new DbComment {
             CreatedBy = createdBy,
             CaseId = @case.Id,
-            Private = isCustomer ? false : true,
+            Private = !isCustomer,
             AttachmentId = attachment.Id,
             Text = comment ?? $"{link.Label} {link.SizeText}"
         };

@@ -25,7 +25,7 @@
     <PackageReference Include="Microsoft.Extensions.Http" Version="9.0.23" />
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="9.0.23" />
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="9.10.0" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net9.0'">
     <PackageReference Include="Microsoft.AspNetCore.WebUtilities" Version="9.0.23" />
@@ -35,10 +35,10 @@
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="9.10.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <PackageReference Include="Microsoft.AspNetCore.WebUtilities" Version="10.0.15" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
-    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.15" />
-    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.WebUtilities" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.11.0" />
   </ItemGroup>
   <ItemGroup>

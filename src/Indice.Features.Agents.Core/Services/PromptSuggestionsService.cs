@@ -20,7 +20,7 @@ public class PromptSuggestionsService : IPromptSuggestionsService
     /// <inheritdoc/>
     public async Task<ResultSet<PromptSuggestion>> ListAsync(ListOptions options, string? category = null, string? language = null, CancellationToken cancellationToken = default) {
         ArgumentNullException.ThrowIfNull(options);
-        var query = _db.Set<DbPromptSuggestion>().AsNoTracking().WithinCategory(category, _db.Database.IsSqlServer());
+        var query = _db.Set<DbPromptSuggestion>().AsNoTracking().WithinCategory(category);
         if (LanguageCode.GetPrimary(language) is { } primary) {
             var regional = primary + "-";
             query = query.Where(s => s.Language != null && (s.Language == primary || s.Language.StartsWith(regional)));

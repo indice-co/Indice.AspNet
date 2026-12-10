@@ -1,7 +1,6 @@
 using System.Linq.Expressions;
 using Indice.Configuration;
 using Indice.Features.Agents.Core.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace Indice.Features.Agents.Core.Models;
 
@@ -41,39 +40,23 @@ public static class CategoryPath
 
     /// <summary>
     /// Keeps the documents whose category is <paramref name="scope"/> or nested under it (<c>Acme</c> never matches <c>AcmeCorp</c>);
-    /// documents without a category are excluded. Matching is case-insensitive. No filter when the normalized scope is empty.
+    /// documents without a category are excluded. No filter when the normalized scope is empty.
     /// </summary>
-    /// <remarks>SQL Server uses a case-insensitive collation and an escaped <c>LIKE 'prefix%'</c>, so wildcards in the scope are matched literally.</remarks>
+    /// <remarks>StartsWith translates to an escaped <c>LIKE 'prefix%'</c>, so wildcards in the scope are matched literally.</remarks>
     public static IQueryable<DbDocument> WithinCategory(this IQueryable<DbDocument> documents, string? scope) =>
-        documents.WithinCategory(scope, useSqlServerCollation: true);
-
-    /// <summary>Keeps documents within the scope using SQL Server or in-memory comparison semantics.</summary>
-    public static IQueryable<DbDocument> WithinCategory(this IQueryable<DbDocument> documents, string? scope, bool useSqlServerCollation) =>
-        Normalize(scope) is { } path ? documents.Where(IsWithin<DbDocument>(document => document.Category, path, useSqlServerCollation)) : documents;
+        Normalize(scope) is { } path ? documents.Where(IsWithin<DbDocument>(document => document.Category, path)) : documents;
 
     /// <summary>Keeps the chunks of the documents within <paramref name="scope"/>; see <see cref="WithinCategory(IQueryable{DbDocument}, string?)"/>.</summary>
     public static IQueryable<DbChunk> WithinCategory(this IQueryable<DbChunk> chunks, string? scope) =>
-        chunks.WithinCategory(scope, useSqlServerCollation: true);
-
-    /// <summary>Keeps chunks within the scope using SQL Server or in-memory comparison semantics.</summary>
-    public static IQueryable<DbChunk> WithinCategory(this IQueryable<DbChunk> chunks, string? scope, bool useSqlServerCollation) =>
-        Normalize(scope) is { } path ? chunks.Where(IsWithin<DbChunk>(chunk => chunk.Document.Category, path, useSqlServerCollation)) : chunks;
+        Normalize(scope) is { } path ? chunks.Where(IsWithin<DbChunk>(chunk => chunk.Document.Category, path)) : chunks;
 
     /// <summary>Keeps the prompt suggestions within <paramref name="scope"/>; see <see cref="WithinCategory(IQueryable{DbDocument}, string?)"/>.</summary>
     public static IQueryable<DbPromptSuggestion> WithinCategory(this IQueryable<DbPromptSuggestion> suggestions, string? scope) =>
-        suggestions.WithinCategory(scope, useSqlServerCollation: true);
+        Normalize(scope) is { } path ? suggestions.Where(IsWithin<DbPromptSuggestion>(suggestion => suggestion.Category, path)) : suggestions;
 
-    /// <summary>Keeps suggestions within the scope using SQL Server or in-memory comparison semantics.</summary>
-    public static IQueryable<DbPromptSuggestion> WithinCategory(this IQueryable<DbPromptSuggestion> suggestions, string? scope, bool useSqlServerCollation) =>
-        Normalize(scope) is { } path ? suggestions.Where(IsWithin<DbPromptSuggestion>(suggestion => suggestion.Category, path, useSqlServerCollation)) : suggestions;
-
-    private static Expression<Func<T, bool>> IsWithin<T>(Expression<Func<T, string?>> category, string path, bool useSqlServerCollation) {
+    private static Expression<Func<T, bool>> IsWithin<T>(Expression<Func<T, string?>> category, string path) {
         var nestedPrefix = path + Separator;
-        Expression<Func<string?, bool>> isWithin = useSqlServerCollation
-            ? value => EF.Functions.Collate(value!, "Latin1_General_100_CI_AS_SC") == path ||
-                       EF.Functions.Collate(value!, "Latin1_General_100_CI_AS_SC").StartsWith(nestedPrefix)
-            : value => value != null && (value.Equals(path, StringComparison.OrdinalIgnoreCase) ||
-                                         value.StartsWith(nestedPrefix, StringComparison.OrdinalIgnoreCase));
+        Expression<Func<string?, bool>> isWithin = value => value == path || value!.StartsWith(nestedPrefix);
         var body = new ReplaceParameterVisitor(isWithin.Parameters[0], category.Body).Visit(isWithin.Body);
         return Expression.Lambda<Func<T, bool>>(body, category.Parameters);
     }

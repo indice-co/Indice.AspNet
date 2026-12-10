@@ -44,7 +44,7 @@ public class KnowledgeDiscoveryService : IKnowledgeDiscoveryService
         var maxDocuments = _options.MaxOutlineDocuments;
         var key = CacheKey("outline", scope, language: null, maxDocuments, includePrivate);
         return _cache.GetOrCreateAsync(key, async token => {
-            var query = _db.Set<DbDocument>().AsNoTracking().WithinCategory(scope, _db.Database.IsSqlServer());
+            var query = _db.Set<DbDocument>().AsNoTracking().WithinCategory(scope);
             if (!includePrivate) {
                 query = query.Where(d => !d.IsPrivate);
             }
@@ -84,7 +84,7 @@ public class KnowledgeDiscoveryService : IKnowledgeDiscoveryService
         var suggestions = _db.Set<DbPromptSuggestion>().AsNoTracking();
         suggestions = scope is null
             ? suggestions.Where(s => s.Category == null)
-            : suggestions.WithinCategory(scope, _db.Database.IsSqlServer()).Concat(suggestions.Where(s => s.Category == null));
+            : suggestions.WithinCategory(scope).Concat(suggestions.Where(s => s.Category == null));
         if (language is not null) {
             var regional = language + "-";
             suggestions = suggestions.Where(s => s.Language == null || s.Language == language || s.Language.StartsWith(regional));
@@ -125,7 +125,7 @@ public class KnowledgeDiscoveryService : IKnowledgeDiscoveryService
     private async Task<IReadOnlyList<string>> QuerySampleQuestionsAsync(string? scope, string? language, int count, CancellationToken cancellationToken) {
         var chunks = _db.Set<DbChunk>()
             .AsNoTracking()
-            .WithinCategory(scope, _db.Database.IsSqlServer())
+            .WithinCategory(scope)
             .Where(c => !c.Document.IsPrivate && c.Title != null && c.Content.StartsWith(FaqChunker.QuestionPrefix));
         if (language is not null) {
             var regional = language + "-";
@@ -143,11 +143,11 @@ public class KnowledgeDiscoveryService : IKnowledgeDiscoveryService
     }
 
     /// <summary>
-    /// The scope retains its casing because SQL Server and .NET can use different case-folding rules. The version avoids old
-    /// case-folded entries, and the length-prefixed language keeps keys distinct for arbitrary values.
+    /// The key of a cached read; the scope (compared case-insensitively, like the category filter) goes last and the language is
+    /// length-prefixed, so that no two reads share a key whatever characters they hold.
     /// </summary>
     private static string CacheKey(string kind, string? scope, string? language, int count, bool includePrivate) =>
-        $"v2:{kind}:{(includePrivate ? "all" : "public")}:{count}:{language?.Length}:{language}:{scope}";
+        $"{kind}:{(includePrivate ? "all" : "public")}:{count}:{language?.Length}:{language}:{scope?.ToUpperInvariant()}";
 
     /// <summary>Cached starters; sealed and immutable, so that the local cache hands out the same instance on every hit.</summary>
     [ImmutableObject(true)]

@@ -34,20 +34,6 @@ public class CategoryPathTests
     }
 
     [Fact]
-    public void WithinCategory_MatchesExactAndNestedPathsIgnoringCase() {
-        var documents = new[] {
-            new DbDocument { Category = "Acme" },
-            new DbDocument { Category = "ACME/Faq" },
-            new DbDocument { Category = "AcmeCorp" },
-            new DbDocument { Category = null },
-        };
-        var chunks = documents.Select(document => new DbChunk { Document = document }).AsQueryable();
-
-        Assert.Equal(documents.Take(2), documents.AsQueryable().WithinCategory("acme", useSqlServerCollation: false));
-        Assert.Equal(documents.Take(2), chunks.WithinCategory("acme", useSqlServerCollation: false).Select(chunk => chunk.Document));
-    }
-
-    [Fact]
     public async Task SearchAsync_WithCategoryScope_FiltersDocumentCategoryByPath() {
         var capture = new CommandCapture();
         await using var db = CreateDbContext(capture);
@@ -195,7 +181,6 @@ public class CategoryPathTests
     private static void AssertScopedByPath(CommandCapture capture, string scope, string nestedPattern) {
         Assert.Contains("LIKE", capture.Sql);
         Assert.Contains("ESCAPE", capture.Sql);
-        Assert.Equal(2, capture.Sql!.Split("COLLATE Latin1_General_100_CI_AS_SC").Length - 1);
         Assert.Contains(scope, capture.Parameters);
         Assert.Contains(nestedPattern, capture.Parameters);
     }

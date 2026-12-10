@@ -206,7 +206,15 @@ Publishers and custom event converters can set `ActivityLogEntry.Severity`. Iden
 
 Identity administrative events cover users, roles, claim types, clients, identity resources, API resources, API scopes, and application settings. Configure Identity activity logging with `options.ListenToPlatformEvents<IdentityEventsActivityLogConverter>()` and a store to capture these events. Individual application setting events contain the key, not its value; identifiers are limited to 128 characters. Importing `appsettings.json` records one Medium-severity event for the whole import or replacement, without keys or values. Category filters and the optional subject filter can exclude entries. Events are published after successful changes and persisted asynchronously, not atomically with the changes.
 
-Both `GET /api/activity-logs` and `GET /api/my/activity-logs` accept an optional `Severity` query parameter (for example `?Severity=High`). This is an exact match, not a minimum threshold. Omit it to return all severities. The shared Admin UI activity log table (including the user tab) supports this filter, sorting, and severity badges; entry details also show severity.
+Both `GET /api/activity-logs` and `GET /api/my/activity-logs` accept an optional `Severity` query parameter (for example `?Severity=High`). This is an exact match, not a minimum threshold. Omit it to return all severities. The shared Admin UI activity log table (including the user tab) shows severity badges in the Action column and supports the severity filter; entry details also show severity. API severity sorting remains available.
+
+### Identity device events and client attribution
+
+`IdentityEventsActivityLogConverter` excludes all `DeviceUpdatedEvent` events for devices classified as `DeviceClientType.Browser`. Browser creation, deletion, and trust requests remain logged, as do updates to native devices or devices without a client type. Device persistence and platform event publication are unchanged; only new activity log entries are suppressed. Previously stored browser-update entries are not removed.
+
+The default `RequestInfoEnricher` takes `ActionName` from the HTTP endpoint display name (or request path). An action such as `Challenge` therefore identifies the request that triggered the event, not the kind of device change.
+
+Client/application attribution is separate from the hosting application: `UserInfoEnricher` fills `ApplicationId` from the current principal's `client_id` claim, while `ApplicationInfoEnricher` fills `Source` with the host application name. When the current principal has no client ID, Identity's client enricher also checks the successfully authenticated local API principal for the claim. It resolves the application name from the client store and, for interactive Razor Pages when no client ID is present, uses the client from IdentityServer's validated authorization context. The return URL is read from the query string or the already parsed form; arbitrary client IDs in URLs are not used. Entries without an authenticated client or valid authorization context can still have an empty Client value; affected client resources and endpoint names are not used as substitutes. Existing entries are not backfilled.
 
 ### Updating an existing database
 

@@ -143,8 +143,9 @@ public class KnowledgeDiscoveryService : IKnowledgeDiscoveryService
     }
 
     /// <summary>
-    /// The key of a cached read; the scope (compared case-insensitively, like the category filter) goes last and the language is
-    /// length-prefixed, so that no two reads share a key whatever characters they hold.
+    /// The key of a cached read; the scope goes last and the language is length-prefixed, so that no two reads share a key whatever
+    /// characters they hold. The scope is case-folded like the category filter, which follows the case-insensitive database collation
+    /// (see <see cref="CategoryPath.WithinCategory(IQueryable{DbDocument}, string?)"/>).
     /// </summary>
     private static string CacheKey(string kind, string? scope, string? language, int count, bool includePrivate) =>
         $"{kind}:{(includePrivate ? "all" : "public")}:{count}:{language?.Length}:{language}:{scope?.ToUpperInvariant()}";

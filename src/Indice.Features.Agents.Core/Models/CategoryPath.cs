@@ -42,7 +42,11 @@ public static class CategoryPath
     /// Keeps the documents whose category is <paramref name="scope"/> or nested under it (<c>Acme</c> never matches <c>AcmeCorp</c>);
     /// documents without a category are excluded. No filter when the normalized scope is empty.
     /// </summary>
-    /// <remarks>StartsWith translates to an escaped <c>LIKE 'prefix%'</c>, so wildcards in the scope are matched literally.</remarks>
+    /// <remarks>
+    /// StartsWith translates to an escaped <c>LIKE 'prefix%'</c>, so wildcards in the scope are matched literally. Matching follows the
+    /// collation of the database, which is case-insensitive by default (<c>Acme</c> matches <c>acme/Faq</c>); categories are not
+    /// supported on a case-sensitive database, where the cached discovery of differently cased scopes would be shared.
+    /// </remarks>
     public static IQueryable<DbDocument> WithinCategory(this IQueryable<DbDocument> documents, string? scope) =>
         Normalize(scope) is { } path ? documents.Where(IsWithin<DbDocument>(document => document.Category, path)) : documents;
 

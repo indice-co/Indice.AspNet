@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ChatTopic` has a new optional `Category` (max 256 characters). When a conversation is created with it, every knowledge (RAG) answer
   is retrieved only from documents whose category is that path or nested under it, using `/` as the separator:
   `Acme` matches `Acme`, `Acme/Faq` and `Acme/Faq/Cards` but not `AcmeCorp`. Documents without a category are excluded.
+- Category matching follows the database collation, which is case-insensitive by default (`acme` matches `Acme/Faq`). Categories
+  are not supported on a case-sensitive database: the cached outline and starters of `Acme` and `acme` would be shared.
+- The category scopes retrieval only; it is not an authorization boundary, since the caller can change or omit it.
 - The Dex app picks it up from the `?category=Acme/Faq` deep link (sticky for the browser tab, an empty `?category=` clears it)
   and the widget from `data-category="Acme/Faq"`. The widget always passes its category, so a widget without `data-category` clears
   the one a previous widget left in the tab.

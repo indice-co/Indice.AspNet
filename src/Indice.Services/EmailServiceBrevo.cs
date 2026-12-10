@@ -154,6 +154,7 @@ public sealed class BrevoWebhookHttpHandler(IOptions<EmailServiceBrevoSettings> 
         ["delivered"] = WebhookEventCategory.Delivered,
         ["opened"] = WebhookEventCategory.Opened,
         ["uniqueOpened"] = WebhookEventCategory.Opened,
+        ["unique_opened"] = WebhookEventCategory.Opened,
         ["click"] = WebhookEventCategory.Clicked
     };
 

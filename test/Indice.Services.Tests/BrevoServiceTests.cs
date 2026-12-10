@@ -122,18 +122,21 @@ public class BrevoServiceTests
         Assert.Collection(result.Events,
             first => {
                 Assert.Equal("request", first.EventType);
+                Assert.Equal(WebhookEventCategory.Sent, first.Category);
                 Assert.Equal("<202611230838.54037636300@smtp-relay.mailin.fr>", first.MessageId);
                 Assert.Equal("someone@example.com", first.Recipient);
                 Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(1795423099842), first.Timestamp);
             },
             second => {
                 Assert.Equal("delivered", second.EventType);
+                Assert.Equal(WebhookEventCategory.Delivered, second.Category);
                 Assert.Equal("<202611230838.54037636300@smtp-relay.mailin.fr>", second.MessageId);
                 Assert.Equal("someone@example.com", second.Recipient);
                 Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(1795423100000), second.Timestamp);
             },
             third => {
                 Assert.Equal("unique_opened", third.EventType);
+                Assert.Equal(WebhookEventCategory.Opened, third.Category);
                 Assert.Equal("<202611230838.54037636300@smtp-relay.mailin.fr>", third.MessageId);
                 Assert.Equal("someone@example.com", third.Recipient);
                 Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(1795423216083), third.Timestamp);
@@ -155,6 +158,7 @@ public class BrevoServiceTests
     [InlineData("deferred", BrevoEventType.Deferred, true)]
     [InlineData("opened", BrevoEventType.Opened, true)]
     [InlineData("uniqueOpened", BrevoEventType.UniqueOpened, true)]
+    [InlineData("OPENED", BrevoEventType.Opened, true)]
     [InlineData("unsubscribed", BrevoEventType.Unsubscribed, true)]
     [InlineData("listAddition", BrevoEventType.ListAddition, false)]
     [InlineData("contactUpdated", BrevoEventType.ContactUpdated, false)]
@@ -180,6 +184,14 @@ public class BrevoServiceTests
         Assert.Equal(eventType, webhookEvent.EventType);
         Assert.Equal(expectedType, Enum.Parse<BrevoEventType>(eventType, ignoreCase: true));
         Assert.Equal(expectedSucceeded, webhookEvent.Succeeded);
+        var expectedCategory = eventType.ToLowerInvariant() switch {
+            "sent" or "request" => WebhookEventCategory.Sent,
+            "delivered" => WebhookEventCategory.Delivered,
+            "opened" or "uniqueopened" => WebhookEventCategory.Opened,
+            "click" => WebhookEventCategory.Clicked,
+            _ => (WebhookEventCategory?)null
+        };
+        Assert.Equal(expectedCategory, webhookEvent.Category);
     }
 
     [Theory]

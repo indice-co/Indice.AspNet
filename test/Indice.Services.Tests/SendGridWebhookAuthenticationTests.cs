@@ -61,12 +61,47 @@ public sealed class SendGridWebhookAuthenticationTests
         Assert.Equal(2, result.Events.Count);
         Assert.All(result.Events, webhookEvent => Assert.Equal(EmailServiceSendGrid.ServiceName, webhookEvent.Provider));
         Assert.Equal("bounce", result.Events[0].EventType);
+        Assert.Null(result.Events[0].Category);
         Assert.Equal("UUztscodZbFEc5h_uG1Xzg==", result.Events[0].EventId);
         Assert.Equal("pvtnugixSticlBD8NlXOiw", result.Events[0].MessageId);
         Assert.Equal("example@test.com", result.Events[0].Recipient);
         Assert.Equal("processed", result.Events[1].EventType);
+        Assert.Equal(WebhookEventCategory.Sent, result.Events[1].Category);
         Assert.Equal("ijmfhV44GX_kTxJh_ylK7g==", result.Events[1].EventId);
         Assert.Equal("pvtnugixSticlBD8NlXOiw", result.Events[1].MessageId);
+    }
+
+    [Fact]
+    public async Task CategoryMapping_IsCaseInsensitive_AndPreservesRawEventType() {
+        const string payload = """
+            [
+              {"email":"a@example.com","timestamp":1795424071,"event":"DELIVERED","sg_event_id":"e1","sg_message_id":"m1"},
+              {"email":"a@example.com","timestamp":1795424071,"event":"OPEN","sg_event_id":"e2","sg_message_id":"m1"},
+              {"email":"a@example.com","timestamp":1795424071,"event":"Click","sg_event_id":"e3","sg_message_id":"m1"},
+              {"email":"a@example.com","timestamp":1795424071,"event":"bounce","sg_event_id":"e4","sg_message_id":"m1"}
+            ]
+            """;
+
+        var result = await ParseAsync(new Dictionary<string, StringValues>(), webhookVerificationKey: null, payload);
+
+        Assert.True(result.Success);
+        Assert.Collection(result.Events,
+            delivered => {
+                Assert.Equal("DELIVERED", delivered.EventType);
+                Assert.Equal(WebhookEventCategory.Delivered, delivered.Category);
+            },
+            opened => {
+                Assert.Equal("OPEN", opened.EventType);
+                Assert.Equal(WebhookEventCategory.Opened, opened.Category);
+            },
+            clicked => {
+                Assert.Equal("Click", clicked.EventType);
+                Assert.Equal(WebhookEventCategory.Clicked, clicked.Category);
+            },
+            bounce => {
+                Assert.Equal("bounce", bounce.EventType);
+                Assert.Null(bounce.Category);
+            });
     }
 
     [Fact]

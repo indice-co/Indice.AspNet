@@ -509,14 +509,14 @@ public sealed class YubotoWebhookHttpHandler : IWebhookHttpHandler {
             new() {
                 Provider = "Yuboto",
                 EventType = eventType,
-                Category = GetCategory(eventType, status),
+                Category = GetCategory(eventType),
                 EventId = eventid,
                 MessageId = messageId,
                 Recipient = recipient,
                 Subject = sender,
                 Timestamp = timestamp,
                 Payload = payload,
-                Succeeded = EventSucceeded(eventType, status),
+                Succeeded = EventSucceeded(eventType),
                 Channel = WebhookChannel.Sms
             }
         };
@@ -526,19 +526,10 @@ public sealed class YubotoWebhookHttpHandler : IWebhookHttpHandler {
     }
 
 
-    private static WebhookEventCategory? GetCategory(string eventType, string status) {
-        if (EventCategories.TryGetValue(eventType, out var category)) {
-            return category;
-        }
+    private static WebhookEventCategory? GetCategory(string eventType) =>
+        EventCategories.TryGetValue(eventType, out var category) ? category : null;
 
-        return !string.IsNullOrWhiteSpace(status) && EventCategories.TryGetValue($"Status:{status}", out category)
-            ? category
-            : null;
-    }
-
-    private static bool EventSucceeded(string eventType, string status) =>
-        SucceededStatuses.Contains(eventType) ||
-        (!string.IsNullOrWhiteSpace(status) && SucceededStatuses.Contains($"Status:{status}"));
+    private static bool EventSucceeded(string eventType) => SucceededStatuses.Contains(eventType);
     private bool IsSignatureInvalid(IEnumerable<KeyValuePair<string, StringValues>> requestParameters) {
         if (string.IsNullOrWhiteSpace(_settings.WebhookSecret)) {
             return false;

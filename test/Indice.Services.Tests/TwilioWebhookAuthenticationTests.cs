@@ -28,6 +28,22 @@ public sealed class TwilioWebhookAuthenticationTests
         Assert.Single(result.Events);
     }
 
+    [Theory]
+    [InlineData("sent", WebhookEventCategory.Sent, true)]
+    [InlineData("delivered", WebhookEventCategory.Delivered, true)]
+    [InlineData("accepted", null, true)]
+    [InlineData("read", null, false)]
+    [InlineData("failed", null, false)]
+    public async Task MessageStatus_MapsOnlyConfirmedSmsCategories(string status, WebhookEventCategory? category, bool succeeded) {
+        var result = await ParseAsync(CreateBaseParameters(status), webhookAuthToken: null);
+
+        Assert.True(result.Success);
+        var webhookEvent = Assert.Single(result.Events);
+        Assert.Equal($"Status:{status}", webhookEvent.EventType);
+        Assert.Equal(category, webhookEvent.Category);
+        Assert.Equal(succeeded, webhookEvent.Succeeded);
+    }
+
     [Fact]
     public async Task FormUrlEncodedBody_IsParsed_WhenQueryIsEmpty() {
         var bodyParameters = CreateBaseParameters().ToDictionary(x => x.Key, x => x.Value.ToString(), StringComparer.Ordinal);
@@ -70,9 +86,9 @@ public sealed class TwilioWebhookAuthenticationTests
         Assert.Equal("SM00000000000000000000000000000001", result.Events[0].MessageId);
     }
 
-    private static Dictionary<string, StringValues> CreateBaseParameters() => new(StringComparer.OrdinalIgnoreCase) {
+    private static Dictionary<string, StringValues> CreateBaseParameters(string status = "delivered") => new(StringComparer.OrdinalIgnoreCase) {
         ["MessageSid"] = "SM00000000000000000000000000000001",
-        ["MessageStatus"] = "delivered",
+        ["MessageStatus"] = status,
         ["From"] = "+306900000001",
         ["To"] = "+306900000002",
         ["Body"] = "Hello from Twilio"

@@ -1,4 +1,4 @@
-import { DecimalPipe, PercentPipe } from '@angular/common';
+﻿import { DecimalPipe, PercentPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -14,6 +14,12 @@ interface ChannelRow {
   failures: number;
   share: number;
   successRate: number;
+  delivered: number | null;
+  opened: number | null;
+  clicked: number | null;
+  deliveryRate: number | null;
+  openRate: number | null;
+  clickRate: number | null;
 }
 
 /** Reports tab: reach / coverage / engagement KPIs and the per channel delivery breakdown. */
@@ -55,13 +61,13 @@ interface ChannelRow {
             <div class="stat-figure text-info"><svg lucideTarget class="size-7"></svg></div>
             <div class="stat-title">{{ 'Campaigns.EngagedLabel' | translate }}</div>
             <div class="stat-value tabular">{{ (recipient?.engaged ?? 0) | number }}</div>
-            <div class="stat-desc">{{ rate(recipient?.engaged, recipient?.reached) | percent: '1.0-1' }} {{ 'Campaigns.OfReachedSuffix' | translate }}</div>
+            <div class="stat-desc">{{ rate(recipient?.engaged, (recipient?.delivered ?? 0) > 0 ? recipient?.delivered : recipient?.reached) | percent: '1.0-1' }} {{ (recipient?.delivered ?? 0) > 0 ? ('Campaigns.OfDeliveredSuffix' | translate) : ('Campaigns.OfReachedSuffix' | translate) }}</div>
           </div>
           <div class="stat rounded-box border border-base-300 bg-base-100">
             <div class="stat-figure text-accent"><svg lucideMousePointerClick class="size-7"></svg></div>
             <div class="stat-title">{{ 'Campaigns.ActedLabel' | translate }}</div>
             <div class="stat-value tabular">{{ (recipient?.acted ?? 0) | number }}</div>
-            <div class="stat-desc">{{ rate(recipient?.acted, recipient?.reached) | percent: '1.0-1' }} {{ 'Campaigns.OfReachedSuffix' | translate }}</div>
+            <div class="stat-desc">{{ rate(recipient?.acted, recipient?.delivered) | percent: '1.0-1' }} {{ 'Campaigns.OfDeliveredSuffix' | translate }} · {{ (recipient?.clicks ?? 0) | number }} {{ 'Campaigns.ClicksLabel' | translate }}</div>
           </div>
         </div>
 
@@ -81,25 +87,60 @@ interface ChannelRow {
                 <app-doughnut-chart class="size-full" [items]="chartItems()" />
                 <div class="pointer-events-none absolute inset-0 grid place-items-center text-center">
                   <div>
-                    <p class="text-2xl font-bold tabular">{{ totalDelivered() | number }}</p>
-                    <p class="text-xs text-base-content/60">{{ 'Campaigns.MessagesLabel' | translate }}</p>
+                    <p class="text-2xl font-bold tabular">{{ totalSent() | number }}</p>
+                    <p class="text-xs text-base-content/60">{{ 'Campaigns.SentLabel' | translate }}</p>
                   </div>
                 </div>
               </div>
               <ul class="divide-y divide-base-300">
                 @for (row of channels(); track row.kind) {
-                  <li class="grid grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-1.5 py-3">
-                    <app-channel-icon [kind]="row.kind" [label]="true" />
-                    <progress class="progress h-2 w-full" [value]="row.share * 100" max="100" [style.color]="color(row.kind)"></progress>
-                    <span class="text-right font-semibold tabular">{{ row.total | number }}</span>
-                    <span></span>
-                    <span class="text-xs text-base-content/60 tabular">
-                      {{ row.share | percent: '1.0-1' }} {{ 'Campaigns.OfMessagesSuffix' | translate }}
-                      · <span [class]="row.failures ? 'text-error' : ''">{{ row.failures | number }} {{ 'Campaigns.FailuresLabel' | translate }}</span>
-                    </span>
-                    <span class="badge badge-sm tabular" [class]="row.successRate >= 0.95 ? 'badge-soft badge-success' : row.successRate >= 0.8 ? 'badge-soft badge-warning' : 'badge-soft badge-error'">
-                      {{ row.successRate | percent: '1.0-0' }}
-                    </span>
+                  <li class="space-y-3 py-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                      <app-channel-icon [kind]="row.kind" [label]="true" />
+                      <div class="flex items-center gap-3">
+                        <span class="text-sm text-base-content/60">{{ 'Campaigns.SentLabel' | translate }} <strong class="text-base-content tabular">{{ row.total | number }}</strong></span>
+                        @if (row.delivered !== null) {
+                          <span class="badge badge-sm badge-soft tabular"
+                            [class.badge-success]="(row.deliveryRate ?? 0) >= 0.95"
+                            [class.badge-warning]="(row.deliveryRate ?? 0) >= 0.8 && (row.deliveryRate ?? 0) < 0.95"
+                            [class.badge-error]="(row.deliveryRate ?? 0) < 0.8">
+                            {{ row.deliveryRate | percent: '1.0-0' }} {{ 'Campaigns.DeliveredLabel' | translate }}
+                          </span>
+                        } @else {
+                          <span class="badge badge-sm badge-soft badge-ghost tabular"
+                            [class.badge-success]="row.successRate >= 0.95"
+                            [class.badge-warning]="row.successRate >= 0.8 && row.successRate < 0.95"
+                            [class.badge-error]="row.successRate < 0.8">
+                            {{ row.successRate | percent: '1.0-0' }} {{ 'Campaigns.SentLabel' | translate }}
+                          </span>
+                        }
+                      </div>
+                    </div>
+                    <div class="grid grid-cols-4 gap-2 text-center">
+                      <div class="rounded-box bg-base-200/60 p-2">
+                        <div class="text-xs text-base-content/60">{{ 'Campaigns.SentLabel' | translate }}</div>
+                        <div class="font-semibold tabular">{{ row.total | number }}</div>
+                      </div>
+                      <div class="rounded-box bg-base-200/60 p-2" [title]="row.delivered === null ? ('Campaigns.NotTrackedHint' | translate) : ''">
+                        <div class="text-xs text-base-content/60">{{ 'Campaigns.DeliveredLabel' | translate }}</div>
+                        <div class="font-semibold tabular">{{ row.delivered === null ? ('Campaigns.NotTrackedLabel' | translate) : (row.delivered | number) }}</div>
+                        <div class="text-xs text-base-content/60 tabular">{{ row.deliveryRate === null ? ('Campaigns.NotTrackedLabel' | translate) : (row.deliveryRate | percent: '1.0-1') }}</div>
+                      </div>
+                      <div class="rounded-box bg-base-200/60 p-2" [title]="row.opened === null ? ('Campaigns.NotTrackedHint' | translate) : ''">
+                        <div class="text-xs text-base-content/60">{{ 'Campaigns.OpenedLabel' | translate }}</div>
+                        <div class="font-semibold tabular">{{ row.opened === null ? ('Campaigns.NotTrackedLabel' | translate) : (row.opened | number) }}</div>
+                        <div class="text-xs text-base-content/60 tabular">{{ row.openRate === null ? ('Campaigns.NotTrackedLabel' | translate) : (row.openRate | percent: '1.0-1') }}</div>
+                      </div>
+                      <div class="rounded-box bg-base-200/60 p-2" [title]="row.clicked === null ? ('Campaigns.NotTrackedHint' | translate) : ''">
+                        <div class="text-xs text-base-content/60">{{ 'Campaigns.ClickedLabel' | translate }}</div>
+                        <div class="font-semibold tabular">{{ row.clicked === null ? ('Campaigns.NotTrackedLabel' | translate) : (row.clicked | number) }}</div>
+                        <div class="text-xs text-base-content/60 tabular">{{ row.clickRate === null ? ('Campaigns.NotTrackedLabel' | translate) : (row.clickRate | percent: '1.0-1') }}</div>
+                      </div>
+                    </div>
+                    <div class="flex justify-between gap-2 text-xs text-base-content/60 tabular">
+                      <span>{{ row.share | percent: '1.0-1' }} {{ 'Campaigns.OfMessagesSuffix' | translate }}</span>
+                      <span [class.text-error]="row.failures > 0">{{ row.failures | number }} {{ 'Campaigns.FailuresLabel' | translate }}</span>
+                    </div>
                   </li>
                 }
               </ul>
@@ -125,15 +166,27 @@ export class CampaignReportsComponent implements OnInit {
   protected readonly channels = computed<ChannelRow[]>(() => {
     const items = (this.metrics()?.channels ?? []).filter(c => (c.total ?? 0) > 0);
     const sum = items.reduce((total, c) => total + (c.total ?? 0), 0);
-    return items.map(c => ({
-      kind: c.kind ?? 'None',
-      total: c.total ?? 0,
-      failures: c.failures ?? 0,
-      share: sum ? (c.total ?? 0) / sum : 0,
-      successRate: c.total ? Math.max(0, (c.total - (c.failures ?? 0)) / c.total) : 0
-    }));
+    return items.map(c => {
+      const total = c.total ?? 0;
+      const delivered = c.delivered ?? null;
+      const opened = c.opened ?? null;
+      const clicked = c.clicked ?? null;
+      return {
+        kind: c.kind ?? 'None',
+        total,
+        failures: c.failures ?? 0,
+        share: sum ? total / sum : 0,
+        successRate: total ? Math.max(0, (total - (c.failures ?? 0)) / total) : 0,
+        delivered,
+        opened,
+        clicked,
+        deliveryRate: delivered === null ? null : (total ? delivered / total : 0),
+        openRate: opened === null ? null : (delivered ? opened / delivered : 0),
+        clickRate: clicked === null ? null : (delivered ? clicked / delivered : 0)
+      };
+    });
   });
-  protected readonly totalDelivered = computed(() => this.channels().reduce((total, c) => total + c.total, 0));
+  protected readonly totalSent = computed(() => this.channels().reduce((total, c) => total + c.total, 0));
   protected readonly chartItems = computed<DoughnutChartItem[]>(() =>
     this.channels().map(c => ({ name: this._translate.instant(channelLabel(c.kind)), value: c.total, color: channelColor(c.kind) })));
 
@@ -155,7 +208,4 @@ export class CampaignReportsComponent implements OnInit {
     return whole ? (part ?? 0) / whole : 0;
   }
 
-  protected color(kind: string): string {
-    return channelColor(kind);
-  }
 }

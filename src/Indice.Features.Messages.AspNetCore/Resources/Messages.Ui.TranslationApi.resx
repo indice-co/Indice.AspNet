@@ -2919,4 +2919,28 @@ user_code_2</value>
   <data name="Inbox.AttachmentError" xml:space="preserve">
     <value>The attachment could not be downloaded. Please try again.</value>
   </data>
+  <data name="Campaigns.DeliveredLabel" xml:space="preserve">
+    <value>Delivered</value>
+  </data>
+  <data name="Campaigns.OpenedLabel" xml:space="preserve">
+    <value>Opened</value>
+  </data>
+  <data name="Campaigns.ClickedLabel" xml:space="preserve">
+    <value>Clicked</value>
+  </data>
+  <data name="Campaigns.ClicksLabel" xml:space="preserve">
+    <value>clicks</value>
+  </data>
+  <data name="Campaigns.SentLabel" xml:space="preserve">
+    <value>Sent</value>
+  </data>
+  <data name="Campaigns.OfDeliveredSuffix" xml:space="preserve">
+    <value>of delivered</value>
+  </data>
+  <data name="Campaigns.NotTrackedLabel" xml:space="preserve">
+    <value>—</value>
+  </data>
+  <data name="Campaigns.NotTrackedHint" xml:space="preserve">
+    <value>Not reported by provider</value>
+  </data>
 </root>

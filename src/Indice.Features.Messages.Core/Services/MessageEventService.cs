@@ -28,6 +28,7 @@ public class MessageEventService : IMessageEventService
             CampaignId = x.CampaignId,
             Channel = x.Channel,
             Type = x.Type,
+            Category = x.Category,
             ContactId = x.ContactId,
             CreatedOn = x.CreatedOn,
             MessageId = x.MessageId,

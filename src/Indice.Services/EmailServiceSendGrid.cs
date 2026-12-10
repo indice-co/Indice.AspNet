@@ -111,6 +111,13 @@ public sealed class SendGridWebhookHttpHandler(IOptions<EmailServiceSendGridSett
         "group_unsubscribe",
         "group_resubscribe"
     };
+    private static readonly IReadOnlyDictionary<string, WebhookEventCategory> EventCategories = new Dictionary<string, WebhookEventCategory>(StringComparer.OrdinalIgnoreCase) {
+        ["processed"] = WebhookEventCategory.Sent,
+        ["delivered"] = WebhookEventCategory.Delivered,
+        ["open"] = WebhookEventCategory.Opened,
+        ["click"] = WebhookEventCategory.Clicked
+    };
+
 
     /// <inheritdoc/>
     public async Task<WebhookHttpResult> ParseAsync(IDictionary<string, StringValues> requestHeaders, IEnumerable<KeyValuePair<string, StringValues>> requestParameters, Stream requestBody, CancellationToken cancellationToken) {
@@ -155,6 +162,7 @@ public sealed class SendGridWebhookHttpHandler(IOptions<EmailServiceSendGridSett
             yield return new WebhookEvent {
                 Provider = EmailServiceSendGrid.ServiceName,
                 EventType = eventType,
+                Category = GetCategory(eventType),
                 EventId = eventId,
                 MessageId = messageId,
                 Timestamp = timestamp,
@@ -166,6 +174,10 @@ public sealed class SendGridWebhookHttpHandler(IOptions<EmailServiceSendGridSett
             };
         }
     }
+
+    private static WebhookEventCategory? GetCategory(string eventType) =>
+        EventCategories.TryGetValue(eventType, out var category) ? category : null;
+
     private static bool EventSucceeded(string eventType) {
         return SucceededStatuses.Contains(eventType);
     }

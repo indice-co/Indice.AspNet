@@ -22,4 +22,10 @@ public class ChannelMetrics
     /// </summary>
     [Description("Number of errors encountered.")]
     public int Failures { get; set; }
+    /// <summary>Number of distinct messages reported as delivered. Null when the provider does not report delivery.</summary>
+    public int? Delivered { get; set; }
+    /// <summary>Number of distinct messages reported as opened. Null when the provider does not report opens.</summary>
+    public int? Opened { get; set; }
+    /// <summary>Number of distinct messages reported as clicked. Null when the provider does not report clicks.</summary>
+    public int? Clicked { get; set; }
 }

@@ -126,6 +126,19 @@ public sealed class SparkPostWebhookHttpHandler(IOptions<EmailServiceSparkPostSe
         "ab_test_completed",
         "success"
     };
+    private static readonly IReadOnlyDictionary<string, WebhookEventCategory> EventCategories = new Dictionary<string, WebhookEventCategory>(StringComparer.OrdinalIgnoreCase) {
+        ["injection"] = WebhookEventCategory.Sent,
+        ["relay_injection"] = WebhookEventCategory.Sent,
+        ["delivery"] = WebhookEventCategory.Delivered,
+        ["relay_delivery"] = WebhookEventCategory.Delivered,
+        ["open"] = WebhookEventCategory.Opened,
+        ["initial_open"] = WebhookEventCategory.Opened,
+        ["amp_open"] = WebhookEventCategory.Opened,
+        ["amp_initial_open"] = WebhookEventCategory.Opened,
+        ["click"] = WebhookEventCategory.Clicked,
+        ["amp_click"] = WebhookEventCategory.Clicked
+    };
+
 
     /// <inheritdoc/>
     public async Task<WebhookHttpResult> ParseAsync(IDictionary<string, StringValues> requestHeaders, IEnumerable<KeyValuePair<string, StringValues>> requestParameters, Stream requestBody, CancellationToken cancellationToken) {
@@ -178,6 +191,7 @@ public sealed class SparkPostWebhookHttpHandler(IOptions<EmailServiceSparkPostSe
                     yield return new WebhookEvent {
                         Provider = EmailServiceSparkPost.ServiceName,
                         EventType = GetString(data, "type") ?? family.Key,
+                        Category = GetCategory(GetString(data, "type") ?? family.Key),
                         EventId = eventId,
                         MessageId = messageId,
                         Timestamp = GetTimestamp(data),
@@ -194,6 +208,10 @@ public sealed class SparkPostWebhookHttpHandler(IOptions<EmailServiceSparkPostSe
             }
         }
     }
+
+
+    private static WebhookEventCategory? GetCategory(string eventType) =>
+        EventCategories.TryGetValue(eventType, out var category) ? category : null;
 
     private static bool EventSucceeded(string eventType) {
         return SucceededStatuses.Contains(eventType);

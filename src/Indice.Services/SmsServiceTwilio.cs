@@ -165,9 +165,13 @@ public sealed class TwilioWebhookHttpHandler : IWebhookHttpHandler {
         "Status:receiving",
         "Status:received",
         "Status:accepted",
-        "Status:scheduled",
-        "Status:read"
+        "Status:scheduled"
     };
+    private static readonly IReadOnlyDictionary<string, WebhookEventCategory> EventCategories = new Dictionary<string, WebhookEventCategory>(StringComparer.OrdinalIgnoreCase) {
+        ["Status:sent"] = WebhookEventCategory.Sent,
+        ["Status:delivered"] = WebhookEventCategory.Delivered
+    };
+
 
     /// <inheritdoc/>
     public TwilioWebhookHttpHandler(IOptionsSnapshot<SmsServiceTwilioSettings> settings) {
@@ -216,6 +220,7 @@ public sealed class TwilioWebhookHttpHandler : IWebhookHttpHandler {
             new() {
                 Provider = "Twilio",
                 EventType = eventType,
+                Category = GetCategory(eventType),
                 EventId = eventId,
                 MessageId = messageId,
                 Recipient = recipient,
@@ -227,6 +232,10 @@ public sealed class TwilioWebhookHttpHandler : IWebhookHttpHandler {
             }
         }, 204);
     }
+
+
+    private static WebhookEventCategory? GetCategory(string eventType) =>
+        EventCategories.TryGetValue(eventType, out var category) ? category : null;
 
     private static bool EventSucceeded(string eventType) {
         return SucceededStatuses.Contains(eventType);

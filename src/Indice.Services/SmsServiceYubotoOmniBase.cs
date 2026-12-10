@@ -435,11 +435,27 @@ public sealed class YubotoWebhookHttpHandler : IWebhookHttpHandler {
     private readonly SmsServiceYubotoOmniSettings _settings;
     private static readonly HashSet<string> SucceededStatuses = new(StringComparer.OrdinalIgnoreCase) {
         "Delivered",
+        "Viber or SMS delivered",
         "Seen",
         "Clicked",
         "Subscribed",
-        "Unsubscribed"
+        "Unsubscribed",
+        "Status:1",
+        "Status:3",
+        "Status:7",
+        "Status:9",
+        "Status:10"
     };
+    private static readonly IReadOnlyDictionary<string, WebhookEventCategory> EventCategories = new Dictionary<string, WebhookEventCategory>(StringComparer.OrdinalIgnoreCase) {
+        ["Delivered"] = WebhookEventCategory.Delivered,
+        ["Viber or SMS delivered"] = WebhookEventCategory.Delivered,
+        ["Status:1"] = WebhookEventCategory.Delivered,
+        ["Seen"] = WebhookEventCategory.Opened,
+        ["Status:3"] = WebhookEventCategory.Opened,
+        ["Clicked"] = WebhookEventCategory.Clicked,
+        ["Status:7"] = WebhookEventCategory.Clicked
+    };
+
 
     /// <inheritdoc/>
     public YubotoWebhookHttpHandler(IOptionsSnapshot<SmsServiceYubotoOmniSettings> settings) {
@@ -493,13 +509,14 @@ public sealed class YubotoWebhookHttpHandler : IWebhookHttpHandler {
             new() {
                 Provider = "Yuboto",
                 EventType = eventType,
+                Category = GetCategory(eventType, status),
                 EventId = eventid,
                 MessageId = messageId,
                 Recipient = recipient,
                 Subject = sender,
                 Timestamp = timestamp,
                 Payload = payload,
-                Succeeded = EventSucceeded(statusDescription),
+                Succeeded = EventSucceeded(eventType, status),
                 Channel = WebhookChannel.Sms
             }
         };
@@ -508,9 +525,20 @@ public sealed class YubotoWebhookHttpHandler : IWebhookHttpHandler {
         return WebhookHttpResult.Ok(incomingEvents, statusCode: 204);
     }
 
-    private static bool EventSucceeded(string statusDescription) {
-        return SucceededStatuses.Contains(statusDescription);
+
+    private static WebhookEventCategory? GetCategory(string eventType, string status) {
+        if (EventCategories.TryGetValue(eventType, out var category)) {
+            return category;
+        }
+
+        return !string.IsNullOrWhiteSpace(status) && EventCategories.TryGetValue($"Status:{status}", out category)
+            ? category
+            : null;
     }
+
+    private static bool EventSucceeded(string eventType, string status) =>
+        SucceededStatuses.Contains(eventType) ||
+        (!string.IsNullOrWhiteSpace(status) && SucceededStatuses.Contains($"Status:{status}"));
     private bool IsSignatureInvalid(IEnumerable<KeyValuePair<string, StringValues>> requestParameters) {
         if (string.IsNullOrWhiteSpace(_settings.WebhookSecret)) {
             return false;

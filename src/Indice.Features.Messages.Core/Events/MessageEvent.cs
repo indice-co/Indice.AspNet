@@ -1,4 +1,5 @@
 ﻿
+using Indice.Services;
 
 namespace Indice.Features.Messages.Core.Events;
 
@@ -17,6 +18,8 @@ public class MessageEvent
     public Guid? MessageId { get; set; }
     /// <summary>The type of the event.</summary>
     public string Type { get; set; } = string.Empty;
+    /// <summary>The provider-independent category of the event.</summary>
+    public WebhookEventCategory? Category { get; set; }
     /// <summary>The communication channel.</summary>
     public string Channel { get; set; } = string.Empty;
     /// <summary>The Recipient of the message.</summary>

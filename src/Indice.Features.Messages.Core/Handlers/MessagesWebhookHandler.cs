@@ -39,6 +39,7 @@ public sealed class MessagesWebhookHandler(CampaignsDbContext dbContext, ILogger
                     CreatedOn = GetCreatedOn(webhookEvent),
                     Success = webhookEvent.Succeeded,
                     Type = $"{webhookEvent.Provider}.{webhookEvent.EventType}",
+                    Category = webhookEvent.Category,
                     Recipient = existingEvent.Recipient
                 });
                 continue;
@@ -55,6 +56,7 @@ public sealed class MessagesWebhookHandler(CampaignsDbContext dbContext, ILogger
                 CreatedOn = GetCreatedOn(webhookEvent),
                 Success = webhookEvent.Succeeded,
                 Type = $"{webhookEvent.Provider}.{webhookEvent.EventType}",
+                Category = webhookEvent.Category,
                 Recipient = webhookEvent.Recipient ?? "unknown"
             });
         }

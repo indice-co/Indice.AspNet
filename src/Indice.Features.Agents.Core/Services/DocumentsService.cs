@@ -13,13 +13,15 @@ public class DocumentsService : IDocumentsService
 {
     private readonly AgentsDbContext _db;
     private readonly ISourceLinkGenerator _sourceLinkGenerator;
+    private readonly KnowledgeDiscoveryCache _discoveryCache;
     private readonly string _embeddingModel;
     private readonly int _embeddingDimensions;
 
     /// <summary>Creates a new <see cref="DocumentsService"/>.</summary>
-    public DocumentsService(AgentsDbContext db, IOptions<AgentsOptions> options, ISourceLinkGenerator sourceLinkGenerator) {
+    public DocumentsService(AgentsDbContext db, IOptions<AgentsOptions> options, ISourceLinkGenerator sourceLinkGenerator, KnowledgeDiscoveryCache discoveryCache) {
         _db = db ?? throw new ArgumentNullException(nameof(db));
         _sourceLinkGenerator = sourceLinkGenerator ?? throw new ArgumentNullException(nameof(sourceLinkGenerator));
+        _discoveryCache = discoveryCache ?? throw new ArgumentNullException(nameof(discoveryCache));
         _embeddingModel = options.Value.AzureOpenAI.Deployments.Embedding ?? string.Empty;
         _embeddingDimensions = options.Value.AzureOpenAI.EmbeddingDimensions;
     }
@@ -93,7 +95,6 @@ public class DocumentsService : IDocumentsService
                 ChunkIndex = ec.Chunk.ChunkIndex,
                 Content = ec.Chunk.Content,
                 ContentHash = ec.Chunk.ContentHash,
-                Category = ec.Chunk.Category ?? document.Category,
                 Language = document.Language,
                 HeadingPath = ec.Chunk.HeadingPath,
                 Embedding = new SqlVector<float>(ec.Embedding),
@@ -104,6 +105,8 @@ public class DocumentsService : IDocumentsService
         }
         await _db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
+        // Not cancelled once committed, so that the starters and outlines do not outlive the change.
+        await _discoveryCache.InvalidateAsync(CancellationToken.None);
         return docId;
     }
 
@@ -111,13 +114,9 @@ public class DocumentsService : IDocumentsService
     public async Task<IReadOnlyList<RetrievedChunk>> SearchAsync(ReadOnlyMemory<float> queryVector, RetrievalFilters filters, int topK, double minScore, CancellationToken cancellationToken) {
         var sqlVector = new SqlVector<float>(queryVector);
         var maxDistance = 1 - minScore;
-        var category = filters.Category;
         var language = filters.Language;
 
-        var candidates = _db.Set<DbChunk>().AsNoTracking();
-        if (!string.IsNullOrEmpty(category)) {
-            candidates = candidates.Where(c => c.Category == null || c.Category == category);
-        }
+        var candidates = _db.Set<DbChunk>().AsNoTracking().WithinCategory(filters.CategoryScope);
         if (!string.IsNullOrEmpty(language)) {
             candidates = candidates.Where(c => c.Language == null || c.Language == language);
         }
@@ -201,6 +200,7 @@ public class DocumentsService : IDocumentsService
 
         await _db.Set<DbChunk>().ExecuteDeleteAsync();
         await _db.Set<DbDocument>().ExecuteDeleteAsync();
+        await _discoveryCache.InvalidateAsync();
     }
 
 }

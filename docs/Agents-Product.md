@@ -61,7 +61,14 @@ The knowledge agent answers from the documents you ingest, and shows where each 
 - **Search in your database** — documents are searched by meaning, with no separate vector store to run.
 - **Citations** — each answer lists its sources, with a link to the original document.
 - **Strict grounding** — when the documents cannot support an answer, the assistant says so instead of improvising.
-- **Taxonomy** — categories and languages are yours to define; they scope what is searched.
+- **Knowledge tree** — documents are filed under free-form category paths (e.g. `Acme/Faq`); a conversation grounded on a path
+  (`?category=Acme` or the widget's `data-category`) scopes retrieval to that branch. This is a caller-controlled retrieval
+  filter, not an authorization or tenant-isolation boundary: callers can change or omit the category, and an empty scope searches
+  the whole knowledge base. Deployments requiring tenant isolation must enforce each caller's authorized category server-side.
+- **Conversation starters** — a new chat offers your curated suggestions for its branch first (managed next to ingestion, per
+  category and language, plus general ones shown everywhere), then questions from the FAQs of its branch, in the user's language,
+  and "what can you help me with?" is answered from an outline of the documents there. The same outline tells the assistant which
+  questions are on topic.
 - **Ingestion** — add your documents to the knowledge base; private ones are shown only to signed-in users.
 
 ### 🙋 Human in the loop
@@ -127,7 +134,7 @@ An answer is more than text; each kind of content has its own presentation in th
 ### 🖥️ Chat UI & embeddable widget
 
 - **Chat application** — a ready chat UI: conversations, agent picker, citations and profile.
-- **Branding** — theme, logo, assistant name and language.
+- **Branding** — theme, logo, assistant name and language. A theme is plain CSS that can also name its assistant (`--assistant-name: "Ava";`), so one host serves each client theme as its own assistant, and trim the chrome: `--hide-account: true;` drops the account anchor, guest bar and sign-in buttons, `--hide-sidebar: true;` drops the conversation rail.
 - **Widget** — one script tag adds a chat launcher to any page.
 - **Page integration** — the page can style the widget, say which record it is about and name the visitor.
 - **Allowed sites** — only the sites you list can embed the widget.
@@ -306,7 +313,7 @@ Everything that can be a setting is a setting. Code is for agents, tools and the
 | `Dex:Models` | temperature and output limits per role |
 | `Dex:Retrieval` / `Dex:Pipeline` | candidates, results, query expansion, minimum score; rerank, rewrite and strict-grounding switches |
 | `Dex:Session` | history window, auto titles, per-conversation and per-user limits and their messages |
-| `Dex:Ingestion` / `Dex:Taxonomy` | chunk sizes, embedding batch size; allowed categories and languages |
+| `Dex:Ingestion` / `Dex:Taxonomy` / `Dex:Discovery` | chunk sizes, embedding batch size; allowed languages; conversation starters, outline size, cache duration (in the host's `HybridCache`) |
 | `Dex:Routing` / `Dex:SystemOne` | default agent; decision model switch and confidence threshold |
 | `Dex:UI` | theme, assistant name |
 | `Prompts/*.txt` · `Cards/*.hbs` | prompt templates per step, agent identity, card templates per record type |

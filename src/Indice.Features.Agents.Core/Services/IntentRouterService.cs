@@ -51,6 +51,8 @@ public class IntentRouterService
             agents = registry.RoutableTargets().Select(agent => new {
                 name = agent.Name,
                 description = agent.Description,
+                capabilities = (agent.Capabilities ?? []).Select(capability => new { name = capability.Name, description = capability.Description.TrimEnd('.') }).ToList(),
+                domains = agent.Domains ?? [],
                 tools = registry.ToolsOf(agent.Name).Select(tool => new { name = tool.Name, description = tool.Description.TrimEnd('.') }).ToList()
             }),
         };

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.ServerSentEvents;
 using System.Security.Claims;
 using Indice.Features.Agents.Core.Models;
@@ -108,6 +109,20 @@ internal static class MyChatsHandlers
     public static async Task<Ok<ResultSet<ConversationListItem>>> List([AsParameters] ListOptions options, ClaimsPrincipal user,
         IChatsService chats, CancellationToken cancellationToken)
         => TypedResults.Ok(await chats.ListAsync(user.FindSubjectId()!, options, cancellationToken));
+
+    /// <summary>
+    /// GET /api/my/chats/suggestions — conversation starters for a new conversation grounded on <paramref name="category"/>, in the
+    /// language of the request's UI culture, as set by the host's request localization middleware.
+    /// </summary>
+    public static async Task<Results<Ok<ChatSuggestions>, ValidationProblem>> Suggestions(string? category, IKnowledgeDiscoveryService discovery,
+        CancellationToken cancellationToken) {
+        var scope = CategoryPath.Normalize(category);
+        if (scope?.Length > CategoryPath.MaxLength) {
+            return TypedResults.ValidationProblem(ValidationErrors.AddError(nameof(category), $"The category must be at most {CategoryPath.MaxLength} characters."));
+        }
+        var prompts = await discovery.GetSuggestionsAsync(scope, CultureInfo.CurrentUICulture.Name, cancellationToken: cancellationToken);
+        return TypedResults.Ok(new ChatSuggestions { Prompts = [.. prompts] });
+    }
 
     /// <summary>GET /api/my/chats/{chatId} — conversation detail with recent messages.</summary>
     public static async Task<Results<Ok<DexConversation>, NotFound>> GetChatSession(Guid chatId, ClaimsPrincipal user, IChatsService chats, CancellationToken cancellationToken) {

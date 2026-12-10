@@ -1,6 +1,7 @@
 import { DestroyRef, Injectable, effect, inject } from '@angular/core';
 
 import { AuthGuestService } from '../auth/auth-guest.service';
+import { KNOWLEDGE_CATEGORY, isSameCategory } from '../models/knowledge-category';
 import { ConversationsStore } from '../services/conversations.store';
 import { WIDGET_ORIGINS } from './embed-mode';
 
@@ -20,6 +21,8 @@ export interface WidgetTopic {
 /** The chat the frame had open, kept so the next page of the hosting site resumes it. */
 interface StoredChat extends WidgetTopic {
   id: string;
+  /** The knowledge category the chat is grounded on; `null` for none, or unknown (a chat opened from the recent list). */
+  category: string | null;
 }
 
 /** Per tab, like the guest credential the chat belongs to. */
@@ -41,6 +44,8 @@ const CONFIGURE_TIMEOUT_MS = 500;
 export class EmbedBridgeService {
   private readonly guest = inject(AuthGuestService);
   private readonly store = inject(ConversationsStore);
+  /** The widget's `data-category`: the knowledge category the chats of this page are grounded on. */
+  private readonly category = inject(KNOWLEDGE_CATEGORY);
   private readonly origins = [...new Set([window.location.origin, ...inject(WIDGET_ORIGINS)])];
 
   /** Whether the page runs inside a frame. `/embed` opened in a tab of its own has no widget to talk to. */
@@ -96,8 +101,9 @@ export class EmbedBridgeService {
   }
 
   /**
-   * Resume the chat of the previous page, unless the guest it belonged to is gone or this page is about another record
-   * (order B's page must not continue order A's thread). A page with no topic resumes whatever was open.
+   * Resume the chat of the previous page, unless the guest it belonged to is gone, this page is about another record
+   * (order B's page must not continue order A's thread) or the widget is grounded on another knowledge category (the
+   * `Beta` widget must not continue a chat limited to `Acme`). A page with no record resumes whatever was open in its category.
    */
   private restoreChat(): void {
     const stored = this.stored;
@@ -106,7 +112,8 @@ export class EmbedBridgeService {
     }
     const otherRecord =
       !!this.topic.refId && (this.topic.refId !== stored.refId || this.topic.refType !== stored.refType);
-    if (!this.guest.isActive || otherRecord) {
+    const otherCategory = !isSameCategory(this.category, stored.category);
+    if (!this.guest.isActive || otherRecord || otherCategory) {
       this.persist(null);
       return;
     }
@@ -115,14 +122,18 @@ export class EmbedBridgeService {
 
   /**
    * The topic a chat really has, as far as the frame knows: the one it was stored with (a resumed chat), or the one
-   * this page created it on. A chat opened from the recent list has none — its record is unknown here.
+   * this page created it on. A chat opened from the recent list has none — its record and category are unknown here.
    */
-  private topicOf(id: string): WidgetTopic {
+  private topicOf(id: string): Omit<StoredChat, 'id'> {
     if (this.stored?.id === id) {
-      return { refId: this.stored.refId, refType: this.stored.refType };
+      return { refId: this.stored.refId, refType: this.stored.refType, category: this.stored.category };
     }
     const created = this.store.topicOf(id);
-    return { refId: created?.referenceId ?? null, refType: created?.referenceType ?? null };
+    return {
+      refId: created?.referenceId ?? null,
+      refType: created?.referenceType ?? null,
+      category: created?.category ?? null,
+    };
   }
 
   private receive(event: MessageEvent): void {
@@ -154,7 +165,12 @@ export class EmbedBridgeService {
   }
 
   private persist(chat: StoredChat | null): void {
-    if (chat?.id === this.stored?.id && chat?.refId === this.stored?.refId && chat?.refType === this.stored?.refType) {
+    if (
+      chat?.id === this.stored?.id &&
+      chat?.refId === this.stored?.refId &&
+      chat?.refType === this.stored?.refType &&
+      chat?.category === this.stored?.category
+    ) {
       return;
     }
     this.stored = chat;
@@ -213,7 +229,7 @@ function readStoredChat(): StoredChat | null {
     const raw = sessionStorage.getItem(CHAT_STORAGE_KEY);
     const parsed = raw ? (JSON.parse(raw) as Partial<StoredChat>) : null;
     return typeof parsed?.id === 'string' && parsed.id
-      ? { id: parsed.id, refId: parsed.refId ?? null, refType: parsed.refType ?? null }
+      ? { id: parsed.id, refId: parsed.refId ?? null, refType: parsed.refType ?? null, category: parsed.category ?? null }
       : null;
   } catch {
     return null;

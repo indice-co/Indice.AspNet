@@ -1,6 +1,9 @@
 using System.Net;
 using System.Text;
 using Indice.Features.Agents.Core.Tools;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace Indice.Features.Agents.Core.Tests;
@@ -111,6 +114,47 @@ public class WeatherToolTests
 
     private static WeatherTool Create(StubService service) =>
         new(service, Options.Create(new WeatherToolOptions { ApiKey = "test-key" }));
+
+    [Fact]
+    public void ConfiguredApiKey_TurnsTheToolOn() {
+        using var provider = AgentsCore(apiKey: "config-key");
+
+        Assert.Equal([WeatherTool.Name], KnowledgeToolNames(provider));
+        Assert.Equal("config-key", provider.GetRequiredService<IOptions<WeatherToolOptions>>().Value.ApiKey);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void MissingApiKey_LeavesTheToolOff(string? apiKey) {
+        using var provider = AgentsCore(apiKey);
+
+        Assert.Empty(KnowledgeToolNames(provider));
+    }
+
+    [Fact]
+    public void ExplicitRegistration_AlongsideTheConfiguredKey_AddsTheToolOnceAndAppliesTheSettings() {
+        using var provider = AgentsCore(apiKey: "config-key", services => services.AddWeatherTool(options => options.Endpoint = "https://weather.test/v1/"));
+
+        Assert.Equal([WeatherTool.Name], KnowledgeToolNames(provider));
+        var options = provider.GetRequiredService<IOptions<WeatherToolOptions>>().Value;
+        Assert.Equal("config-key", options.ApiKey);
+        Assert.Equal("https://weather.test/v1/", options.Endpoint);
+    }
+
+    private static ServiceProvider AgentsCore(string? apiKey, Action<IServiceCollection>? configure = null) {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [$"{WeatherToolOptions.ConfigurationSection}:ApiKey"] = apiKey })
+            .Build();
+        var services = new ServiceCollection().AddSingleton<IConfiguration>(configuration);
+        services.AddAgentsCore(configuration);
+        configure?.Invoke(services);
+        return services.BuildServiceProvider();
+    }
+
+    private static string[] KnowledgeToolNames(IServiceProvider provider) =>
+        [.. provider.GetKeyedServices<AITool>(AgentsConstants.AgentNames.Knowledge).Select(tool => tool.Name)];
 
     /// <summary>Stands in for the weather service: answers every request the same way and keeps what was asked.</summary>
     private sealed class StubService(HttpStatusCode status, string body) : HttpMessageHandler, IHttpClientFactory

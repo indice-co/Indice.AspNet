@@ -683,14 +683,17 @@ public partial class ExtendedUserManager<TUser> : UserManager<TUser> where TUser
     /// <param name="cancellationToken">The <see cref="CancellationToken"/> used to propagate notifications that the operation should be canceled.</param>
     /// <returns>The <see cref="Task"/> that represents the asynchronous operation, containing the <see cref="IdentityResult"/> of the creation operation.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="user"/> or <paramref name="device"/> parameters are null.</exception>
-    public async Task<IdentityResult> UpdateDeviceAsync(TUser? user, UserDevice? device, CancellationToken cancellationToken = default) {
+    public Task<IdentityResult> UpdateDeviceAsync(TUser? user, UserDevice? device, CancellationToken cancellationToken = default) =>
+        UpdateDeviceAsync(user, device, DeviceUpdateReason.ExplicitUpdate, cancellationToken);
+
+    internal async Task<IdentityResult> UpdateDeviceAsync(TUser? user, UserDevice? device, DeviceUpdateReason reason, CancellationToken cancellationToken = default) {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(device);
         var deviceStore = GetDeviceStore();
         var result = await deviceStore!.UpdateDeviceAsync(user, device, cancellationToken);
         if (result.Succeeded) {
-            await _eventService.Publish(new DeviceUpdatedEvent(UserDeviceEventContext.InitializeFromUserDevice(device), UserEventContext.InitializeFromUser(user)));
+            await _eventService.Publish(new DeviceUpdatedEvent(UserDeviceEventContext.InitializeFromUserDevice(device), UserEventContext.InitializeFromUser(user)) { Reason = reason });
         }
         return result;
     }

@@ -210,7 +210,7 @@ Both `GET /api/activity-logs` and `GET /api/my/activity-logs` accept an optional
 
 ### Identity device events and client attribution
 
-`IdentityEventsActivityLogConverter` excludes all `DeviceUpdatedEvent` events for devices classified as `DeviceClientType.Browser`. Browser creation, deletion, and trust requests remain logged, as do updates to native devices or devices without a client type. Device persistence and platform event publication are unchanged; only new activity log entries are suppressed. Previously stored browser-update entries are not removed.
+`IdentityEventsActivityLogConverter` excludes browser `DeviceUpdatedEvent` events classified as routine last-sign-in refreshes or renewals of an already trusted browser session. Explicit updates, including trust activation and untrust, remain logged, as do browser creation, deletion, and trust requests and updates to native devices or devices without a client type. Updates without a reason default to an explicit update. Device persistence and platform event publication are unchanged; only new activity log entries for routine browser refreshes are suppressed. Previously stored entries are not removed.
 
 The default `RequestInfoEnricher` takes `ActionName` from the HTTP endpoint display name (or request path). An action such as `Challenge` therefore identifies the request that triggered the event, not the kind of device change.
 

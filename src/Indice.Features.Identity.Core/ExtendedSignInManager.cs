@@ -183,7 +183,7 @@ public IReadOnlySet<string> MfaImplicitLoginProviders { get; }
         var userDevice = !deviceId.IsEmpty ? user.Devices?.FirstOrDefault(x => x.DeviceId == deviceId.Value) : null;
         if (userDevice is not null) {
             userDevice.LastSignInDate = DateTimeOffset.UtcNow;
-            await ExtendedUserManager.UpdateDeviceAsync(user, userDevice);
+            await ExtendedUserManager.UpdateDeviceAsync(user, userDevice, DeviceUpdateReason.SignInRefresh);
         }
         if (RememberExpirationType == MfaExpirationType.Sliding && await IsTwoFactorClientRememberedAsync(user)) {
             await RememberTwoFactorClientAsync(user);
@@ -487,8 +487,11 @@ public IReadOnlySet<string> MfaImplicitLoginProviders { get; }
         if (PersistTrustedBrowsers && !string.IsNullOrWhiteSpace(deviceId.Value)) {
             var device = await ExtendedUserManager.GetDeviceByIdAsync(user, deviceId.Value);
             if (device is not null) {
+                var reason = device.IsTrusted && device.TrustActivationDate.HasValue
+                    ? DeviceUpdateReason.TrustedBrowserRefresh
+                    : DeviceUpdateReason.ExplicitUpdate;
                 device.RenewTrust(MfaRememberDurationInDays);
-                await ExtendedUserManager.UpdateDeviceAsync(user, device);
+                await ExtendedUserManager.UpdateDeviceAsync(user, device, reason);
             } else {
                 var userAgentHeader = Context.Request.Headers[HeaderNames.UserAgent];
                 device = UserDevice.FromUserAgent(userAgentHeader!, deviceId, user.Id, MfaRememberDurationInDays);

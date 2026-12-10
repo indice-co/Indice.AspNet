@@ -126,6 +126,17 @@ export class AuthGuestService {
     }
   }
 
+  /**
+   * Forget the credential the server just rejected — only if it is still the current one. A request sent with an old
+   * credential can fail after a newer guest was minted (a create retried anonymously), and must not drop the new one.
+   */
+  reject(authorization: string): void {
+    const session = this.state();
+    if (session && authorization && `${session.tokenType} ${session.accessToken}` === authorization) {
+      this.clear();
+    }
+  }
+
   /** Forget the credential. No-op when there is none, so `cleared$` sees no spurious event. */
   clear(): void {
     try {

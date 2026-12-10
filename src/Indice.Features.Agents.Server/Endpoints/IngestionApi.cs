@@ -50,6 +50,31 @@ internal static class IngestionApi
             .WithSummary("Clears the knowledge base.")
             .WithDescription("Clears all documents and their chunks from the knowledge base.");
 
+        group.MapGet("suggestions", IngestionHandlers.ListSuggestions)
+             .WithName(nameof(IngestionHandlers.ListSuggestions))
+             .WithSummary("Lists the curated conversation starters.")
+             .WithDescription("Lists the curated conversation starters, ordered by category (general ones first), order and creation. " +
+                              "`category` keeps the ones of that category path or nested under it, `language` the ones in that language.");
+
+        group.MapPost("suggestions", IngestionHandlers.CreateSuggestion)
+             .WithName(nameof(IngestionHandlers.CreateSuggestion))
+             .WithSummary("Adds a curated conversation starter.")
+             .WithDescription("Adds a conversation starter offered before the questions of the knowledge base: in the conversations grounded " +
+                              "on its category or an ancestor of it, or in every conversation (after the scoped ones) when it has no category; " +
+                              "in its language when the user's matches, or in every language when it has none.")
+             .WithExampleRequestBody(JsonNode.Parse("""
+                 {
+                   "text": "How do I reset my password?",
+                   "category": "Acme/Faq",
+                   "language": "en",
+                   "order": 0
+                 }
+                 """)!);
+
+        group.MapDelete("suggestions/{suggestionId:guid}", IngestionHandlers.DeleteSuggestion)
+             .WithName(nameof(IngestionHandlers.DeleteSuggestion))
+             .WithSummary("Removes a curated conversation starter.");
+
         return group;
     }
 }

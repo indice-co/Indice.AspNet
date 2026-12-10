@@ -15,7 +15,7 @@ import { filter } from 'rxjs';
 
 import { AuthGuestService } from '../auth/auth-guest.service';
 import { injectSignedIn } from '../auth/auth-state';
-import { assistantName, brandLogo } from '../models/brand';
+import { assistantName, brandLogo, hideAccount, hideSidebar } from '../models/brand';
 import { ConversationsStore } from '../services/conversations.store';
 import { AppSidebarComponent } from './app-sidebar.component';
 
@@ -27,6 +27,9 @@ const COLLAPSED_KEY = 'dex.rail.collapsed';
  * page. The rail frames every route, collapses to an icon strip from `md` up, and slides in as a
  * drawer below it. While nobody is signed in, a slim bar atop the main column — the message
  * centered, a Log in button at the right — invites the visitor to sign in.
+ *
+ * A theme can drop parts of it: `--hide-account: true` removes the account anchor, the guest bar and every sign-in
+ * button; `--hide-sidebar: true` removes the rail (and its drawer), leaving the top bar at every width.
  */
 @Component({
   selector: 'app-shell',
@@ -38,87 +41,97 @@ const COLLAPSED_KEY = 'dex.rail.collapsed';
   template: `
     <div class="flex h-screen bg-base-200">
       <!-- Desktop rail. Inert behind an open drawer, so "modal" is true and Tab can't reach it. -->
-      <div
-        class="hidden shrink-0 border-r border-base-300 transition-[width] duration-200 md:block"
-        [class.w-16]="collapsed()"
-        [class.w-72]="!collapsed()"
-        [class.lg:w-80]="!collapsed()"
-        [attr.inert]="drawerOpen() ? '' : null"
-      >
-        <app-sidebar
-          [sessions]="store.sessions()"
-          [activeId]="store.activeId()"
-          [loading]="store.loading()"
-          [error]="store.error()"
-          [collapsed]="collapsed()"
-          (select)="openConversation($event)"
-          (removed)="removeConversation($event)"
-          (create)="newChat()"
-          (toggle)="toggleCollapsed()"
-          (dismissError)="store.clearError()"
-        />
-      </div>
+      @if (!hideSidebar()) {
+        <div
+          class="hidden shrink-0 border-r border-base-300 transition-[width] duration-200 md:block"
+          [class.w-16]="collapsed()"
+          [class.w-72]="!collapsed()"
+          [class.lg:w-80]="!collapsed()"
+          [attr.inert]="drawerOpen() ? '' : null"
+        >
+          <app-sidebar
+            [sessions]="store.sessions()"
+            [activeId]="store.activeId()"
+            [loading]="store.loading()"
+            [error]="store.error()"
+            [collapsed]="collapsed()"
+            (select)="openConversation($event)"
+            (removed)="removeConversation($event)"
+            (create)="newChat()"
+            (toggle)="toggleCollapsed()"
+            (dismissError)="store.clearError()"
+          />
+        </div>
+      }
 
       <div class="flex min-w-0 flex-1 flex-col" [attr.inert]="drawerOpen() ? '' : null">
-        <!-- Mobile bar: the rail is off-canvas below md, so the burger is the only way in. -->
+        <!-- Mobile bar: the rail is off-canvas below md, so the burger is the only way in. Without the rail, the bar
+             is the brand and new chat at every width. -->
         <header
-          class="flex h-14 shrink-0 items-center gap-3 border-b border-base-300 bg-base-100 px-3
-                 md:hidden"
+          class="flex h-14 shrink-0 items-center gap-3 border-b border-base-300 bg-base-100 px-3"
+          [class.md:hidden]="!hideSidebar()"
         >
-          <button
-            #burger
-            type="button"
-            class="btn btn-ghost btn-sm btn-circle text-base-content/70"
-            (click)="drawerOpen.set(true)"
-            aria-label="Open conversations"
-            [attr.aria-expanded]="drawerOpen()"
-          >
-            <svg viewBox="0 0 24 24" fill="none" class="size-5" aria-hidden="true">
-              <path
-                d="M4 7h16M4 12h16M4 17h16"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-              />
-            </svg>
-          </button>
-
-          <a routerLink="/" class="flex min-w-0 items-center gap-2">
-            <img [src]="logo()" [alt]="assistantName" class="size-7 shrink-0 rounded-full" />
-            <span class="text-base font-semibold tracking-tight text-base-content">{{ assistantName }}</span>
-          </a>
-
-          @if (signedIn() !== false) {
+          @if (!hideSidebar()) {
             <button
+              #burger
               type="button"
-              class="btn btn-primary btn-sm btn-circle ml-auto shadow-sm"
-              (click)="newChat()"
-              aria-label="New chat"
+              class="btn btn-ghost btn-sm btn-circle text-base-content/70"
+              (click)="drawerOpen.set(true)"
+              aria-label="Open conversations"
+              [attr.aria-expanded]="drawerOpen()"
             >
-              <svg viewBox="0 0 24 24" fill="none" class="size-4" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" class="size-5" aria-hidden="true">
                 <path
-                  d="M12 5v14M5 12h14"
+                  d="M4 7h16M4 12h16M4 17h16"
                   stroke="currentColor"
                   stroke-width="2"
                   stroke-linecap="round"
                 />
               </svg>
             </button>
-          } @else {
-            <button
-              type="button"
-              class="btn btn-primary btn-sm ml-auto rounded-full shadow-sm"
-              (click)="signIn()"
-            >
-              Sign in
-            </button>
           }
+
+          <a routerLink="/" class="flex min-w-0 items-center gap-2">
+            <img [src]="logo()" [alt]="assistantName" class="size-7 shrink-0 rounded-full" />
+            <span class="text-base font-semibold tracking-tight text-base-content">{{ assistantName }}</span>
+          </a>
+
+          <div class="ml-auto flex shrink-0 items-center gap-2">
+            <!-- md and up, a guest has the bar below to sign in. -->
+            @if (signedIn() === false && !hideAccount()) {
+              <button
+                type="button"
+                class="btn btn-primary btn-sm rounded-full shadow-sm md:hidden"
+                (click)="signIn()"
+              >
+                Sign in
+              </button>
+            }
+            <!-- A guest starts over from the rail, unless there is none or no sign-in takes this spot. -->
+            @if (signedIn() !== false || hideAccount() || hideSidebar()) {
+              <button
+                type="button"
+                class="btn btn-primary btn-sm btn-circle shadow-sm"
+                (click)="newChat()"
+                aria-label="New chat"
+              >
+                <svg viewBox="0 0 24 24" fill="none" class="size-4" aria-hidden="true">
+                  <path
+                    d="M12 5v14M5 12h14"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </button>
+            }
+          </div>
         </header>
 
         <!-- Guest CTA: a slim bar atop the main column — the message centered, the Log in button at
              the right — only while nobody is signed in. Hidden (not rendered) until the OIDC user is
              known, so a signed-in user never sees it flash. -->
-        @if (signedIn() === false) {
+        @if (signedIn() === false && !hideAccount()) {
           <div
             class="hidden h-12 shrink-0 grid-cols-3 items-center border-b border-base-300
                    bg-base-100 px-4 sm:px-6 md:grid"
@@ -144,12 +157,13 @@ const COLLAPSED_KEY = 'dex.rail.collapsed';
       </div>
 
       <!-- Mobile drawer -->
-      @if (drawerOpen()) {
-        <div
-          class="fixed inset-0 z-40 bg-black/40 md:hidden"
-          (click)="closeDrawer()"
-          aria-hidden="true"
-        ></div>
+      @if (!hideSidebar()) {
+        @if (drawerOpen()) {
+          <div
+            class="fixed inset-0 z-40 bg-black/40 md:hidden"
+            (click)="closeDrawer()"
+            aria-hidden="true"
+          ></div>
       }
       <!--
         aria-modal is claimed only while the drawer is open — and only then is it true, because the
@@ -180,6 +194,7 @@ const COLLAPSED_KEY = 'dex.rail.collapsed';
           (navigated)="closeDrawer()"
         />
       </div>
+      }
     </div>
   `,
 })
@@ -188,6 +203,10 @@ export class ShellComponent {
   protected readonly logo = brandLogo;
   /** Display name of the assistant. */
   protected readonly assistantName = assistantName;
+  /** The theme's `--hide-account` switch. */
+  protected readonly hideAccount = hideAccount;
+  /** The theme's `--hide-sidebar` switch. */
+  protected readonly hideSidebar = hideSidebar;
 
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
@@ -203,8 +222,9 @@ export class ShellComponent {
   /** Whether the mobile off-canvas rail is showing. */
   protected readonly drawerOpen = signal(false);
 
-  private readonly drawer = viewChild.required<ElementRef<HTMLElement>>('drawer');
-  private readonly burger = viewChild.required<ElementRef<HTMLButtonElement>>('burger');
+  // Absent while the theme hides the rail.
+  private readonly drawer = viewChild<ElementRef<HTMLElement>>('drawer');
+  private readonly burger = viewChild<ElementRef<HTMLButtonElement>>('burger');
   /** Guards the restore so the first render doesn't yank focus to the burger. */
   private drawerWasOpen = false;
 
@@ -212,11 +232,14 @@ export class ShellComponent {
     // afterRender, not effect: the `inert` attribute must be off the drawer before we focus into
     // it — focusing inside a still-inert subtree is a no-op.
     afterRenderEffect(() => {
+      if (this.hideSidebar()) {
+        this.drawerOpen.set(false);
+      }
       const open = this.drawerOpen();
       if (open) {
-        this.drawer().nativeElement.focus();
+        this.drawer()?.nativeElement.focus();
       } else if (this.drawerWasOpen) {
-        this.burger().nativeElement.focus();
+        this.burger()?.nativeElement.focus();
       }
       this.drawerWasOpen = open;
     });

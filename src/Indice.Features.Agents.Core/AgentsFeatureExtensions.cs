@@ -34,7 +34,9 @@ namespace Microsoft.Extensions.DependencyInjection;
 public static class AgentsFeatureExtensions
 {
     /// <summary>
-    /// Registers Dex core services: <see cref="AgentsOptions"/> (bound from the <c>Dex</c> configuration section).
+    /// Registers Dex core services: <see cref="AgentsOptions"/> (bound from the <c>Dex</c> configuration section). Default tools,
+    /// such as the <see cref="WeatherTool"/>, are enabled as well unless the configuration they need (an API key, a secret, etc.)
+    /// is missing or empty.
     /// </summary>
     public static IServiceCollection AddAgentsCore(this IServiceCollection services, IConfiguration configuration, Action<AgentsOptions>? configureAction = null) {
         var optionsBuilder = services.AddOptions<AgentsOptions>().BindConfiguration("Dex");
@@ -95,6 +97,10 @@ public static class AgentsFeatureExtensions
         services.TryAddTransient<UserClaimsAIContextProvider>();
         services.TryAddSingleton<AgentIdentityAIContextProvider>();
         services.TryAddTransient<IConversationStore, ConversationStore>();
+        // Idempotent: a host that configures its own HybridCache (e.g. with a distributed cache as L2) keeps its configuration.
+        services.AddHybridCache();
+        services.TryAddSingleton<KnowledgeDiscoveryCache>();
+        services.TryAddTransient<IKnowledgeDiscoveryService, KnowledgeDiscoveryService>();
         services.TryAddScoped<PersistedCheckpointStore>();
         services.TryAddScoped(sp => CheckpointManager.CreateJson(sp.GetRequiredService<PersistedCheckpointStore>()));
         services.TryAddTransient<IUsageGuardService, UsageGuardService>();
@@ -109,6 +115,9 @@ public static class AgentsFeatureExtensions
         services.TryAddTransient<IntentRouterService>();
         services.TryAddScoped<AgentMessageLocalizer>();
         services.AddAgentsDefaultPipeline();
+        if (!string.IsNullOrWhiteSpace(configuration[$"{WeatherToolOptions.ConfigurationSection}:{nameof(WeatherToolOptions.ApiKey)}"])) {
+            services.AddWeatherTool();
+        }
         return services;
     }
 
@@ -170,7 +179,7 @@ public static class AgentsFeatureExtensions
 
                 var builder = new WorkflowBuilder(intent);
                 builder.AddSwitch(intent, sw => sw
-                    .AddCase<IntentOutput>(env => env!.Intent.Category == "purpose_of_agent", purposeResponder)
+                    .AddCase<IntentOutput>(env => env!.Intent.IsPurpose, purposeResponder)
                     .AddCase<IntentOutput>(env => env!.Intent.IsInScope && env.Intent.Tool is not null, skipRetrieval)
                     .AddCase<IntentOutput>(env => env!.Intent.IsInScope, rewrite)
                     .WithDefault(outOfScopeReply));
@@ -194,10 +203,10 @@ public static class AgentsFeatureExtensions
         services.AddRoutableAgent(
             new AgentInfo(
                 Name: AgentsConstants.AgentNames.Demo,
-                Description: "Its the demo agent that mainly acts as a placeholder and tests capabilities.",
+                Description: "A demo agent that tests new workflow interactions. Used only when the user explicitly asks for the demo agent.",
                 InputContentTypes: ["text/plain"],
                 OutputContentTypes: ["text/markdown"],
-                Capabilities: [new AgentCapability("Demo Agent", "Its the demo agent for testing new workflow interactions.")],
+                Capabilities: [new AgentCapability("Demo Agent", "Tests new workflow interactions. Only used if asked explicitly.")],
                 Domains: [],
                 Tags: ["Demo", "SCA"],
                 Links: [],
@@ -211,8 +220,11 @@ public static class AgentsFeatureExtensions
     /// <summary>
     /// Gives the <c>knowledge</c> agent the ready-made <see cref="WeatherTool"/> (<c>get_weather</c>, current weather of a
     /// city from WeatherAPI.com), with <see cref="AgentsConstants.ClientFunctions.ShowWeather"/> as the client function that
-    /// draws its result in the chat. Off unless called: the tool makes outbound calls to a public API and needs an API
-    /// key, read from <c>Dex:Weather:ApiKey</c> (see <see cref="WeatherToolOptions"/>). Without a key the host fails at startup.
+    /// draws its result in the chat. The tool makes outbound calls to a public API and needs an API key, read from
+    /// <c>Dex:Weather:ApiKey</c> (see <see cref="WeatherToolOptions"/>). <c>AddAgentsCore</c> calls this when that key is
+    /// configured, so setting the key (and restarting) turns the tool on without code changes. Call it yourself to change the
+    /// settings in code or to supply the key another way; without a key the host fails at startup. Calling it more than once
+    /// registers the tool once and applies every <paramref name="configureOptions"/>.
     /// </summary>
     /// <remarks>
     /// A tool reaches an agent through its registration: an <see cref="AITool"/> under the agent's name as service key.
@@ -223,12 +235,20 @@ public static class AgentsFeatureExtensions
     /// <param name="configureOptions">Changes the settings read from configuration.</param>
     /// <returns>The updated service collection.</returns>
     public static IServiceCollection AddWeatherTool(this IServiceCollection services, Action<WeatherToolOptions>? configureOptions = null) {
-        var optionsBuilder = services.AddOptions<WeatherToolOptions>().BindConfiguration("Dex:Weather");
+        var optionsBuilder = services.AddOptions<WeatherToolOptions>();
+        // A second registration would give the agent the tool twice, which the model rejects.
+        var registered = services.Any(descriptor => descriptor.ServiceType == typeof(WeatherTool));
+        if (!registered) {
+            optionsBuilder.BindConfiguration(WeatherToolOptions.ConfigurationSection)
+                          .Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey), "The weather tool needs a WeatherAPI.com API key: set 'Dex:Weather:ApiKey'.")
+                          .ValidateOnStart();
+        }
         if (configureOptions is not null) {
             optionsBuilder.Configure(configureOptions);
         }
-        optionsBuilder.Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey), "The weather tool needs a WeatherAPI.com API key: set 'Dex:Weather:ApiKey'.")
-                      .ValidateOnStart();
+        if (registered) {
+            return services;
+        }
         // The answer waits on this call, so it gives up early when the service does not respond.
         services.AddHttpClient(nameof(WeatherTool), (sp, client) => {
             client.BaseAddress = new Uri(sp.GetRequiredService<IOptions<WeatherToolOptions>>().Value.Endpoint.TrimEnd('/') + "/");

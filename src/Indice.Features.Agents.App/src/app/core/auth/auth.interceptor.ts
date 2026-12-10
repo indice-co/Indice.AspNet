@@ -13,7 +13,7 @@ import { AuthGuestService } from './auth-guest.service';
  * Replaces `@indice/ng-auth`'s `AuthHttpInterceptor`, which sets `Authorization` unconditionally (a
  * guest token could never get through) and redirects to sign-out on every 401 (a guest would be
  * bounced to the identity server's logout page). The signed-in 401 behaviour is kept verbatim; a
- * guest 401 just drops the dead guest credential.
+ * guest 401 just drops the dead guest credential (unless a newer one has replaced it meanwhile).
  *
  * The widget's `/embed` frame is guests only: it never sends the user token, which there belongs to a same-origin
  * full UI tab, not to the frame.
@@ -35,7 +35,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
           // Same as the package: a rejected user token means the session is gone — sign out cleanly.
           auth.removeUser().subscribe(() => auth.signoutRedirect());
         } else {
-          guest.clear();
+          guest.reject(header);
         }
       }
       return throwError(() => error);

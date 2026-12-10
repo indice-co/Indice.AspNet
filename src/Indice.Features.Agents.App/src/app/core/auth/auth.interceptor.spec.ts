@@ -80,6 +80,17 @@ describe('authInterceptor', () => {
     expect(auth.signoutRedirect).not.toHaveBeenCalled();
   });
 
+  it('a late 401 for a dead guest keeps the guest minted since', () => {
+    guest.capture({ accessToken: 'dead', expiresIn: 3600 });
+    http.get('/api/x').subscribe({ error: () => undefined });
+    const late = backend.expectOne('/api/x');
+
+    guest.capture({ accessToken: 'fresh', expiresIn: 3600 });
+    late.flush('', { status: 401, statusText: 'Unauthorized' });
+
+    expect(guest.session()?.accessToken).toBe('fresh');
+  });
+
   it('a 401 while signed in signs the user out (package behaviour kept)', () => {
     auth.userHeader = 'Bearer user';
 

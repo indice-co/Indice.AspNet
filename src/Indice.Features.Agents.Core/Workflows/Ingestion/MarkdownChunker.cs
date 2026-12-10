@@ -82,7 +82,6 @@ public static class MarkdownChunker
                 ContentHash = Sha256Hex(content),
                 HeadingPath = headingPath,
                 Title = title,
-                Category = null,
                 TokenCount = EstimateTokens(content),
             });
         }

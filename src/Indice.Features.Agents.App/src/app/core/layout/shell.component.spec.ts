@@ -243,3 +243,76 @@ describe('ShellComponent (guest)', () => {
     expect(account.textContent).not.toContain('Sign up');
   });
 });
+
+/** Sets the theme's switches on <html> and touches `data-theme`, as a theme change does, so brand.ts re-reads them. */
+async function setThemeSwitches(switches: Record<string, string | null>): Promise<void> {
+  const root = document.documentElement;
+  for (const [name, value] of Object.entries(switches)) {
+    if (value === null) {
+      root.style.removeProperty(name);
+    } else {
+      root.style.setProperty(name, value);
+    }
+  }
+  root.setAttribute('data-theme', root.getAttribute('data-theme') || 'dex');
+  await Promise.resolve();
+}
+
+describe('ShellComponent (theme switches)', () => {
+  async function createGuestShell(): Promise<HTMLElement> {
+    const guestAuth = {
+      user$: of(null),
+      getCurrentUser: () => null,
+      getAuthorizationHeaderValue: () => '',
+      getDisplayName: () => '',
+      getEmail: () => undefined,
+      getSubjectId: () => undefined,
+      signinRedirect: () => undefined,
+      signoutRedirect: () => undefined,
+    } as unknown as AuthService;
+    await TestBed.configureTestingModule({
+      imports: [ShellComponent],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([]),
+        { provide: AuthService, useValue: guestAuth },
+        { provide: AUTH_SETTINGS, useValue: { authority: 'https://my.indice.gr' } },
+        { provide: DexApiService, useValue: { list: () => of({ count: 0, items: [] }), delete: () => of(void 0) } },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ShellComponent);
+    await fixture.whenStable();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  beforeEach(() => {
+    localStorage.removeItem('dex.rail.collapsed');
+    sessionStorage.removeItem('dex.guest.session');
+  });
+
+  afterEach(() => setThemeSwitches({ '--hide-account': null, '--hide-sidebar': null }));
+
+  it('--hide-account drops the account anchor, the guest bar and every sign-in button', async () => {
+    await setThemeSwitches({ '--hide-account': 'true' });
+    const el = await createGuestShell();
+
+    expect(el.querySelectorAll('app-sidebar').length).withContext('the rail stays').toBe(2);
+    expect(el.querySelector('app-sidebar-account')).toBeNull();
+    expect(el.textContent).not.toContain("You're chatting as a guest");
+    expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Sign in')).toBeFalse();
+    expect(el.querySelector('header button[aria-label="New chat"]')).withContext('takes the sign-in spot').toBeTruthy();
+  });
+
+  it('--hide-sidebar drops the rail, its drawer and the burger, and keeps the top bar at every width', async () => {
+    await setThemeSwitches({ '--hide-sidebar': 'true' });
+    const el = await createGuestShell();
+
+    expect(el.querySelector('app-sidebar')).toBeNull();
+    expect(el.querySelector('[role="dialog"]')).toBeNull();
+    expect(el.querySelector('button[aria-label="Open conversations"]')).toBeNull();
+    const header = el.querySelector('header')!;
+    expect(header.classList.contains('md:hidden')).toBeFalse();
+    expect(header.querySelector('button[aria-label="New chat"]')).toBeTruthy();
+    expect(el.textContent).withContext('the account is a separate switch').toContain("You're chatting as a guest");
+  });
+});

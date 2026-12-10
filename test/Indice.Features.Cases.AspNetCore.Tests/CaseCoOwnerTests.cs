@@ -18,6 +18,7 @@ using Indice.Features.Cases.Core.Services.CaseMessageService;
 using Indice.Features.Cases.Server;
 using Indice.Features.Cases.Server.Authorization;
 using Indice.Features.Cases.Server.Endpoints.Validators;
+using Indice.Features.Cases.Server.Integration;
 using Indice.Security;
 using Indice.Types;
 using Microsoft.AspNetCore.Authentication;
@@ -540,7 +541,10 @@ public class CaseCoOwnerTests : IAsyncDisposable
                 services.AddSingleton(Substitute.For<IJsonTranslationService>());
                 services.AddSingleton(Substitute.For<ICaseTemplateService>());
                 services.AddSingleton(Substitute.For<ICasePdfService>());
-                services.AddSingleton(Substitute.For<ICasesWorkflowManager>());
+                // the workflow gives the edit to the owner: a submitted case takes the files of the customer only then
+                var workflowManager = Substitute.For<ICasesWorkflowManager>();
+                workflowManager.GetActionsByCaseId(Arg.Any<Guid>()).Returns(new AvailableActions { EditBookmarks = [new AwaitEditBookmark { AllowOwner = true }] });
+                services.AddSingleton(workflowManager);
                 services.AddSingleton(Substitute.For<ICaseActionsService>());
                 services.AddSingleton(Substitute.For<ICaseApprovalService>());
                 services.AddSingleton(Substitute.For<ICaseDataInitializer>());

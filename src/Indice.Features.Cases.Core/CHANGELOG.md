@@ -6,6 +6,69 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added owner edit of a submitted case
+- A workflow decides when the owner of a case can edit it after it is submitted. The `Await Edit` activity
+  (`Indice.Features.Cases.Workflows`) has a new checkbox, "Allow Owner" (`AllowOwner`), off by default.
+- New endpoint in the My cases API, for the owner of the case and the co-owners with the `Contributor` permission or higher:
+  `POST /my/cases/{caseId}/edit` takes an `EditCaseRequest` (`data`) and answers `204 No Content`. It resumes the `Await Edit` as
+  the back-office edit does: the workflow saves the data and continues from the "Save" outcome. It answers `400 Bad Request` when the
+  workflow does not wait on an edit for the owner, or did not accept it.
+- The owner edits the fields of the owner's schema, the `frontend` one when the case type has a schema per side. Of the request only
+  the top-level properties that this schema names (in its `properties`) are taken, and one that the request leaves out is removed.
+  Every other top-level property of the case stays as it was, whatever the request sends for it: a field of the back-office, or one
+  that a workflow added. Declare the owner's fields in the `properties` of the schema: a schema that names none (for example one made
+  only of `allOf` or `$ref`) cannot tell the fields apart, and the request then replaces the whole data.
+- After the workflow accepts the edit, the latest data of the case is published (`PublicDataId = DataId`), so the owner reads back what
+  was saved.
+- `GET /my/cases/{caseId}/actions` now sets `HasEdit` when the workflow waits on an edit for the owner.
+- An edit with "Allow Owner" is for the owner only. The back-office gets `HasEdit` false from `GET /manage/cases/{caseId}/actions` and
+  `POST /manage/cases/{caseId}/edit` refuses it, also for an admin, so the "Role" of the activity is not used. Do not put a second
+  `Await Edit` next to it: the workflow cannot tell two edits of the same case apart.
+- **Breaking** for a customer portal that changes a submitted case:
+  - `PUT /my/cases/{caseId}` is for a draft only. For a submitted case it answers `400 Bad Request`: use the new edit endpoint.
+  - `POST /my/cases/{caseId}/attachments` answers `400 Bad Request` for a submitted case, unless the workflow waits on an edit for the
+    owner. A customer that sends a file on a submitted case (for example an answer in the timeline) needs an `Await Edit` with
+    "Allow Owner" at that point of the workflow. A draft takes files as before.
+  - The services are not changed: `IMyCaseService.UpdateData` and `IMyCaseMessageService.Send` have no such check.
+- **Fixed** the author of an edit. `Await Edit` saved the new data version, and its comment, under the name of whoever acted on the
+  case before the edit. It now saves them under the name of the one who edits. This also changes the back-office edits.
+- **Fixed** the author of a triggered action, in the same way. `Await Action` saved its comment ("Action ... executed successfully")
+  under the name of whoever acted on the case before. It now saves it under the name of the one who triggers the action. This also
+  changes the back-office triggers. A workflow that sets `RunAsSystemUser` keeps the system user as the author, for both.
+- Otherwise nothing changes for the back-office on an `Await Edit` without the setting, and a workflow instance that was already waiting before
+  the upgrade keeps its edit for the back-office. The setting applies from the next time the activity is reached.
+- The workflow host returns the setting with each edit bookmark (`allowOwner`). When the cases server and the workflow host are deployed
+  separately, upgrade both: a workflow host of an older version gives the owner no edit. `Integration/WorkflowHttpClient.cs` of the
+  server needs to be regenerated; until then a partial in `WorkflowHttpServiceClient.Extensions.cs` stands in for the property.
+- The `my` OpenAPI document has one new operation, with the `MyWorkflowInvoker` tag. Regenerate the client of a customer portal to use it.
+
+### Added owner-triggered workflow actions
+- A workflow decides which of its custom actions the owner of a case can trigger. The `Await Action` activity
+  (`Indice.Features.Cases.Workflows`) has a new checkbox, "Allow Owner" (`AllowOwner`), off by default.
+- An action with "Allow Owner" is for the owner only. The back-office does not get it from `GET /manage/cases/{caseId}/actions` and
+  `POST /manage/cases/{caseId}/trigger-action` refuses it, also for an admin, so the "Role" of the activity is not used. A case that
+  waits only on such an action moves when the customer acts: to let the back-office move it too, put a second `Await Action`, or a
+  timer, next to it in the workflow.
+- Two new endpoints in the My cases API. Both are for the owner of the case and the co-owners with the `Contributor` permission or higher:
+  - `GET /my/cases/{caseId}/actions` returns the actions that the workflow is waiting on and allows the owner to trigger. The response
+    is a `CaseActions`, the same type that the back-office gets: the actions are in `CustomActions`, which is empty when there is none,
+    also for a draft case. `HasAssignment`, `HasUnassignment` and `HasApproval` are always `false` for now.
+  - `POST /my/cases/{caseId}/trigger-action` takes an `ActionRequest` (`id`, optional `value`) and answers `204 No Content`. It answers
+    `400 Bad Request` when the action is not waiting, is not allowed to the owner, or the workflow did not accept it.
+- After the workflow accepts an action that the owner triggered, the latest data of the case is published (`PublicDataId = DataId`), so
+  the owner reads back what was sent. This also publishes a version that the back-office saved privately, if it is the latest one.
+- "Resubmit a returned case" needs no endpoint of its own: add an `Await Action` with "Allow Owner" at the checkpoint where the case
+  waits for the customer's corrections. For the corrections themselves the workflow gives the customer an `Await Edit` with
+  "Allow Owner" (see above): the customer edits the data (`POST /my/cases/{caseId}/edit`) and triggers the action.
+- Nothing changes for the existing workflows, and for the back-office on actions without the setting. A workflow definition without
+  the setting, and a workflow instance that was already waiting before the upgrade, give the owner no actions. The setting applies from
+  the next time the activity is reached.
+- The workflow host returns the setting with each custom action (`allowOwner`). When the cases server and the workflow host are deployed
+  separately, upgrade both: a workflow host of an older version gives the owner no actions.
+- The `my` OpenAPI document has two new operations. Regenerate the client of a customer portal to use them. The list operation has the
+  `MyCases` tag. The trigger operation has a new tag, `MyWorkflowInvoker`, as the back-office one has `AdminWorkflowInvoker`: a client
+  that is generated with one class per tag gets a new class for it.
+
 ### Added attachment scan status and antivirus gating
 - Every case attachment has a scan status, `AttachmentScanStatus`: `Pending`, `Safe`, `Unsafe` or `ScanFailed`. It is stored with the time
   of the scan and a description from the scanner (the name of the threat, why the scan failed).

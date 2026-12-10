@@ -205,6 +205,10 @@ internal static class AdminCasesHandlers
 
         var assignedToId = @case!.AssignedToId;
         var caseIsAssigned = !string.IsNullOrWhiteSpace(assignedToId);
+        // The custom actions that the workflow gives to the owner of the case are not for the back-office, also for an admin.
+        var customActions = actions.CustomActions?.Where(x => x.AllowOwner != true).ToList();
+        // The same goes for the edit that the workflow gives to the owner of the case.
+        var editBookmarks = actions.EditBookmarks?.Where(x => x.AllowOwner != true).ToList();
 
         // If user is Admin, they can do everything except assign an already assigned case
         if (currentUser.IsAdmin() || currentUser.IsSystemClient()) {
@@ -212,8 +216,8 @@ internal static class AdminCasesHandlers
                 HasAssignment = (actions.AssignmentBookmarks?.Count > 0) && !caseIsAssigned,
                 HasApproval = actions.ApprovalBookmarks?.Count > 0,
                 HasUnassignment = caseIsAssigned,
-                HasEdit = actions.EditBookmarks?.Count > 0,
-                CustomActions = actions.CustomActions?.Select(x => x.CreateFromWorkflowAction()).ToList()!
+                HasEdit = editBookmarks?.Count > 0,
+                CustomActions = customActions?.Select(x => x.CreateFromWorkflowAction()).ToList()!
             });
         }
 
@@ -258,8 +262,8 @@ internal static class AdminCasesHandlers
         // For Edit Action:
         // 1. User must have the specified role
         // 2. Case must be assigned to them
-        if (actions.EditBookmarks is { Count: > 0 }) {
-            var authorizationResult = await authorizationService.AuthorizeAsync(currentUser, caseId, new CasesRolesRequirement([actions.EditBookmarks.FirstOrDefault()?.Role]));
+        if (editBookmarks is { Count: > 0 }) {
+            var authorizationResult = await authorizationService.AuthorizeAsync(currentUser, caseId, new CasesRolesRequirement([editBookmarks.FirstOrDefault()?.Role]));
             if (authorizationResult.Succeeded && isAssignedToCurrentUser) {
                 hasEdit = true;
             }
@@ -268,8 +272,8 @@ internal static class AdminCasesHandlers
 
         // For Custom Action:
         // User must have the specified role
-        if (actions.CustomActions is { Count: > 0 }) {
-            var authorizationResult = await authorizationService.AuthorizeAsync(currentUser, caseId, new CasesRolesRequirement([actions.CustomActions.FirstOrDefault()?.AllowedRole]));
+        if (customActions is { Count: > 0 }) {
+            var authorizationResult = await authorizationService.AuthorizeAsync(currentUser, caseId, new CasesRolesRequirement([customActions.FirstOrDefault()?.AllowedRole]));
             if (authorizationResult.Succeeded) {
                 hasCustom = true;
             }
@@ -279,7 +283,7 @@ internal static class AdminCasesHandlers
             HasApproval = hasApproval,
             HasAssignment = hasAssignment,
             HasEdit = hasEdit,
-            CustomActions = hasCustom ? actions.CustomActions!.Select(x => x.CreateFromWorkflowAction()).ToList() : []
+            CustomActions = hasCustom ? customActions!.Select(x => x.CreateFromWorkflowAction()).ToList() : []
         });
     }
 

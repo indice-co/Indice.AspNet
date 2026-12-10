@@ -66,6 +66,7 @@ public class MyCaseAttachmentTests
                 services.AddSingleton(Substitute.For<IJsonTranslationService>());
                 services.AddSingleton(Substitute.For<ICaseTemplateService>());
                 services.AddSingleton(Substitute.For<ICasePdfService>());
+                services.AddSingleton(Substitute.For<ICasesWorkflowManager>());
                 services.AddSingleton(new CaseSharedResourceService(Substitute.For<IStringLocalizerFactory>()));
                 services.AddTransient<IMyCaseService, MyCaseService>();
                 services.AddTransient<IAdminCaseService, AdminCaseService>();

@@ -52,6 +52,12 @@ export interface IDexApiService {
      */
     list(page: number | null | undefined, size: number | null | undefined, sort: string | null | undefined, search: string | null | undefined): Observable<ConversationListItemResultSet>;
     /**
+     * Get conversation starters for a new chat session.
+     * @param category (optional) The knowledge base category the conversation is to be grounded on.
+     * @return OK
+     */
+    suggestions(category: string | null | undefined): Observable<ChatSuggestions>;
+    /**
      * Create a chat session with the first question.
      * @return Created
      */
@@ -511,6 +517,82 @@ export class DexApiService implements IDexApiService {
             let result200: any = null;
             let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
             result200 = ConversationListItemResultSet.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = HttpValidationProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 401) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result401: any = null;
+            let resultData401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result401 = ProblemDetails.fromJS(resultData401);
+            return throwException("Unauthorized", status, _responseText, _headers, result401);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Get conversation starters for a new chat session.
+     * @param category (optional) The knowledge base category the conversation is to be grounded on.
+     * @return OK
+     */
+    suggestions(category: string | null | undefined): Observable<ChatSuggestions> {
+        let url_ = this.baseUrl + "/my/chats/suggestions?";
+        if (category !== undefined && category !== null)
+            url_ += "category=" + encodeURIComponent("" + category) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processSuggestions(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processSuggestions(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<ChatSuggestions>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<ChatSuggestions>;
+        }));
+    }
+
+    protected processSuggestions(response: HttpResponseBase): Observable<ChatSuggestions> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = ChatSuggestions.fromJS(resultData200);
             return _observableOf(result200);
             }));
         } else if (status === 400) {
@@ -1803,9 +1885,54 @@ export interface IChatRequest {
     topic?: ChatTopic | undefined;
 }
 
+export class ChatSuggestions implements IChatSuggestions {
+    prompts?: string[] | undefined;
+
+    constructor(data?: IChatSuggestions) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            if (Array.isArray(_data["prompts"])) {
+                this.prompts = [] as any;
+                for (let item of _data["prompts"])
+                    this.prompts!.push(item);
+            }
+        }
+    }
+
+    static fromJS(data: any): ChatSuggestions {
+        data = typeof data === 'object' ? data : {};
+        let result = new ChatSuggestions();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        if (Array.isArray(this.prompts)) {
+            data["prompts"] = [];
+            for (let item of this.prompts)
+                data["prompts"].push(item);
+        }
+        return data;
+    }
+}
+
+export interface IChatSuggestions {
+    prompts?: string[] | undefined;
+}
+
 export class ChatTopic implements IChatTopic {
     referenceId?: string | undefined;
     referenceType?: string | undefined;
+    category?: string | undefined;
 
     constructor(data?: IChatTopic) {
         if (data) {
@@ -1820,6 +1947,7 @@ export class ChatTopic implements IChatTopic {
         if (_data) {
             this.referenceId = _data["referenceId"];
             this.referenceType = _data["referenceType"];
+            this.category = _data["category"];
         }
     }
 
@@ -1834,6 +1962,7 @@ export class ChatTopic implements IChatTopic {
         data = typeof data === 'object' ? data : {};
         data["referenceId"] = this.referenceId;
         data["referenceType"] = this.referenceType;
+        data["category"] = this.category;
         return data;
     }
 }
@@ -1841,6 +1970,7 @@ export class ChatTopic implements IChatTopic {
 export interface IChatTopic {
     referenceId?: string | undefined;
     referenceType?: string | undefined;
+    category?: string | undefined;
 }
 
 export class Citation implements ICitation {

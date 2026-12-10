@@ -22,7 +22,7 @@ public class DbProfile
     /// <summary>Cached locale from the <c>locale</c> claim.</summary>
     public string? Locale { get; set; }
 
-    /// <summary>App preference: when set, the composer answers in this language (overrides <see cref="Locale"/>).</summary>
+    /// <summary>App preference: the answer language for messages whose language is unclear; the language the user writes in always wins.</summary>
     public string? PreferredLanguage { get; set; }
 
     /// <summary>App preference: desired answer style (e.g. <c>concise</c> / <c>detailed</c> / <c>formal</c>); feeds composer tone.</summary>

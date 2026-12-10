@@ -32,7 +32,8 @@ public class CaseReferenceResolverStep : Executor<OperationRequestPort.Operation
         state.Message.AdditionalProperties ??= new();
         state.Message.AdditionalProperties[nameof(OperationRequestPort.OperationResponse)] = operationResponse;
         await context.SetConversationStateAsync(state, cancellationToken: cancellationToken);
-        if (state.Message.AdditionalProperties.ContainsKey(nameof(ChatTopic))) {
+        // Only a topic with a reference grounds the case; one that merely scopes the knowledge base does not.
+        if (state.Message.TryGetAdditionalProperty<ChatTopic>(nameof(ChatTopic), out var topic) && !string.IsNullOrWhiteSpace(topic.ReferenceId)) {
             await context.SendMessageAsync(state.Message, cancellationToken);
             return;
         }

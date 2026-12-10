@@ -54,6 +54,7 @@ public sealed class HandlebarsCustomerDataCardRenderer : ICustomerDataCardRender
         _baseDirectory = templatesDirectory;
         // Lets templates walk the raw payload, e.g. {{raw.data.fullName}}.
         _handlebars.Configuration.UseJson();
+        _handlebars.RegisterHelper("formatDate", FormatDate);
     }
 
     /// <inheritdoc/>
@@ -140,6 +141,35 @@ public sealed class HandlebarsCustomerDataCardRenderer : ICustomerDataCardRender
                 break;
         }
     }
+
+    /// <summary>
+    /// <c>{{formatDate value "format"}}</c> — renders an ISO-8601 date using a .NET format string (default <c>dd/MM/yyyy</c>).
+    /// Values that cannot be parsed are rendered unchanged.
+    /// </summary>
+    private static object? FormatDate(Context context, Arguments arguments) {
+        if (arguments.Length == 0) {
+            return null;
+        }
+        var format = arguments.Length > 1 ? ToText(arguments[1]) : null;
+        if (string.IsNullOrWhiteSpace(format)) {
+            format = "dd/MM/yyyy";
+        }
+        return arguments[0] switch {
+            DateTime dateTime => dateTime.ToString(format, CultureInfo.InvariantCulture),
+            DateTimeOffset dateTimeOffset => dateTimeOffset.ToString(format, CultureInfo.InvariantCulture),
+            var value when ToText(value) is { } text => DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
+                ? parsed.ToString(format, CultureInfo.InvariantCulture)
+                : text,
+            _ => null
+        };
+    }
+
+    private static string? ToText(object? value) => value switch {
+        null => null,
+        JsonElement { ValueKind: JsonValueKind.String } element => element.GetString(),
+        JsonElement { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } => null,
+        _ => value.ToString()
+    };
 
     private static string Combine(string prefix, string segment) => string.IsNullOrEmpty(prefix) ? segment : $"{prefix} › {segment}";
 

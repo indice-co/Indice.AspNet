@@ -150,4 +150,27 @@ describe('ConversationsStore', () => {
     expect(store.activeId()).toBeNull();
     sessionStorage.removeItem('dex.guest.session');
   });
+
+  it('counts every new chat, even when none was open', () => {
+    const before = store.newChatGeneration();
+
+    store.startNew();
+    store.startNew();
+
+    expect(store.activeId()).toBeNull();
+    expect(store.newChatGeneration()).toBe(before + 2);
+  });
+
+  it('does not count a cleared guest as a new chat', () => {
+    const guest = TestBed.inject(AuthGuestService);
+    guest.capture({ accessToken: 'tok', expiresIn: 3600 });
+    store.select('c1');
+    const before = store.newChatGeneration();
+
+    guest.clear();
+
+    expect(store.activeId()).toBeNull();
+    expect(store.newChatGeneration()).withContext('a create in flight must not be reset').toBe(before);
+    sessionStorage.removeItem('dex.guest.session');
+  });
 });

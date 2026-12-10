@@ -8,8 +8,8 @@ using Microsoft.Extensions.Options;
 namespace Indice.Features.Agents.Core.Tools;
 
 /// <summary>
-/// The <c>get_weather</c> tool: a ready-made capability for the <c>knowledge</c> agent, turned on with
-/// <c>AddWeatherTool()</c>. It reads the current weather of a city from WeatherAPI.com (API key in
+/// The <c>get_weather</c> tool: a ready-made capability for the <c>knowledge</c> agent, turned on by configuring
+/// <c>Dex:Weather:ApiKey</c> (or with <c>AddWeatherTool()</c>). It reads the current weather of a city from WeatherAPI.com (API key in
 /// <see cref="WeatherToolOptions"/>) and its result is drawn in the chat by the
 /// <see cref="AgentsConstants.ClientFunctions.ShowWeather"/> client function.
 /// </summary>
@@ -130,6 +130,9 @@ public class WeatherTool(IHttpClientFactory httpClientFactory, IOptions<WeatherT
 /// <summary>Settings of the <see cref="WeatherTool"/>, bound from the <c>Dex:Weather</c> configuration section.</summary>
 public class WeatherToolOptions
 {
+    /// <summary>The configuration section the settings are bound from.</summary>
+    public const string ConfigurationSection = "Dex:Weather";
+
     /// <summary>The WeatherAPI.com API key. Required. The service's terms allow one application per key, so every deployment has its own.</summary>
     public string ApiKey { get; set; } = string.Empty;
 

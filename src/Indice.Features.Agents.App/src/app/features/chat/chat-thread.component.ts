@@ -29,7 +29,11 @@ import { isTextPart } from './parts/part-contracts';
             <span class="loading loading-ring loading-lg text-primary/60"></span>
           </div>
         } @else if (messages().length === 0 && !streaming()) {
-          <!-- Empty: the new-session hero (and centered composer) is rendered by the chat page. -->
+          <!-- Empty: the new-session hero (and centered composer) is rendered by the chat page — unless there is an error,
+               such as a deep-linked conversation that could not start. -->
+          @if (error()) {
+            <ng-container [ngTemplateOutlet]="errorAlert" />
+          }
         } @else {
           <div class="flex flex-col gap-6">
             @for (turn of turns(); track $index) {
@@ -171,16 +175,23 @@ import { isTextPart } from './parts/part-contracts';
             }
 
             @if (error()) {
-              <div role="alert" class="alert alert-error border-0 text-sm shadow-sm">
-                <svg viewBox="0 0 24 24" fill="none" class="size-5 shrink-0" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" />
-                  <path d="M12 8v5M12 16h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-                </svg>
-                <span>{{ error() }}</span>
-              </div>
+              <ng-container [ngTemplateOutlet]="errorAlert" />
             }
           </div>
         }
+
+        <ng-template #errorAlert>
+          <div role="alert" class="alert alert-error border-0 text-sm shadow-sm">
+            <svg viewBox="0 0 24 24" fill="none" class="size-5 shrink-0" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" />
+              <path d="M12 8v5M12 16h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <span>{{ error() }}</span>
+            @if (retryable()) {
+              <button type="button" class="btn btn-sm" (click)="retry.emit()">Try again</button>
+            }
+          </div>
+        </ng-template>
 
         <div #anchor></div>
       </div>
@@ -198,6 +209,9 @@ export class ChatThreadComponent {
   readonly streamingMessage = input<ThreadMessage | null>(null);
   readonly step = input<string | null>(null);
   readonly error = input<string | null>(null);
+  /** Whether the error offers to try again (a deep-linked conversation that could not start). */
+  readonly retryable = input(false);
+  readonly retry = output<void>();
   readonly busy = input(false);
   readonly questionsTotal = input<number | null>(null);
 

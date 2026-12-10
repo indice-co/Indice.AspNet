@@ -14,7 +14,7 @@ public class DbDocument
     /// <summary>Origin of the document (file path or URI).</summary>
     public string Source { get; set; } = string.Empty;
 
-    /// <summary>Optional category used as a retrieval filter.</summary>
+    /// <summary>Optional category path (e.g. <c>Acme/Faq</c>) placing the document in the knowledge base tree; scopes grounded conversations. See <see cref="CategoryPath"/>.</summary>
     public string? Category { get; set; }
 
     /// <summary>Optional ISO language code (e.g. <c>en</c>, <c>el</c>) used as a retrieval filter.</summary>

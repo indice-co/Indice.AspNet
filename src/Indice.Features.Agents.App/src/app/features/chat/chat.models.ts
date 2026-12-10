@@ -40,10 +40,3 @@ export function responseToThreadMessage(response: DexChatResponse | null): Threa
   const message = response?.messages?.[0];
   return message ? toThreadMessage(message) : null;
 }
-
-/** Starter prompts shown on the empty conversation canvas. */
-export const EXAMPLE_PROMPTS: readonly string[] = [
-  'What can you help me with?',
-  'Summarise the onboarding process.',
-  'How do I reset my password?',
-];

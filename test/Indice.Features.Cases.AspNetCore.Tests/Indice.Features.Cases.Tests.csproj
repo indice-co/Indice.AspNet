@@ -27,7 +27,4 @@
     <ProjectReference Include="..\..\src\Indice.Features.Cases.Server\Indice.Features.Cases.Server.csproj" />
     <ProjectReference Include="..\..\src\Indice.Features.Cases.Workflows\Indice.Features.Cases.Workflows.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <PackageReference Update="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
-  </ItemGroup>
 </Project>

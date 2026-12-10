@@ -43,10 +43,12 @@
         [streamingMessage]="streamingMessage()"
         [step]="currentStep()"
         [error]="error()"
+        [retryable]="startupFailed() && !isStreaming()"
         [busy]="threadLoading()"
         [questionsTotal]="questionsTotal()"
         (pick)="send($event)"
         (likeChanged)="setLike($event)"
+        (retry)="retryStartup()"
       />
     </div>
     <app-chat-composer

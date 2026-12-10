@@ -127,7 +127,7 @@ An answer is more than text; each kind of content has its own presentation in th
 ### 🖥️ Chat UI & embeddable widget
 
 - **Chat application** — a ready chat UI: conversations, agent picker, citations and profile.
-- **Branding** — theme, logo, assistant name and language.
+- **Branding** — theme, logo, assistant name and language. A theme is plain CSS that can also name its assistant (`--assistant-name: "Ava";`), so one host serves each client theme as its own assistant, and trim the chrome: `--hide-account: true;` drops the account anchor, guest bar and sign-in buttons, `--hide-sidebar: true;` drops the conversation rail.
 - **Widget** — one script tag adds a chat launcher to any page.
 - **Page integration** — the page can style the widget, say which record it is about and name the visitor.
 - **Allowed sites** — only the sites you list can embed the widget.

@@ -11,7 +11,7 @@ import {
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 
-import { assistantName, brandLogo } from '../models/brand';
+import { assistantName, brandLogo, hideAccount } from '../models/brand';
 import { ConversationListItem } from '../services/dex-api.service';
 import { PoweredByComponent } from './powered-by.component';
 import { SidebarAccountComponent } from './sidebar-account.component';
@@ -274,16 +274,18 @@ const COLLAPSED_LIMIT = 8;
       </nav>
 
       <!-- Account anchor -->
-      <div class="shrink-0 border-t border-base-300 px-3 py-3">
-        @if (!embed()) {
-          <app-sidebar-account [collapsed]="collapsed()" (navigated)="navigated.emit()" />
-        }
-        @if (!collapsed()) {
-          <div [class.mt-3]="!embed()">
-            <app-powered-by />
-          </div>
-        }
-      </div>
+      @if (showAccount() || !collapsed()) {
+        <div class="shrink-0 border-t border-base-300 px-3 py-3">
+          @if (showAccount()) {
+            <app-sidebar-account [collapsed]="collapsed()" (navigated)="navigated.emit()" />
+          }
+          @if (!collapsed()) {
+            <div [class.mt-3]="showAccount()">
+              <app-powered-by />
+            </div>
+          }
+        </div>
+      }
     </aside>
 
     <!-- Deletion is server-side and irreversible, so it always goes through a confirmation. -->
@@ -323,6 +325,8 @@ export class AppSidebarComponent {
    * not a link (it would navigate the frame out of `/embed`).
    */
   readonly embed = input(false);
+  /** Whether the rail ends with the account anchor: not in the widget, nor when the theme sets `--hide-account`. */
+  protected readonly showAccount = computed(() => !this.embed() && !hideAccount());
   /** A list-level failure to surface above the conversations. */
   readonly error = input<string | null>(null);
 

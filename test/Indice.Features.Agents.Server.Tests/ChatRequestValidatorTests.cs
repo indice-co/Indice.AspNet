@@ -47,6 +47,27 @@ public class ChatRequestValidatorTests
     }
 
     [Fact]
+    public async Task Empty_Text_With_Topic_Category_Only_Fails() {
+        var request = new ChatRequest { Text = string.Empty, Topic = new ChatTopic { Category = "Acme/Faq" } };
+        var result = await _validator.TestValidateAsync(request, cancellationToken: TestContext.Current.CancellationToken);
+        result.ShouldHaveValidationErrorFor(x => x.Text);
+    }
+
+    [Fact]
+    public async Task Topic_Category_Within_Limit_Passes() {
+        var request = new ChatRequest { Text = "Hello", Topic = new ChatTopic { Category = new string('a', CategoryPath.MaxLength) } };
+        var result = await _validator.TestValidateAsync(request, cancellationToken: TestContext.Current.CancellationToken);
+        result.ShouldNotHaveAnyValidationErrors();
+    }
+
+    [Fact]
+    public async Task Topic_Category_Over_Limit_Fails() {
+        var request = new ChatRequest { Text = "Hello", Topic = new ChatTopic { Category = new string('a', CategoryPath.MaxLength + 1) } };
+        var result = await _validator.TestValidateAsync(request, cancellationToken: TestContext.Current.CancellationToken);
+        result.ShouldHaveValidationErrorFor("Topic.Category");
+    }
+
+    [Fact]
     public async Task More_Than_Five_Parts_Fails() {
         var request = new ChatRequest { Text = "Hello" };
         for (var i = 0; i < 5; i++) {

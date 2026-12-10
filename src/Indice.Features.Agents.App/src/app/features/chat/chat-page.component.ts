@@ -9,11 +9,12 @@ import { ChatStreamFrame, ChatStreamService } from '../../core/services/chat-str
 import { EmbedBridgeService } from '../../core/embed/embed-bridge.service';
 import { EMBED_MODE } from '../../core/embed/embed-mode';
 import { assistantName } from '../../core/models/brand';
+import { KNOWLEDGE_CATEGORY } from '../../core/models/knowledge-category';
 import { ConversationsStore } from '../../core/services/conversations.store';
 import { JsonPointerPatch } from '../../core/services/json-pointer-patch';
 import { ChatComposerComponent } from './chat-composer.component';
 import { ChatThreadComponent } from './chat-thread.component';
-import { EXAMPLE_PROMPTS, ThreadMessage, responseToThreadMessage, toThreadMessage } from './chat.models';
+import { ThreadMessage, responseToThreadMessage, toThreadMessage } from './chat.models';
 import { HITL_REQUEST_MEDIA_TYPE, hitlResponseParts, parseHitlRequest, textParts } from './parts/part-contracts';
 
 /**
@@ -45,7 +46,11 @@ export class ChatPageComponent {
   protected readonly messages = signal<ThreadMessage[]>([]);
   protected readonly threadLoading = signal(false);
 
-  protected readonly examplePrompts = EXAMPLE_PROMPTS;
+  /**
+   * Starter prompts shown on the empty conversation canvas, from the knowledge base the conversation is grounded on
+   * (GET /my/chats/suggestions); none when they cannot be loaded.
+   */
+  protected readonly examplePrompts = signal<string[]>([]);
   /** A brand-new, unsent chat — the hero and composer render centered, ChatGPT-style. Never while there is an error to show. */
   protected readonly isEmptySession = computed(
     () =>
@@ -90,6 +95,8 @@ export class ChatPageComponent {
    * about. Follow-up turns carry nothing: the conversation is already grounded.
    */
   private readonly externalReference = signal<ChatTopic | null>(readExternalReference());
+  /** The knowledge base category (`?category=...`) every conversation this page creates is grounded on — never spent. */
+  private readonly knowledgeCategory = inject(KNOWLEDGE_CATEGORY);
   /** The deep-linked conversation could not be started — the error offers to try again. */
   protected readonly startupFailed = signal(false);
   /**
@@ -148,6 +155,7 @@ export class ChatPageComponent {
       this.autostart();
     });
     this.loadAgents();
+    this.loadSuggestions();
     this.autostart();
   }
 
@@ -266,7 +274,7 @@ export class ChatPageComponent {
     const sessionId = this.store.activeId();
     const stream$ = sessionId
       ? this.streamSvc.streamMessage(sessionId, parts, agentName)
-      : this.streamSvc.streamCreate(parts, agentName, this.externalReference());
+      : this.streamSvc.streamCreate(parts, agentName, this.creationTopic());
     this.streamSub = stream$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (frame) => this.onFrame(frame),
       error: (err: unknown) => {
@@ -288,6 +296,19 @@ export class ChatPageComponent {
     });
   }
 
+  /** The topic a new conversation is created with: the deep-linked reference while it is not spent, and the knowledge category. */
+  private creationTopic(): ChatTopic | null {
+    const reference = this.externalReference();
+    if (!reference?.referenceId && !this.knowledgeCategory) {
+      return null;
+    }
+    return new ChatTopic({
+      referenceId: reference?.referenceId,
+      referenceType: reference?.referenceType,
+      category: this.knowledgeCategory ?? undefined,
+    });
+  }
+
   protected stop(): void {
     this.cancelStream();
     this.finalizeIfStreaming();
@@ -299,8 +320,8 @@ export class ChatPageComponent {
         if (!this.store.activeId() && frame.conversationId) {
           // Claim the id before publishing it, so the effect sees no change and skips the fetch.
           this.loadedId = frame.conversationId;
-          // The reference still set here is the one the creating request carried.
-          this.store.adopt(frame.conversationId, this.externalReference());
+          // The topic still built here is the one the creating request carried.
+          this.store.adopt(frame.conversationId, this.creationTopic());
           this.externalReference.set(null);
           // Drop the deep link from the address bar, so a reload does not ground (or autostart) a second conversation.
           void this.router.navigate([], {
@@ -417,6 +438,18 @@ export class ChatPageComponent {
         next: (agents) => this.agents.set(agents ?? []),
         // Non-fatal: without a modes list the picker stays hidden and requests carry no agentName.
         error: () => this.agents.set([]),
+      });
+  }
+
+  private loadSuggestions(): void {
+    // The server answers in the request's culture (the host's request localization middleware).
+    this.dex
+      .suggestions(this.knowledgeCategory)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (suggestions) => this.examplePrompts.set(suggestions?.prompts ?? []),
+        // Non-fatal: the canvas simply offers no starters.
+        error: () => this.examplePrompts.set([]),
       });
   }
 

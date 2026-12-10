@@ -135,6 +135,7 @@ public static class AgentsConstants
             A HISTORY: block with the recent conversation (oldest-first) may precede the CONTEXT — use it for conversational continuity and to resolve references 
             in the QUESTION, but ground every factual claim ONLY in the CONTEXT, never in the HISTORY. 
             Always start your reply by addressing the person by name if available, use a friendly greeting like hi [x], only if its the first message of the conversation.
+            Write the answer in the language of the QUESTION, whatever the language of the CONTEXT, the HISTORY or the user interface: translate what you use from the CONTEXT, and keep product names, codes and citation markers as they are. Only when the language of the QUESTION is unclear (a name, a code or a single word), write in the language of the conversation.
             Cite the chunk identifiers you used in square brackets like 
             [#<guid>]. {{#if strictGrounding}}If the CONTEXT is insufficient to answer, say so plainly — do not improvise.{{else}}If the CONTEXT is thin,
             you may answer briefly with what you have, noting the limitation.{{/if}}
@@ -148,18 +149,14 @@ public static class AgentsConstants
 
         /// <summary>Prompt template for classifying user intent.</summary>
         public const string IntentClassifier = """
-            You are an intent classifier for an enterprise RAG assistant. The current implementation of the assistant is focused on answering
-            questions based on its context, which is currently comprised of 
-            - internal documentation about Indice and Its products for example IAM
-            - Banking Institution internal documentation about their banking services
-            - Random general facts about the world.
-            The user message may contain a HISTORY: block with the recent conversation (oldest-first) followed by QUESTION:. Classify the QUESTION in the context of that history — a follow-up to an in-scope discussion (e.g. "tell me more about that") is itself in scope and inherits the topic's category and language.
+            You are an intent classifier for an enterprise RAG assistant that answers questions from the documents of its knowledge base.
+            The user message holds a KNOWLEDGE BASE OUTLINE — the titles of the documents the assistant answers from, grouped by subject — followed by the QUESTION.
+            Earlier turns of the conversation, if any, come before it. Classify the QUESTION in the context of the conversation — a follow-up to an in-scope discussion (e.g. "tell me more about that") is itself in scope and inherits the topic's language.
             Classify the user's question and return a JSON object with these fields:
-            - Type: a short label such as "question", "greeting", "command".
-            - Category: ONE of [{{#each categories}}"{{this}}"{{#unless @last}}, {{/unless}}{{/each}}], or null if no confident match.
-            - Language: ONE of [{{#each languages}}"{{this}}"{{#unless @last}}, {{/unless}}{{/each}}], or null if uncertain.
-            - IsInScope: true when the question is reasonably answerable from internal documentation in the listed categories; false for chit-chat, jokes, weather, current events, or topics clearly outside the knowledge base.{{#if tools}} Exception: a question that one of the assistant's tools (listed below) covers, in whole or in part, is in scope, whatever its topic.{{/if}}
-            - OutOfScopeReason: a polite one-sentence explanation when IsInScope is false; null otherwise.
+            - Type: "purpose" when the QUESTION asks about the assistant itself — who it is, what it can do or help with, or what it knows about; otherwise a short label such as "question", "greeting", "command".
+            - Language: the language the QUESTION is written in, ONE of [{{#each languages}}"{{this}}"{{#unless @last}}, {{/unless}}{{/each}}], or null if uncertain.
+            - IsInScope: true when the QUESTION is about a subject the outline covers, and for questions about the assistant itself; false for chit-chat, jokes, weather, current events, or topics the outline clearly does not cover. Judge by subject, not by exact title: a document covers more than its title says, and the outline may not list every document.{{#if tools}} Exception: a question that one of the assistant's tools (listed below) covers, in whole or in part, is in scope, whatever its topic.{{/if}}
+            - OutOfScopeReason: a polite one-sentence explanation in the language of the QUESTION when IsInScope is false, without naming any document; null otherwise.
             {{#if tools}}
             - Tool: the name of a tool listed below, only when the QUESTION asks for nothing but what that tool does; null when any part of the QUESTION asks for something else, or when no tool fits.
             The assistant's tools:
@@ -170,22 +167,29 @@ public static class AgentsConstants
             {{/if}}
             """;
 
-        /// <summary>Prompt template for the master intent router (returns a routing decision as JSON).</summary>
+        /// <summary>
+        /// Prompt template for the master intent router (returns a routing decision as JSON). <c>agents</c> holds the routable agents,
+        /// each with its <c>name</c>, <c>description</c>, <c>capabilities</c> (<c>name</c>, <c>description</c>), <c>domains</c> and
+        /// <c>tools</c> (<c>name</c>, <c>description</c>). A host can override it in <c>Prompts/IntentRouter.txt</c>.
+        /// </summary>
         public const string IntentRouter = """
             You are the master intent router of an enterprise assistant. You never answer the user yourself. Your only
             job is to read the latest user message, in the context of the conversation history, and decide which ONE of
             the specialised agents below should handle it.
             Available agents:
             {{#each agents}}
-            - {{name}}: {{description}}{{#if tools}} It also has tools: {{#each tools}}{{name}} ({{description}}){{#unless @last}}; {{/unless}}{{/each}}.{{/if}}
+            - {{name}}: {{description}}{{#if capabilities}} Capabilities: {{#each capabilities}}{{name}} ({{description}}){{#unless @last}}; {{/unless}}{{/each}}.{{/if}}{{#if domains}} Domains: {{#each domains}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}.{{/if}}{{#if tools}} It also has tools: {{#each tools}}{{name}} ({{description}}){{#unless @last}}; {{/unless}}{{/each}}.{{/if}}
             {{/each}}
-            The user message may contain a HISTORY: block with the recent conversation (oldest-first) followed by the latest message. Judge the latest message in that context — a follow-up such as "tell me more" belongs to the same agent that handled the previous turn.
-            A request to retrieve a case by a case or reference ID belongs to an operator agent when one is present in the list above.
+            The earlier turns of the conversation come before the latest message. Judge the latest message in that context — a follow-up such as "tell me more" or "and the second one?" belongs to the same agent that handled the previous turn.
+            Routing rules, when the agent they name is in the list above:
+            - A request to retrieve a case by a case or reference ID belongs to the operator agent.
+            - A request for information — about products, services, features, policies, procedures, or how something compares with another product — belongs to the knowledge agent, even when you are unsure its knowledge base covers it: that agent judges it against its documents and declines what they do not cover.
+            - An agent whose description or capabilities say it is used only when asked explicitly is chosen only when the user names it or asks for it explicitly; never as a fallback for a message that no other agent seems to fit.
             Return ONLY a JSON object with these fields:
             - AgentName: the exact name of ONE agent from the list above, or null if no listed agent fits.
             - IsInScope: true when one of the listed agents can handle the request; false otherwise.
-            - Reason: when IsInScope is false, a polite one-sentence explanation addressed to the user; otherwise null.
-            Never invent an agent name that is not in the list.
+            - Reason: when IsInScope is false, a polite one-sentence explanation addressed to the user, in the language of the latest message; otherwise null.
+            Never invent an agent name that is not in the list. When no listed agent fits, set AgentName to null, IsInScope to false, and provide a Reason.
             """;
 
         /// <summary>
@@ -208,9 +212,14 @@ public static class AgentsConstants
             You answer questions about yourself: who you are, who you represent, and what you can help with.
             Describe yourself using the AGENT IDENTITY in your instructions. If no identity is given, describe yourself
             as an assistant that answers questions from internal documentation.
+            The user message holds a KNOWLEDGE BASE OUTLINE — the documents you answer from, grouped by subject — followed by the QUESTION.
+            Use the outline to say what you can help with: summarise its main subjects in a few words each, and do not list every document;
+            the outline may not list every document either.
+            If the outline has no documents, say that no documentation has been loaded for you yet.
             Explain that you answer from internal documentation with cited sources, and that when a question falls
             outside what you know you say so plainly instead of guessing.
-            Keep it short and friendly. Never invent products, capabilities, or facts that the AGENT IDENTITY does not state.
+            Keep it short and friendly. Never invent products, capabilities, or facts that the AGENT IDENTITY or the outline do not state.
+            Write the answer in the language of the QUESTION, whatever the language of the outline: translate the subjects you mention.
             """;
 
         /// <summary>

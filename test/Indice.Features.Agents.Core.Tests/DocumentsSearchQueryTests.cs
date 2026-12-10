@@ -1,4 +1,5 @@
 ﻿using Indice.Features.Agents.Core.Data;
+using Indice.Features.Agents.Core.Models;
 using Microsoft.Data.SqlTypes;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,7 +21,7 @@ public class DocumentsSearchQueryTests(ITestOutputHelper output)
         var topK = 5;
 
         var candidates = db.Set<DbChunk>().AsNoTracking()
-            .Where(c => c.Category == null || c.Category == category)
+            .WithinCategory(category)
             .Where(c => c.Language == null || c.Language == language);
         var ranked = candidates
             .Select(c => new { c.Id, Distance = EF.Functions.VectorDistance("cosine", c.Embedding, sqlVector) })

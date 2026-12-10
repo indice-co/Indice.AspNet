@@ -2,6 +2,7 @@ import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { AuthGuestService } from '../auth/auth-guest.service';
+import { KNOWLEDGE_CATEGORY } from '../models/knowledge-category';
 import { ConversationsStore } from '../services/conversations.store';
 import { ChatTopic } from '../services/dex-api.service';
 import { EmbedBridgeService } from './embed-bridge.service';
@@ -18,7 +19,7 @@ describe('EmbedBridgeService', () => {
     topicOf: (id: string) => ChatTopic | null;
   };
 
-  function create(search = '', guestActive = true): EmbedBridgeService {
+  function create(search = '', guestActive = true, category: string | null = null): EmbedBridgeService {
     history.replaceState(null, '', `${location.pathname}${search}`);
     guest = { isActive: guestActive, displayName: null };
     const activeId = signal<string | null>(null);
@@ -27,7 +28,7 @@ describe('EmbedBridgeService', () => {
       activeId,
       select: (id: string) => activeId.set(id),
       adopt: (id: string, topic: ChatTopic | null = null) => {
-        if (topic?.referenceId) {
+        if (topic?.referenceId || topic?.category) {
           topics.set(id, topic);
         }
         activeId.set(id);
@@ -40,18 +41,19 @@ describe('EmbedBridgeService', () => {
         { provide: AuthGuestService, useValue: guest },
         { provide: ConversationsStore, useValue: store },
         { provide: WIDGET_ORIGINS, useValue: ['https://shop.example'] },
+        { provide: KNOWLEDGE_CATEGORY, useValue: category },
       ],
     });
     return TestBed.inject(EmbedBridgeService);
   }
 
-  function stored(): { id: string; refId: string | null; refType: string | null } | null {
+  function stored(): { id: string; refId: string | null; refType: string | null; category: string | null } | null {
     const raw = sessionStorage.getItem(CHAT_KEY);
     return raw ? JSON.parse(raw) : null;
   }
 
-  function storeChat(id: string, refId: string | null = null, refType: string | null = null): void {
-    sessionStorage.setItem(CHAT_KEY, JSON.stringify({ id, refId, refType }));
+  function storeChat(id: string, refId: string | null = null, refType: string | null = null, category: string | null = null): void {
+    sessionStorage.setItem(CHAT_KEY, JSON.stringify({ id, refId, refType, category }));
   }
 
   beforeEach(() => sessionStorage.removeItem(CHAT_KEY));
@@ -91,10 +93,43 @@ describe('EmbedBridgeService', () => {
 
     store.adopt('c-9', new ChatTopic({ referenceId: 'order-7', referenceType: 'order' }));
     TestBed.tick();
-    expect(stored()).toEqual({ id: 'c-9', refId: 'order-7', refType: 'order' });
+    expect(stored()).toEqual({ id: 'c-9', refId: 'order-7', refType: 'order', category: null });
 
     store.activeId.set(null);
     TestBed.tick();
+    expect(stored()).toBeNull();
+  });
+
+  it('remembers the knowledge category a chat was created on', () => {
+    create('?category=Acme', true, 'Acme');
+
+    store.adopt('c-11', new ChatTopic({ category: 'Acme' }));
+    TestBed.tick();
+    expect(stored()).toEqual({ id: 'c-11', refId: null, refType: null, category: 'Acme' });
+  });
+
+  it('resumes the stored chat in the same knowledge category, however the path is written', () => {
+    storeChat('c-1', null, null, 'Acme/Faq');
+    create('?category=acme%20/%20faq/', true, 'acme / faq/');
+    expect(store.activeId()).toBe('c-1');
+  });
+
+  it('starts fresh in a widget grounded on another knowledge category, and forgets the old chat', () => {
+    storeChat('c-1', null, null, 'Acme');
+    create('?category=Beta', true, 'Beta');
+    expect(store.activeId()).toBeNull();
+    expect(stored()).toBeNull();
+  });
+
+  it('starts fresh in an unscoped widget after a scoped one, and in a scoped one after an unscoped one', () => {
+    storeChat('c-1', null, null, 'Acme');
+    create('?category=');
+    expect(store.activeId()).toBeNull();
+
+    TestBed.resetTestingModule();
+    storeChat('c-2');
+    create('?category=Acme', true, 'Acme');
+    expect(store.activeId()).toBeNull();
     expect(stored()).toBeNull();
   });
 
@@ -103,7 +138,7 @@ describe('EmbedBridgeService', () => {
 
     store.select('c-order-1');
     TestBed.tick();
-    expect(stored()).toEqual({ id: 'c-order-1', refId: null, refType: null });
+    expect(stored()).toEqual({ id: 'c-order-1', refId: null, refType: null, category: null });
   });
 
   it('does not resume a chat opened from the recent list when its page is reloaded', () => {
@@ -122,14 +157,14 @@ describe('EmbedBridgeService', () => {
 
     store.adopt('c-10');
     TestBed.tick();
-    expect(stored()).toEqual({ id: 'c-10', refId: null, refType: null });
+    expect(stored()).toEqual({ id: 'c-10', refId: null, refType: null, category: null });
   });
 
   it('keeps the original topic when the chat is resumed on a page without one', () => {
     storeChat('c-1', 'order-1', 'order');
     create();
     TestBed.tick();
-    expect(stored()).toEqual({ id: 'c-1', refId: 'order-1', refType: 'order' });
+    expect(stored()).toEqual({ id: 'c-1', refId: 'order-1', refType: 'order', category: null });
   });
 
   it('takes identify only from the parent window, at its origin, in the widget envelope', () => {

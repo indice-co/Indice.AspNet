@@ -19,10 +19,10 @@ public class Profile
     /// <summary>Cached locale (from the <c>locale</c> claim).</summary>
     public string? Locale { get; init; }
 
-    /// <summary>Preferred answer language; when set, the composer answers in this language.</summary>
+    /// <summary>Preferred answer language, for messages whose language is unclear; the language the user writes in always wins.</summary>
     public string? PreferredLanguage { get; init; }
 
-    /// <summary>Preferred answer categories; when set, the composer answers in these categories.</summary>
+    /// <summary>Preferred answer categories. Kept for future use: not used by the pipeline yet.</summary>
     public List<string> PreferredCategories { get; init; } = []; 
 
     /// <summary>Preferred answer style fed to the composer (e.g. <c>concise</c> / <c>detailed</c> / <c>formal</c>).</summary>

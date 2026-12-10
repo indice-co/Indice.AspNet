@@ -30,7 +30,8 @@ internal static class AdminWorkflowInvokerHandlers
         CaseSharedResourceService caseSharedResourceService
     ) {
         var bookmarks = await workflowManager.GetActionsByCaseId(caseId) as AvailableActions;
-        var approvalBookmark = bookmarks?.ApprovalBookmarks.FirstOrDefault();
+        // The approval that the workflow gives to the owner of the case is not for the back-office.
+        var approvalBookmark = bookmarks?.ApprovalBookmarks.FirstOrDefault(x => x.AllowOwner != true);
         if (approvalBookmark is null) {
             return TypedResults.Problem(detail: "There is no valid approval action for this case.");
         }

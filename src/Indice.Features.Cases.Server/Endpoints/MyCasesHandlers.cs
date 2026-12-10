@@ -170,8 +170,9 @@ internal static class MyCasesHandlers
     /// <param name="workflowManager"></param>
     public static async Task<Ok<CaseActions>> GetMyCaseActions(Guid caseId, ICasesWorkflowManager workflowManager) {
         var actions = await workflowManager.GetActionsByCaseId(caseId) as AvailableActions;
-        // The owner has the edit and the custom actions that the workflow gives to the owner: the assignment, approval, edit and actions of the back-office are not for the owner.
+        // The owner has the approval, the edit and the custom actions that the workflow gives to the owner: the assignment, approval, edit and actions of the back-office are not for the owner.
         return TypedResults.Ok(new CaseActions {
+            HasApproval = actions?.ApprovalBookmarks?.Any(x => x.AllowOwner == true) == true,
             HasEdit = actions?.EditBookmarks?.Any(x => x.AllowOwner == true) == true,
             CustomActions = actions?.CustomActions?.Where(x => x.AllowOwner == true).Select(x => x.CreateFromWorkflowAction()).ToList() ?? []
         });

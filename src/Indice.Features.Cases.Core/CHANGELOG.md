@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added owner approval of a case
+- A workflow decides when the owner of a case approves or rejects it. The `Await Approval` activity
+  (`Indice.Features.Cases.Workflows`) has a new checkbox, "Allow Owner" (`AllowOwner`), off by default.
+- New endpoint in the My cases API, for the owner of the case and the co-owners with the `Contributor` permission or higher:
+  `POST /my/cases/{caseId}/approve` takes an `ApprovalRequest` (`action`: `Approve` or `Reject`, optional `comment`) and answers
+  `204 No Content`. It resumes the `Await Approval` as the back-office approval does: the workflow records the approval and continues
+  from the "Approve" or "Reject" outcome. It answers `400 Bad Request` when the workflow does not wait on an approval for the owner,
+  or did not accept it.
+- The owner and every co-owner that can contribute decide. "Role" and "Block previous approver" of the activity are for the
+  back-office and are not used on an approval with "Allow Owner": the one that decided last can decide again.
+- The comment of the owner is shown to the customer only when "Send approval comment to customer" of the activity has the action
+  ticked, as for a back-office approval.
+- After the workflow accepts the approval, the latest data of the case is published (`PublicDataId = DataId`), as after an edit or
+  an action of the owner.
+- `GET /my/cases/{caseId}/actions` now sets `HasApproval` when the workflow waits on an approval for the owner.
+- An approval with "Allow Owner" is for the owner only. The back-office gets `HasApproval` false from
+  `GET /manage/cases/{caseId}/actions` and `POST /manage/cases/{caseId}/approve` refuses it, also for an admin. Do not put a second
+  `Await Approval` next to it: the workflow cannot tell two approvals of the same case apart.
+- Nothing else changes for the back-office on an `Await Approval` without the setting, and a workflow instance that was already
+  waiting before the upgrade keeps its approval for the back-office. The setting applies from the next time the activity is reached.
+- The workflow host returns the setting with each approval bookmark (`allowOwner`). When the cases server and the workflow host are
+  deployed separately, upgrade both: a workflow host of an older version gives the owner no approval.
+- The `my` OpenAPI document has one new operation, with the `MyWorkflowInvoker` tag. Regenerate the client of a customer portal to use it.
+
 ### Added owner edit of a submitted case
 - A workflow decides when the owner of a case can edit it after it is submitted. The `Await Edit` activity
   (`Indice.Features.Cases.Workflows`) has a new checkbox, "Allow Owner" (`AllowOwner`), off by default.
@@ -52,7 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Two new endpoints in the My cases API. Both are for the owner of the case and the co-owners with the `Contributor` permission or higher:
   - `GET /my/cases/{caseId}/actions` returns the actions that the workflow is waiting on and allows the owner to trigger. The response
     is a `CaseActions`, the same type that the back-office gets: the actions are in `CustomActions`, which is empty when there is none,
-    also for a draft case. `HasAssignment`, `HasUnassignment` and `HasApproval` are always `false` for now.
+    also for a draft case. `HasAssignment` and `HasUnassignment` are always `false`.
   - `POST /my/cases/{caseId}/trigger-action` takes an `ActionRequest` (`id`, optional `value`) and answers `204 No Content`. It answers
     `400 Bad Request` when the action is not waiting, is not allowed to the owner, or the workflow did not accept it.
 - After the workflow accepts an action that the owner triggered, the latest data of the case is published (`PublicDataId = DataId`), so

@@ -42,6 +42,30 @@ internal static class MyWorkflowInvokerHandlers
         return TypedResults.NoContent();
     }
 
+    /// <summary>Approve or reject a case, when the workflow gives the approval to the owner of the case.</summary>
+    /// <param name="caseId">The Id of the case.</param>
+    /// <param name="request">The approval request.</param>
+    /// <param name="user"></param>
+    /// <param name="casesOptions">CasesOptions settings</param>
+    /// <param name="workflowManager"></param>
+    /// <param name="adminCaseService"></param>
+    public static async Task<Results<NoContent, ProblemHttpResult>> SubmitMyCaseApproval(Guid caseId, ApprovalRequest request, ClaimsPrincipal user,
+        IOptions<CasesOptions> casesOptions, ICasesWorkflowManager workflowManager, IAdminCaseService adminCaseService) {
+        var actions = await workflowManager.GetActionsByCaseId(caseId) as AvailableActions;
+        // The owner and the co-owners that can contribute decide: the role and "Block previous approver" of the activity are for the back-office.
+        var allowed = actions?.ApprovalBookmarks?.Any(x => x.AllowOwner == true) == true;
+        if (!allowed) {
+            return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "The case cannot be approved or rejected at this point.");
+        }
+        var result = await workflowManager.InvokeApprovalAsync(user.UserToActor(casesOptions.Value), caseId, request);
+        if (!result.Success) {
+            return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "The approval could not be submitted.");
+        }
+        // The owner reads the public data: publish the latest version, so that the owner sees what was approved or rejected.
+        await adminCaseService.PublishData(caseId);
+        return TypedResults.NoContent();
+    }
+
     /// <summary>Edit the data of a submitted case, when the workflow gives the edit to the owner of the case.</summary>
     /// <param name="caseId">The Id of the case.</param>
     /// <param name="request">The edit request.</param>

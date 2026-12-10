@@ -10,7 +10,6 @@ namespace Indice.Features.Cases.Server.Integration;
 /// <summary>Implement <see cref="IWorkflowActions"/></summary>
 public partial record AvailableActions : IWorkflowActions {}
 
-
 internal static class WorkflowHttpServiceClientExtensions
 {
     /// <summary>Creates a http <see cref="Actor"/> model from the current user.</summary>

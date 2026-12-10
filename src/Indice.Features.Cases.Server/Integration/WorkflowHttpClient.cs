@@ -838,6 +838,9 @@ namespace Indice.Features.Cases.Server.Integration
         [System.Text.Json.Serialization.JsonPropertyName("publicActions")]
         public System.Collections.Generic.ICollection<string> PublicActions { get; set; }
 
+        /// <summary>Determines whether the approval is for the owner of the case, who approves or rejects through the My Cases API, and not for the back-office.</summary>
+        [System.Text.Json.Serialization.JsonPropertyName("allowOwner")]
+        public bool AllowOwner { get; set; }
     }
 
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.3.0.0 (NJsonSchema v11.2.0.0 (Newtonsoft.Json v13.0.0.0))")]

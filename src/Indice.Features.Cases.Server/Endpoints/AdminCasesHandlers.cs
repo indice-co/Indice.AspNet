@@ -209,12 +209,14 @@ internal static class AdminCasesHandlers
         var customActions = actions.CustomActions?.Where(x => x.AllowOwner != true).ToList();
         // The same goes for the edit that the workflow gives to the owner of the case.
         var editBookmarks = actions.EditBookmarks?.Where(x => x.AllowOwner != true).ToList();
+        // And for the approval that the workflow gives to the owner of the case.
+        var approvalBookmarks = actions.ApprovalBookmarks?.Where(x => x.AllowOwner != true).ToList();
 
         // If user is Admin, they can do everything except assign an already assigned case
         if (currentUser.IsAdmin() || currentUser.IsSystemClient()) {
             return TypedResults.Ok(new CaseActions {
                 HasAssignment = (actions.AssignmentBookmarks?.Count > 0) && !caseIsAssigned,
-                HasApproval = actions.ApprovalBookmarks?.Count > 0,
+                HasApproval = approvalBookmarks?.Count > 0,
                 HasUnassignment = caseIsAssigned,
                 HasEdit = editBookmarks?.Count > 0,
                 CustomActions = customActions?.Select(x => x.CreateFromWorkflowAction()).ToList()!
@@ -238,8 +240,8 @@ internal static class AdminCasesHandlers
         }
 
         // For Approval Action:
-        if (actions.ApprovalBookmarks is { Count: > 0 }) {
-            var authorizationResult = await authorizationService.AuthorizeAsync(currentUser, caseId, new CasesRolesRequirement([actions.ApprovalBookmarks.FirstOrDefault()?.Role]));
+        if (approvalBookmarks is { Count: > 0 }) {
+            var authorizationResult = await authorizationService.AuthorizeAsync(currentUser, caseId, new CasesRolesRequirement([approvalBookmarks.FirstOrDefault()?.Role]));
             // 1. User must have the specified role
             if (authorizationResult.Succeeded) {
                 hasApproval = true;
@@ -251,7 +253,7 @@ internal static class AdminCasesHandlers
             }
 
             // 3. If BlockPreviousApprover is set, they must not be the previous approver
-            if (actions.ApprovalBookmarks.First().BlockPreviousApprover) {
+            if (approvalBookmarks.First().BlockPreviousApprover) {
                 var lastApproval = await caseApprovalService.GetLastApproval(caseId);
                 if (currentUser.FindSubjectId() == lastApproval?.CreatedBy.Id) {
                     hasApproval = false;

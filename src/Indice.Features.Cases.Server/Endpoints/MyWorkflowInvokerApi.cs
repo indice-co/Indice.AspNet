@@ -43,6 +43,11 @@ internal static class MyWorkflowInvokerApi
             .WithParameterValidation<ActionRequest>()
             .RequireAuthorization(policy => policy.RequireCasesOwnershipAccess(ContactPermission.Contributor));
 
+        group.MapPost("cases/{caseId}/approve", MyWorkflowInvokerHandlers.SubmitMyCaseApproval)
+            .WithName(nameof(MyWorkflowInvokerHandlers.SubmitMyCaseApproval))
+            .WithSummary("Approve or reject a case, when the workflow gives the approval to the owner of the case. Publishes the latest data of the case.")
+            .RequireAuthorization(policy => policy.RequireCasesOwnershipAccess(ContactPermission.Contributor));
+
         group.MapPost("cases/{caseId}/edit", MyWorkflowInvokerHandlers.EditMyCase)
             .WithName(nameof(MyWorkflowInvokerHandlers.EditMyCase))
             .WithSummary("Edit the data of a submitted case, when the workflow gives the edit to the owner of the case. Publishes the latest data of the case.")

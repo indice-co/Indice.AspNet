@@ -103,6 +103,13 @@ public class AwaitActionActivity(ICasesManager casesManager) : BaseBlockingActiv
     )]
     public string? AllowedRole { get; set; } = string.Empty;
 
+    /// <summary>Determines whether this action is for the owner of the case, who triggers it through the My Cases API. The back-office does not see or trigger such an action.</summary>
+    [ActivityInput(
+        Label = "Allow Owner",
+        Hint = "Give this action to the owner of the case (and co-owners that can contribute), who trigger it through the My Cases API. The Back-office does not see or trigger it, so the Role is not used."
+    )]
+    public bool AllowOwner { get; set; }
+
     /// <summary>Determines whether the Back-Office UI will have an input element.</summary>
     [ActivityInput(
         Label = "Show Input to Back-Office UI",
@@ -122,13 +129,14 @@ public class AwaitActionActivity(ICasesManager casesManager) : BaseBlockingActiv
         Output = input?.Value ?? string.Empty;
         context.LogOutputProperty(this, nameof(Output), Output);
         
+        // The one who triggers the action is the actor from here on, so the comment is saved under that name.
+        context.SetVariable(CasesWorkflowConstants.WorkflowVariables.Actor.Current, input!.Actor);
         var comment = $"Action \"{ActionName}\" executed successfully";
         await CasesManager.Send(CaseId.Value, context.TryGetLastActor(), new Message {
             Comment = string.IsNullOrEmpty(input?.Value) ? $"{comment}." : $"{comment} with value \"{Output}\".",
             PrivateComment = true
         });
-        
-        context.SetVariable(CasesWorkflowConstants.WorkflowVariables.Actor.Current, input!.Actor);
+
         return Done(Output);
     }
 }

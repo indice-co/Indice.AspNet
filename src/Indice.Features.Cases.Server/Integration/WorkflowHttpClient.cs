@@ -862,6 +862,10 @@ namespace Indice.Features.Cases.Server.Integration
         [System.Text.Json.Serialization.JsonPropertyName("role")]
         public string Role { get; set; }
 
+        /// <summary>Determines whether the edit is for the owner of the case, who edits through the My Cases API, and not for the back-office.</summary>
+        [System.Text.Json.Serialization.JsonPropertyName("allowOwner")]
+        public bool AllowOwner { get; set; }
+
     }
 
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.3.0.0 (NJsonSchema v11.2.0.0 (Newtonsoft.Json v13.0.0.0))")]
@@ -897,6 +901,10 @@ namespace Indice.Features.Cases.Server.Integration
 
         [System.Text.Json.Serialization.JsonPropertyName("hasInput")]
         public bool? HasInput { get; set; }
+
+        /// <summary>Determines whether the owner of the case can trigger the action through the My Cases API.</summary>
+        [System.Text.Json.Serialization.JsonPropertyName("allowOwner")]
+        public bool? AllowOwner { get; set; }
 
     }
 

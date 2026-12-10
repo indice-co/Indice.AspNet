@@ -33,6 +33,13 @@ public class AwaitEditActivity(ICasesManager casesManager) : BaseBlockingActivit
     )]
     public string? AllowedRole { get; set; }
 
+    /// <summary>Determines whether this edit is for the owner of the case, who edits through the My Cases API. The back-office does not see or do such an edit.</summary>
+    [ActivityInput(
+        Label = "Allow Owner",
+        Hint = "Give this edit to the owner of the case (and co-owners that can contribute), who edit through the My Cases API. The Back-office does not see or do it, so the Role is not used. Do not put a second Await Edit next to it: the workflow cannot tell the two apart."
+    )]
+    public bool AllowOwner { get; set; }
+
     /// <summary>Case Data after Editing.</summary>
     [ActivityOutput]
     public object? Output { get; set; }
@@ -44,15 +51,16 @@ public class AwaitEditActivity(ICasesManager casesManager) : BaseBlockingActivit
             ?? throw new InvalidOperationException("Invalid input: expected InvokeEditRequest.");
 
         var caseData = editRequest!.Data;
+        // The one who edits is the actor from here on, so the data and the comment are saved under that name.
+        context.SetVariable(CasesWorkflowConstants.WorkflowVariables.Actor.Current, editRequest.Actor);
         await CasesManager.Send(CaseId.Value, context.TryGetLastActor(), new Message {
             Data = caseData,
             Comment = editRequest.Comment,
             PrivateComment = true
         });
-        
+
         Output = caseData;
         context.LogOutputProperty(this, "Output", caseData);
-        context.SetVariable(CasesWorkflowConstants.WorkflowVariables.Actor.Current, editRequest.Actor);
         return Outcome("Save", caseData);
     }
 }

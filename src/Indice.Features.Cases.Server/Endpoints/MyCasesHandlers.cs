@@ -2,13 +2,16 @@
 using System.Security.Claims;
 using Indice.Events;
 using Indice.Features.Cases.Core;
+using Indice.Features.Cases.Core.Data;
 using Indice.Features.Cases.Core.Events;
 using Indice.Features.Cases.Core.Models;
 using Indice.Features.Cases.Core.Models.Responses;
 using Indice.Features.Cases.Core.Services.Abstractions;
+using Indice.Features.Cases.Server.Integration;
 using Indice.Types;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Indice.Features.Cases.Server.Endpoints;
@@ -78,28 +81,42 @@ internal static class MyCasesHandlers
         IOptions<CasesOptions> casesOptions, IMyCaseService myCaseService) =>
         TypedResults.Ok(await myCaseService.CreateDraft(user.UserToActor(casesOptions.Value), request.CaseTypeCode, request.GroupId, request.Owner ?? user.UserToContactMeta(casesOptions.Value), request.Metadata, request.Channel, request.ReferenceNumber, request.RelationKey));
 
-    /// <summary>Add an attachment to an existing case regardless of its status and mode (draft or not).</summary>
+    /// <summary>Add an attachment to a draft case, or to a submitted case while the workflow gives the edit to the owner of the case.</summary>
     /// <param name="caseId">The Id of the case.</param>
     /// <param name="file">The file to attach.</param>
     /// <param name="user"></param>
     /// <param name="casesOptions">CasesOptions settings</param>
     /// <param name="myCaseMessageService"></param>
+    /// <param name="dbContext"></param>
+    /// <param name="workflowManager"></param>
     /// <returns></returns>
-    public static async Task<Results<Ok<CasesAttachmentLink>, BadRequest>> UploadCaseAttachment(Guid caseId, IFormFile file, ClaimsPrincipal user,
-        IOptions<CasesOptions> casesOptions, IMyCaseMessageService myCaseMessageService) {
+    public static async Task<Results<Ok<CasesAttachmentLink>, BadRequest, ProblemHttpResult>> UploadCaseAttachment(Guid caseId, IFormFile file, ClaimsPrincipal user,
+        IOptions<CasesOptions> casesOptions, IMyCaseMessageService myCaseMessageService, CasesDbContext dbContext, ICasesWorkflowManager workflowManager) {
+        var draft = await dbContext.Cases.Where(x => x.Id == caseId).Select(x => (bool?)x.Draft).FirstOrDefaultAsync();
+        if (draft == false) {
+            var actions = await workflowManager.GetActionsByCaseId(caseId) as AvailableActions;
+            if (actions?.EditBookmarks?.Any(x => x.AllowOwner == true) != true) {
+                return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "The case cannot be edited at this point.");
+            }
+        }
         var attachmentId = await myCaseMessageService.Send(caseId, user.UserToActor(casesOptions.Value), new Message { FileName = file.FileName, FileStreamAccessor = file.OpenReadStream });
         return attachmentId is null ? TypedResults.BadRequest() : TypedResults.Ok(new CasesAttachmentLink { Id = attachmentId.GetValueOrDefault() });
     }
 
-    /// <summary>Update the case with the business data as defined at the specific case type</summary>
+    /// <summary>Update a draft case with the business data as defined at the specific case type. A submitted case is edited through the workflow.</summary>
     /// <param name="caseId">The Id of the case.</param>
     /// <param name="request">The update request.</param>
     /// <param name="user"></param>
     /// <param name="casesOptions">CasesOptions settings</param>
     /// <param name="myCaseService"></param>
+    /// <param name="dbContext"></param>
     /// <returns></returns>
-    public static async Task<NoContent> UpdateCase(Guid caseId, UpdateCaseRequest request, ClaimsPrincipal user,
-        IOptions<CasesOptions> casesOptions, IMyCaseService myCaseService) {
+    public static async Task<Results<NoContent, ProblemHttpResult>> UpdateCase(Guid caseId, UpdateCaseRequest request, ClaimsPrincipal user,
+        IOptions<CasesOptions> casesOptions, IMyCaseService myCaseService, CasesDbContext dbContext) {
+        var draft = await dbContext.Cases.Where(x => x.Id == caseId).Select(x => (bool?)x.Draft).FirstOrDefaultAsync();
+        if (draft == false) {
+            return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "The case is submitted. Its data change through the edit that the workflow gives to the owner.");
+        }
         await myCaseService.UpdateData(user.UserToActor(casesOptions.Value), caseId, request.Data);
         return TypedResults.NoContent();
     }
@@ -147,6 +164,18 @@ internal static class MyCasesHandlers
     /// <param name="myCaseService"></param>
     public static async Task<Ok<ResultSet<CaseCoOwnerBase>>> GetMyCaseCoOwners(Guid caseId, IMyCaseService myCaseService) =>
         TypedResults.Ok(await myCaseService.GetCoOwners(caseId));
+
+    /// <summary>Get the workflow actions that the owner of the case can trigger at this point.</summary>
+    /// <param name="caseId">The Id of the case.</param>
+    /// <param name="workflowManager"></param>
+    public static async Task<Ok<CaseActions>> GetMyCaseActions(Guid caseId, ICasesWorkflowManager workflowManager) {
+        var actions = await workflowManager.GetActionsByCaseId(caseId) as AvailableActions;
+        // The owner has the edit and the custom actions that the workflow gives to the owner: the assignment, approval, edit and actions of the back-office are not for the owner.
+        return TypedResults.Ok(new CaseActions {
+            HasEdit = actions?.EditBookmarks?.Any(x => x.AllowOwner == true) == true,
+            CustomActions = actions?.CustomActions?.Where(x => x.AllowOwner == true).Select(x => x.CreateFromWorkflowAction()).ToList() ?? []
+        });
+    }
 
     /// <summary>
     /// Helper method to create a PDF from a case.

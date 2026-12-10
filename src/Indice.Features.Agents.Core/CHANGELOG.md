@@ -134,6 +134,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Languages longer than 16 characters are rejected with `LANGUAGE_TOO_LONG` before any embedding is generated (callers of
   `IngestionPipeline` that bypass the ingest endpoint's validation no longer fail on save after paying for the embeddings).
 
+### Changed the weather tool to turn on with its API key.
+- `AddAgentsCore` registers the `get_weather` tool of the knowledge agent when `Dex:Weather:ApiKey` is configured, so a host
+  turns it on (or off) from configuration and a restart, without code changes or a redeployment.
+- `AddWeatherTool` can still be called to change the settings in code; calling it as well, or more than once, registers the tool
+  once and applies every configuration action. Hosts that guarded the call on the key themselves can drop that code.
+- `WeatherToolOptions.ConfigurationSection` holds the section name (`Dex:Weather`).
+
 ### Removed
 - `Dex:Taxonomy:Categories` (`TaxonomyOptions.Categories`). The setting is ignored if left in configuration.
 - `Intent.Category`, `RetrievalFilters.Category` and `DocumentChunk.Category`: chunks no longer carry a category of their own,

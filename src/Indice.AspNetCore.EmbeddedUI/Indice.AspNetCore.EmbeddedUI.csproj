@@ -12,6 +12,6 @@
     <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="9.0.23" />
   </ItemGroup>
   <ItemGroup Condition=" '$(TargetFramework)' == 'net10.0' ">
-    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="10.0.16" />
   </ItemGroup>
 </Project>

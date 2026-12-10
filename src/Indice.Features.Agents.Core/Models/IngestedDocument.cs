@@ -11,7 +11,7 @@ public class IngestedDocument
     /// <summary>Stable identifier within the store — set to the uploaded file name.</summary>
     public string Source { get; init; } = string.Empty;
 
-    /// <summary>Document-level category — the first <c>#</c> heading in the file, or the form-data <c>category</c> when the file has none.</summary>
+    /// <summary>Document-level category — the form-data <c>category</c>, or the first <c>#</c> heading in the file when none is given.</summary>
     public string? Category { get; init; }
 
     /// <summary>ISO language code from the form-data <c>language</c> field.</summary>

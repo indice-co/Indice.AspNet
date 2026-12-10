@@ -11,14 +11,15 @@ import { RouterOutlet } from '@angular/router';
 
 import { AuthGuestService } from '../auth/auth-guest.service';
 import { AppSidebarComponent } from '../layout/app-sidebar.component';
-import { assistantName, brandLogo } from '../models/brand';
+import { assistantName, brandLogo, hideSidebar } from '../models/brand';
 import { ConversationsStore } from '../services/conversations.store';
 import { EmbedBridgeService } from './embed-bridge.service';
 
 /**
  * The chat widget's frame (`/embed`): the full UI's mobile layout — a bar with the burger, brand and new chat, and the
  * conversation rail as a drawer — plus a close button. Guests only, so there is no sign-in and no account. Closing asks
- * `widget.js` on the hosting page to collapse the panel; the frame itself stays alive.
+ * `widget.js` on the hosting page to collapse the panel; the frame itself stays alive. A theme with `--hide-sidebar: true`
+ * drops the burger and the drawer.
  */
 @Component({
   selector: 'app-embed-shell',
@@ -34,18 +35,20 @@ import { EmbedBridgeService } from './embed-bridge.service';
         class="flex h-14 shrink-0 items-center gap-3 border-b border-base-300 bg-base-100 px-3"
         [attr.inert]="drawerOpen() ? '' : null"
       >
-        <button
-          #burger
-          type="button"
-          class="btn btn-ghost btn-sm btn-circle text-base-content/70"
-          (click)="drawerOpen.set(true)"
-          aria-label="Open conversations"
-          [attr.aria-expanded]="drawerOpen()"
-        >
-          <svg viewBox="0 0 24 24" fill="none" class="size-5" aria-hidden="true">
-            <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-          </svg>
-        </button>
+        @if (!hideSidebar()) {
+          <button
+            #burger
+            type="button"
+            class="btn btn-ghost btn-sm btn-circle text-base-content/70"
+            (click)="drawerOpen.set(true)"
+            aria-label="Open conversations"
+            [attr.aria-expanded]="drawerOpen()"
+          >
+            <svg viewBox="0 0 24 24" fill="none" class="size-5" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+          </button>
+        }
 
         <span class="flex min-w-0 items-center gap-2">
           <img [src]="logo()" alt="" class="size-7 shrink-0 rounded-full" />
@@ -85,34 +88,36 @@ import { EmbedBridgeService } from './embed-bridge.service';
       </main>
 
       <!-- Conversations drawer: the full UI's rail, without the account anchor. -->
-      @if (drawerOpen()) {
-        <div class="fixed inset-0 z-40 bg-black/40" (click)="closeDrawer()" aria-hidden="true"></div>
+      @if (!hideSidebar()) {
+        @if (drawerOpen()) {
+          <div class="fixed inset-0 z-40 bg-black/40" (click)="closeDrawer()" aria-hidden="true"></div>
+        }
+        <div
+          #drawer
+          class="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] border-r border-base-300 shadow-xl
+                 transition-transform duration-200"
+          [class.-translate-x-full]="!drawerOpen()"
+          [attr.inert]="drawerOpen() ? null : ''"
+          [attr.aria-modal]="drawerOpen() ? 'true' : null"
+          tabindex="-1"
+          role="dialog"
+          aria-label="Conversations"
+        >
+          <app-sidebar
+            [sessions]="store.sessions()"
+            [activeId]="store.activeId()"
+            [loading]="store.loading()"
+            [error]="store.error()"
+            [collapsed]="false"
+            [embed]="true"
+            (select)="store.select($event)"
+            (removed)="store.remove($event)"
+            (create)="store.startNew()"
+            (dismissError)="store.clearError()"
+            (navigated)="closeDrawer()"
+          />
+        </div>
       }
-      <div
-        #drawer
-        class="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] border-r border-base-300 shadow-xl
-               transition-transform duration-200"
-        [class.-translate-x-full]="!drawerOpen()"
-        [attr.inert]="drawerOpen() ? null : ''"
-        [attr.aria-modal]="drawerOpen() ? 'true' : null"
-        tabindex="-1"
-        role="dialog"
-        aria-label="Conversations"
-      >
-        <app-sidebar
-          [sessions]="store.sessions()"
-          [activeId]="store.activeId()"
-          [loading]="store.loading()"
-          [error]="store.error()"
-          [collapsed]="false"
-          [embed]="true"
-          (select)="store.select($event)"
-          (removed)="store.remove($event)"
-          (create)="store.startNew()"
-          (dismissError)="store.clearError()"
-          (navigated)="closeDrawer()"
-        />
-      </div>
     </div>
   `,
 })
@@ -121,6 +126,8 @@ export class EmbedShellComponent {
   protected readonly logo = brandLogo;
   /** Display name of the assistant. */
   protected readonly assistantName = assistantName;
+  /** The theme's `--hide-sidebar` switch. */
+  protected readonly hideSidebar = hideSidebar;
 
   /** Constructed here, ahead of the chat page, so the previous page's chat is open before the page reads it. */
   protected readonly bridge = inject(EmbedBridgeService);
@@ -129,8 +136,9 @@ export class EmbedShellComponent {
   /** Whether the conversations drawer is showing. */
   protected readonly drawerOpen = signal(false);
 
-  private readonly drawer = viewChild.required<ElementRef<HTMLElement>>('drawer');
-  private readonly burger = viewChild.required<ElementRef<HTMLButtonElement>>('burger');
+  // Absent while the theme hides the rail.
+  private readonly drawer = viewChild<ElementRef<HTMLElement>>('drawer');
+  private readonly burger = viewChild<ElementRef<HTMLButtonElement>>('burger');
   /** Guards the restore so the first render doesn't yank focus to the burger. */
   private drawerWasOpen = false;
 
@@ -139,9 +147,9 @@ export class EmbedShellComponent {
     afterRenderEffect(() => {
       const open = this.drawerOpen();
       if (open) {
-        this.drawer().nativeElement.focus();
+        this.drawer()?.nativeElement.focus();
       } else if (this.drawerWasOpen) {
-        this.burger().nativeElement.focus();
+        this.burger()?.nativeElement.focus();
       }
       this.drawerWasOpen = open;
     });

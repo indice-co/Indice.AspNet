@@ -150,5 +150,7 @@ public class ChatTopicValidator : AbstractValidator<ChatTopic>
             .MaximumLength(100);
         RuleFor(x => x.ReferenceType)
             .MaximumLength(250);
+        RuleFor(x => x.Category)
+            .MaximumLength(CategoryPath.MaxLength);
     }
 }

@@ -63,13 +63,14 @@ public static class AgentsServerFeatureExtensions
     }
 
     /// <summary>
-    /// Registers the Ingestion feature, including the ingestion pipeline and documents service.
+    /// Registers the Ingestion feature, including the ingestion pipeline, the documents service and the prompt suggestions service.
     /// </summary>
     /// <param name="services"></param>
     /// <returns></returns>
     public static IServiceCollection AddIngestionFeature(this IServiceCollection services) {
         services.TryAddTransient<IIngestionPipeline, IngestionPipeline>();
         services.TryAddTransient<IDocumentsService, DocumentsService>();
+        services.TryAddTransient<IPromptSuggestionsService, PromptSuggestionsService>();
         return services;
     }
 

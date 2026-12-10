@@ -29,9 +29,6 @@ public class DbChunk
     /// <summary>SHA-256 of the chunk content; drives selective re-embedding.</summary>
     public string ContentHash { get; set; } = string.Empty;
 
-    /// <summary>Optional category used as a retrieval filter (denormalized from document).</summary>
-    public string? Category { get; set; }
-
     /// <summary>Optional ISO language code used as a retrieval filter (denormalized from document).</summary>
     public string? Language { get; set; }
 

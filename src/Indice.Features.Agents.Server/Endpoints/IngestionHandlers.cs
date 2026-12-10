@@ -3,6 +3,7 @@ using Indice.Extensions;
 using Indice.Features.Agents.Core.Models;
 using Indice.Features.Agents.Core.Services;
 using Indice.Features.Agents.Core.Workflows.Ingestion;
+using Indice.Types;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
@@ -60,6 +61,9 @@ internal static class IngestionHandlers
         if (request.ActualSourceFile is not null && request.ActualSourceFile.Length == 0) {
             errors.AddError(nameof(request.ActualSourceFile), "The actual source file was provided but is empty.");
         }
+        if (CategoryPath.Normalize(request.Category)?.Length > CategoryPath.MaxLength) {
+            errors.AddError(nameof(request.Category), $"The category must be at most {CategoryPath.MaxLength} characters.");
+        }
         if (!string.IsNullOrWhiteSpace(request.Language) && !IsValidCulture(request.Language)) {
             errors.AddError(nameof(request.Language), "Invalid or unsupported language.");
         }
@@ -88,4 +92,40 @@ internal static class IngestionHandlers
         await store.ClearAsync();
         return TypedResults.NoContent();
     }
+
+    /// <summary>Lists the curated conversation starters, optionally of a category path (and the ones nested under it) or a language.</summary>
+    public static async Task<Results<Ok<ResultSet<PromptSuggestion>>, ValidationProblem>> ListSuggestions([AsParameters] ListOptions options, string? category, string? language,
+        IPromptSuggestionsService suggestions, CancellationToken cancellationToken) {
+        if (CategoryPath.Normalize(category)?.Length > CategoryPath.MaxLength) {
+            return TypedResults.ValidationProblem(ValidationErrors.AddError(nameof(category), $"The category must be at most {CategoryPath.MaxLength} characters."));
+        }
+        return TypedResults.Ok(await suggestions.ListAsync(options, category, language, cancellationToken));
+    }
+
+    /// <summary>Adds a curated conversation starter.</summary>
+    public static async Task<Results<Ok<PromptSuggestion>, ValidationProblem>> CreateSuggestion([FromBody] PromptSuggestionCreateRequest request,
+        IPromptSuggestionsService suggestions, CancellationToken cancellationToken) {
+        var errors = ValidationErrors.Create();
+        var text = request.Text?.Trim();
+        if (string.IsNullOrEmpty(text)) {
+            errors.AddError(nameof(request.Text), "The text is required.");
+        } else if (text.Length > PromptSuggestion.TextMaxLength) {
+            errors.AddError(nameof(request.Text), $"The text must be at most {PromptSuggestion.TextMaxLength} characters.");
+        }
+        if (CategoryPath.Normalize(request.Category)?.Length > CategoryPath.MaxLength) {
+            errors.AddError(nameof(request.Category), $"The category must be at most {CategoryPath.MaxLength} characters.");
+        }
+        if (!string.IsNullOrWhiteSpace(request.Language) && (request.Language.Trim().Length > LanguageCode.MaxLength || !IsValidCulture(request.Language.Trim()))) {
+            errors.AddError(nameof(request.Language), "Invalid or unsupported language.");
+        }
+        if (errors.Count > 0) {
+            return TypedResults.ValidationProblem(errors);
+        }
+        var suggestion = await suggestions.CreateAsync(text!, request.Category, request.Language, request.Order ?? 0, cancellationToken);
+        return TypedResults.Ok(suggestion);
+    }
+
+    /// <summary>Removes a curated conversation starter.</summary>
+    public static async Task<Results<NoContent, NotFound>> DeleteSuggestion(Guid suggestionId, IPromptSuggestionsService suggestions, CancellationToken cancellationToken)
+        => await suggestions.DeleteAsync(suggestionId, cancellationToken) ? TypedResults.NoContent() : TypedResults.NotFound();
 }

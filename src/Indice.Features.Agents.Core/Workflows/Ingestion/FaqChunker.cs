@@ -6,6 +6,9 @@ namespace Indice.Features.Agents.Core.Workflows.Ingestion;
 /// <summary>Parses a Markdown FAQ document into chunks.</summary>
 public static class FaqChunker
 {
+    /// <summary>Starts the content of every FAQ chunk (<c>Q: question\nA: answer</c>); tells FAQ chunks apart, e.g. to offer their questions as conversation starters.</summary>
+    public const string QuestionPrefix = "Q: ";
+
     /// <summary>
     /// Walks <paramref name="body"/> line by line, recognizing ATX <c># </c> as a category boundary and
     /// <c>## </c> as a question boundary. Body until the next <c>##</c>/<c>#</c>/EOF is the answer.
@@ -57,7 +60,7 @@ public static class FaqChunker
                 pendingAnswer.Clear();
                 return;
             }
-            var embedded = $"Q: {pendingQuestion}\nA: {answer}";
+            var embedded = $"{QuestionPrefix}{pendingQuestion}\nA: {answer}";
             var headingPath = string.IsNullOrEmpty(currentCategory)
                 ? pendingQuestion!
                 : $"{currentCategory} > {pendingQuestion}";
@@ -67,7 +70,6 @@ public static class FaqChunker
                 ContentHash = Sha256Hex(embedded),
                 HeadingPath = headingPath,
                 Title = pendingQuestion,
-                Category = currentCategory,
                 TokenCount = 0,
             });
             pendingQuestion = null;

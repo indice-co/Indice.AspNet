@@ -16,7 +16,6 @@ public class DbChunkMap : IEntityTypeConfiguration<DbChunk>
         builder.Property(x => x.Title).HasMaxLength(TextSizePresets.M512);
         builder.Property(x => x.Source).HasMaxLength(TextSizePresets.L1024);
         builder.Property(x => x.ContentHash).HasMaxLength(TextSizePresets.S64).IsFixedLength().IsRequired();
-        builder.Property(x => x.Category).HasMaxLength(TextSizePresets.M128);
         builder.Property(x => x.Language).HasMaxLength(TextSizePresets.S16);
         builder.Property(x => x.HeadingPath).HasMaxLength(TextSizePresets.L1024);
         builder.Property(x => x.EmbeddingModel).HasMaxLength(TextSizePresets.M128).IsRequired();

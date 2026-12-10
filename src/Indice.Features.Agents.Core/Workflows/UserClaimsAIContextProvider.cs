@@ -58,7 +58,8 @@ public sealed class UserClaimsAIContextProvider : AIContextProvider {
         if (!string.IsNullOrWhiteSpace(locale)) sb.Append("- Locale: ").AppendLine(locale);
         sb.Append("Use this to personalize tone where appropriate; respect locale for date/number formats; do not assume gender pronouns when gender is absent.");
         if (!string.IsNullOrWhiteSpace(preferredLanguage)) {
-            sb.AppendLine().Append("Always write the answer in this language: ").Append(preferredLanguage).Append('.');
+            // The language the user writes in wins: the preference only settles messages whose language is unclear.
+            sb.AppendLine().Append("When the language of the user's message is unclear (a name, a code or a single word), write the answer in this language: ").Append(preferredLanguage).Append('.');
         }
         if (!string.IsNullOrWhiteSpace(responseStyle)) {
             sb.AppendLine().Append("Preferred response style: ").Append(responseStyle).Append(" — adapt verbosity and tone accordingly.");

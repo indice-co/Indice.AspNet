@@ -196,9 +196,9 @@ public sealed class SmsUpWebhookHttpHandler : IWebhookHttpHandler
         "Status:DELIVRD",
         "Status:ACCEPTD"
     };
-    private static readonly IReadOnlyDictionary<string, WebhookEventCategory> EventCategories = new Dictionary<string, WebhookEventCategory>(StringComparer.OrdinalIgnoreCase) {
-        ["Status:ACCEPTD"] = WebhookEventCategory.Sent,
-        ["Status:DELIVRD"] = WebhookEventCategory.Delivered
+    private static readonly IReadOnlyDictionary<string, WebhookEventKind> EventCategories = new Dictionary<string, WebhookEventKind>(StringComparer.OrdinalIgnoreCase) {
+        ["Status:ACCEPTD"] = WebhookEventKind.Sent,
+        ["Status:DELIVRD"] = WebhookEventKind.Delivered
     };
 
 
@@ -265,8 +265,8 @@ public sealed class SmsUpWebhookHttpHandler : IWebhookHttpHandler
     }
 
 
-    private static WebhookEventCategory? GetCategory(string eventType) =>
-        EventCategories.TryGetValue(eventType, out var category) ? category : null;
+    private static WebhookEventKind GetCategory(string eventType) =>
+        EventCategories.TryGetValue(eventType, out var category) ? category : WebhookEventKind.Unknown;
 
     private static bool EventSucceeded(string eventType) {
         return SucceededStatuses.Contains(eventType);

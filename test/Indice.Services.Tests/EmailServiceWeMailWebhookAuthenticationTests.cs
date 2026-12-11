@@ -209,11 +209,11 @@ public sealed class EmailServiceWeMailWebhookAuthenticationTests
         Assert.Equal(eventType, webhookEvent.EventType);
         Assert.Equal(expectedSucceeded, webhookEvent.Succeeded);
         var expectedCategory = eventType.ToLowerInvariant() switch {
-            "sent" => WebhookEventCategory.Sent,
-            "delivered" => WebhookEventCategory.Delivered,
-            "opened" => WebhookEventCategory.Opened,
-            "clicked" => WebhookEventCategory.Clicked,
-            _ => (WebhookEventCategory?)null
+            "sent" => WebhookEventKind.Sent,
+            "delivered" => WebhookEventKind.Delivered,
+            "opened" => WebhookEventKind.Opened,
+            "clicked" => WebhookEventKind.Clicked,
+            _ => WebhookEventKind.Unknown
         };
         Assert.Equal(expectedCategory, webhookEvent.Category);
         Assert.Equal(WebhookChannel.Email, webhookEvent.Channel);

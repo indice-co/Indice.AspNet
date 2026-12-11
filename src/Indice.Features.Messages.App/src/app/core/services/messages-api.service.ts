@@ -6998,7 +6998,8 @@ export interface IMessageContent {
     body?: string | undefined;
 }
 
-export enum WebhookEventCategory {
+export enum WebhookEventKind {
+    Unknown = "Unknown",
     Sent = "Sent",
     Delivered = "Delivered",
     Opened = "Opened",
@@ -7012,7 +7013,7 @@ export class MessageEvent implements IMessageEvent {
     contactId?: string;
     messageId?: string | undefined;
     type?: string;
-    category?: WebhookEventCategory | null;
+    category: WebhookEventKind = WebhookEventKind.Unknown;
     channel?: string;
     recipient?: string;
     success?: boolean;
@@ -7026,6 +7027,7 @@ export class MessageEvent implements IMessageEvent {
                     (this as any)[property] = (data as any)[property];
             }
         }
+        this.category ??= WebhookEventKind.Unknown;
     }
 
     init(_data?: any) {
@@ -7036,7 +7038,7 @@ export class MessageEvent implements IMessageEvent {
             this.contactId = _data["contactId"];
             this.messageId = _data["messageId"];
             this.type = _data["type"];
-            this.category = _data["category"];
+            this.category = _data["category"] ?? WebhookEventKind.Unknown;
             this.channel = _data["channel"];
             this.recipient = _data["recipient"];
             this.success = _data["success"];
@@ -7060,7 +7062,7 @@ export class MessageEvent implements IMessageEvent {
         data["contactId"] = this.contactId;
         data["messageId"] = this.messageId;
         data["type"] = this.type;
-        data["category"] = this.category;
+        data["category"] = this.category ?? WebhookEventKind.Unknown;
         data["channel"] = this.channel;
         data["recipient"] = this.recipient;
         data["success"] = this.success;
@@ -7077,7 +7079,7 @@ export interface IMessageEvent {
     contactId?: string;
     messageId?: string | undefined;
     type?: string;
-    category?: WebhookEventCategory | null;
+    category: WebhookEventKind;
     channel?: string;
     recipient?: string;
     success?: boolean;

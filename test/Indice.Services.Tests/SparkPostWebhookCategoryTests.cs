@@ -7,23 +7,20 @@ namespace Indice.Services.Tests;
 public sealed class SparkPostWebhookCategoryTests
 {
     [Theory]
-    [InlineData("injection", WebhookEventCategory.Sent)]
-    [InlineData("relay_injection", WebhookEventCategory.Sent)]
-    [InlineData("delivery", WebhookEventCategory.Delivered)]
-    [InlineData("relay_delivery", WebhookEventCategory.Delivered)]
-    [InlineData("open", WebhookEventCategory.Opened)]
-    [InlineData("initial_open", WebhookEventCategory.Opened)]
-    [InlineData("amp_open", WebhookEventCategory.Opened)]
-    [InlineData("amp_initial_open", WebhookEventCategory.Opened)]
-    [InlineData("click", WebhookEventCategory.Clicked)]
-    [InlineData("amp_click", WebhookEventCategory.Clicked)]
-    [InlineData("OPEN", WebhookEventCategory.Opened)]
-    [InlineData("bounce", null)]
-    public async Task ParsesProviderCategory_WithoutChangingEventType(string eventType, WebhookEventCategory? expectedCategory) {
-        var payload = $$$$"""
-            [{"msys":{"test":{"event_id":"event-1","transmission_id":"message-1","type":"{{{{eventType}}}}"}}}]
-        """;
-
+    [InlineData("injection", WebhookEventKind.Sent)]
+    [InlineData("relay_injection", WebhookEventKind.Sent)]
+    [InlineData("delivery", WebhookEventKind.Delivered)]
+    [InlineData("relay_delivery", WebhookEventKind.Delivered)]
+    [InlineData("open", WebhookEventKind.Opened)]
+    [InlineData("initial_open", WebhookEventKind.Opened)]
+    [InlineData("amp_open", WebhookEventKind.Opened)]
+    [InlineData("amp_initial_open", WebhookEventKind.Opened)]
+    [InlineData("click", WebhookEventKind.Clicked)]
+    [InlineData("amp_click", WebhookEventKind.Clicked)]
+    [InlineData("OPEN", WebhookEventKind.Opened)]
+    [InlineData("bounce", WebhookEventKind.Unknown)]
+    public async Task ParsesProviderCategory_WithoutChangingEventType(string eventType, WebhookEventKind expectedCategory) {
+        var payload = $$$$"""[{"msys":{"test":{"event_id":"event-1","transmission_id":"message-1","type":"{{{{eventType}}}}"}}}]""";
         using var body = new MemoryStream(Encoding.UTF8.GetBytes(payload));
         var handler = new SparkPostWebhookHttpHandler(Options.Create(new EmailServiceSparkPostSettings()));
 

@@ -199,11 +199,11 @@ public sealed class WeMailWebhookHttpHandler(IOptions<EmailServiceWeMailSettings
         "unsubscribed",
         "resubscribed"
     };
-    private static readonly IReadOnlyDictionary<string, WebhookEventCategory> EventCategories = new Dictionary<string, WebhookEventCategory>(StringComparer.OrdinalIgnoreCase) {
-        ["sent"] = WebhookEventCategory.Sent,
-        ["delivered"] = WebhookEventCategory.Delivered,
-        ["opened"] = WebhookEventCategory.Opened,
-        ["clicked"] = WebhookEventCategory.Clicked
+    private static readonly IReadOnlyDictionary<string, WebhookEventKind> EventCategories = new Dictionary<string, WebhookEventKind>(StringComparer.OrdinalIgnoreCase) {
+        ["sent"] = WebhookEventKind.Sent,
+        ["delivered"] = WebhookEventKind.Delivered,
+        ["opened"] = WebhookEventKind.Opened,
+        ["clicked"] = WebhookEventKind.Clicked
     };
 
 
@@ -365,8 +365,8 @@ public sealed class WeMailWebhookHttpHandler(IOptions<EmailServiceWeMailSettings
     }
 
 
-    private static WebhookEventCategory? GetCategory(string eventType) =>
-        EventCategories.TryGetValue(eventType, out var category) ? category : null;
+    private static WebhookEventKind GetCategory(string eventType) =>
+        EventCategories.TryGetValue(eventType, out var category) ? category : WebhookEventKind.Unknown;
 
     private static bool EventSucceeded(string eventType) {
         return SucceededStatuses.Contains(eventType);

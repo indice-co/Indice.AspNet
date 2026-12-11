@@ -167,9 +167,9 @@ public sealed class TwilioWebhookHttpHandler : IWebhookHttpHandler {
         "Status:accepted",
         "Status:scheduled"
     };
-    private static readonly IReadOnlyDictionary<string, WebhookEventCategory> EventCategories = new Dictionary<string, WebhookEventCategory>(StringComparer.OrdinalIgnoreCase) {
-        ["Status:sent"] = WebhookEventCategory.Sent,
-        ["Status:delivered"] = WebhookEventCategory.Delivered
+    private static readonly IReadOnlyDictionary<string, WebhookEventKind> EventCategories = new Dictionary<string, WebhookEventKind>(StringComparer.OrdinalIgnoreCase) {
+        ["Status:sent"] = WebhookEventKind.Sent,
+        ["Status:delivered"] = WebhookEventKind.Delivered
     };
 
 
@@ -234,8 +234,8 @@ public sealed class TwilioWebhookHttpHandler : IWebhookHttpHandler {
     }
 
 
-    private static WebhookEventCategory? GetCategory(string eventType) =>
-        EventCategories.TryGetValue(eventType, out var category) ? category : null;
+    private static WebhookEventKind GetCategory(string eventType) =>
+        EventCategories.TryGetValue(eventType, out var category) ? category : WebhookEventKind.Unknown;
 
     private static bool EventSucceeded(string eventType) {
         return SucceededStatuses.Contains(eventType);

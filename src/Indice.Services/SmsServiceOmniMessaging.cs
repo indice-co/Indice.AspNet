@@ -549,8 +549,8 @@ public sealed class OmnimessagingWebhookHttpHandler : IWebhookHttpHandler
     private static readonly HashSet<string> SucceededStatuses = new(StringComparer.OrdinalIgnoreCase) {
         "delivered"
     };
-    private static readonly IReadOnlyDictionary<string, WebhookEventCategory> DeliveryEventCategories = new Dictionary<string, WebhookEventCategory>(StringComparer.OrdinalIgnoreCase) {
-        ["delivered"] = WebhookEventCategory.Delivered
+    private static readonly IReadOnlyDictionary<string, WebhookEventKind> DeliveryEventCategories = new Dictionary<string, WebhookEventKind>(StringComparer.OrdinalIgnoreCase) {
+        ["delivered"] = WebhookEventKind.Delivered
     };
 
 
@@ -704,8 +704,8 @@ public sealed class OmnimessagingWebhookHttpHandler : IWebhookHttpHandler
         return true;
     }
 
-    private static WebhookEventCategory? GetDeliveryCategory(string eventType) =>
-        DeliveryEventCategories.TryGetValue(eventType, out var category) ? category : null;
+    private static WebhookEventKind GetDeliveryCategory(string eventType) =>
+        DeliveryEventCategories.TryGetValue(eventType, out var category) ? category : WebhookEventKind.Unknown;
 
     private static bool EventSucceeded(string eventType) {
         return SucceededStatuses.Contains(eventType);

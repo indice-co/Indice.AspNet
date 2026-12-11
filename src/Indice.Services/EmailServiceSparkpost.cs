@@ -126,17 +126,17 @@ public sealed class SparkPostWebhookHttpHandler(IOptions<EmailServiceSparkPostSe
         "ab_test_completed",
         "success"
     };
-    private static readonly IReadOnlyDictionary<string, WebhookEventCategory> EventCategories = new Dictionary<string, WebhookEventCategory>(StringComparer.OrdinalIgnoreCase) {
-        ["injection"] = WebhookEventCategory.Sent,
-        ["relay_injection"] = WebhookEventCategory.Sent,
-        ["delivery"] = WebhookEventCategory.Delivered,
-        ["relay_delivery"] = WebhookEventCategory.Delivered,
-        ["open"] = WebhookEventCategory.Opened,
-        ["initial_open"] = WebhookEventCategory.Opened,
-        ["amp_open"] = WebhookEventCategory.Opened,
-        ["amp_initial_open"] = WebhookEventCategory.Opened,
-        ["click"] = WebhookEventCategory.Clicked,
-        ["amp_click"] = WebhookEventCategory.Clicked
+    private static readonly IReadOnlyDictionary<string, WebhookEventKind> EventCategories = new Dictionary<string, WebhookEventKind>(StringComparer.OrdinalIgnoreCase) {
+        ["injection"] = WebhookEventKind.Sent,
+        ["relay_injection"] = WebhookEventKind.Sent,
+        ["delivery"] = WebhookEventKind.Delivered,
+        ["relay_delivery"] = WebhookEventKind.Delivered,
+        ["open"] = WebhookEventKind.Opened,
+        ["initial_open"] = WebhookEventKind.Opened,
+        ["amp_open"] = WebhookEventKind.Opened,
+        ["amp_initial_open"] = WebhookEventKind.Opened,
+        ["click"] = WebhookEventKind.Clicked,
+        ["amp_click"] = WebhookEventKind.Clicked
     };
 
 
@@ -210,8 +210,8 @@ public sealed class SparkPostWebhookHttpHandler(IOptions<EmailServiceSparkPostSe
     }
 
 
-    private static WebhookEventCategory? GetCategory(string eventType) =>
-        EventCategories.TryGetValue(eventType, out var category) ? category : null;
+    private static WebhookEventKind GetCategory(string eventType) =>
+        EventCategories.TryGetValue(eventType, out var category) ? category : WebhookEventKind.Unknown;
 
     private static bool EventSucceeded(string eventType) {
         return SucceededStatuses.Contains(eventType);

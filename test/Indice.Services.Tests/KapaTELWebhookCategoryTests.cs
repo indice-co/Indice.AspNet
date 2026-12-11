@@ -7,12 +7,12 @@ namespace Indice.Services.Tests;
 public sealed class KapaTELWebhookCategoryTests
 {
     [Theory]
-    [InlineData("8", "DeliveredToSMSC", WebhookEventCategory.Sent)]
-    [InlineData("1", "DeliveredToPhone", WebhookEventCategory.Delivered)]
-    [InlineData("2", "NonDeliveredToPhone", null)]
-    [InlineData("16", "NonDeliveredToSMSC", null)]
-    [InlineData("99", "Status:99", null)]
-    public async Task NotificationStatus_MapsToConfirmedCategory(string status, string expectedEventType, WebhookEventCategory? expectedCategory) {
+    [InlineData("8", "DeliveredToSMSC", WebhookEventKind.Sent)]
+    [InlineData("1", "DeliveredToPhone", WebhookEventKind.Delivered)]
+    [InlineData("2", "NonDeliveredToPhone", WebhookEventKind.Unknown)]
+    [InlineData("16", "NonDeliveredToSMSC", WebhookEventKind.Unknown)]
+    [InlineData("99", "Status:99", WebhookEventKind.Unknown)]
+    public async Task NotificationStatus_MapsToConfirmedCategory(string status, string expectedEventType, WebhookEventKind expectedCategory) {
         var settings = new Mock<IOptionsSnapshot<SmsServiceKapaTELSettings>>();
         settings.Setup(x => x.Value).Returns(new SmsServiceKapaTELSettings());
         var handler = new KapaTELWebhookHttpHandler(settings.Object);

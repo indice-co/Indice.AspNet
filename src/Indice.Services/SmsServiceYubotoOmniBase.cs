@@ -446,14 +446,14 @@ public sealed class YubotoWebhookHttpHandler : IWebhookHttpHandler {
         "Status:9",
         "Status:10"
     };
-    private static readonly IReadOnlyDictionary<string, WebhookEventCategory> EventCategories = new Dictionary<string, WebhookEventCategory>(StringComparer.OrdinalIgnoreCase) {
-        ["Delivered"] = WebhookEventCategory.Delivered,
-        ["Viber or SMS delivered"] = WebhookEventCategory.Delivered,
-        ["Status:1"] = WebhookEventCategory.Delivered,
-        ["Seen"] = WebhookEventCategory.Opened,
-        ["Status:3"] = WebhookEventCategory.Opened,
-        ["Clicked"] = WebhookEventCategory.Clicked,
-        ["Status:7"] = WebhookEventCategory.Clicked
+    private static readonly IReadOnlyDictionary<string, WebhookEventKind> EventCategories = new Dictionary<string, WebhookEventKind>(StringComparer.OrdinalIgnoreCase) {
+        ["Delivered"] = WebhookEventKind.Delivered,
+        ["Viber or SMS delivered"] = WebhookEventKind.Delivered,
+        ["Status:1"] = WebhookEventKind.Delivered,
+        ["Seen"] = WebhookEventKind.Opened,
+        ["Status:3"] = WebhookEventKind.Opened,
+        ["Clicked"] = WebhookEventKind.Clicked,
+        ["Status:7"] = WebhookEventKind.Clicked
     };
 
 
@@ -526,10 +526,11 @@ public sealed class YubotoWebhookHttpHandler : IWebhookHttpHandler {
     }
 
 
-    private static WebhookEventCategory? GetCategory(string eventType) =>
-        EventCategories.TryGetValue(eventType, out var category) ? category : null;
+    private static WebhookEventKind GetCategory(string eventType) =>
+        EventCategories.TryGetValue(eventType, out var category) ? category : WebhookEventKind.Unknown;
 
-    private static bool EventSucceeded(string eventType) => SucceededStatuses.Contains(eventType);
+    private static bool EventSucceeded(string eventType) =>
+        SucceededStatuses.Contains(eventType);
     private bool IsSignatureInvalid(IEnumerable<KeyValuePair<string, StringValues>> requestParameters) {
         if (string.IsNullOrWhiteSpace(_settings.WebhookSecret)) {
             return false;

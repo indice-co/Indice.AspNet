@@ -143,15 +143,15 @@ public sealed class ApifonWebhookHttpHandler : IWebhookHttpHandler
 {
     private readonly SmsServiceApifonSettings _settings;
     private static readonly HashSet<int> SucceededStatusCodes = [3, 4, 7, 11];
-    private static readonly IReadOnlyDictionary<string, WebhookEventCategory> EventCategories = new Dictionary<string, WebhookEventCategory>(StringComparer.OrdinalIgnoreCase) {
-        ["Status:accepted"] = WebhookEventCategory.Sent,
-        ["Status:accepted_smsc"] = WebhookEventCategory.Sent,
-        ["Status:delivered"] = WebhookEventCategory.Delivered,
-        ["Status:open"] = WebhookEventCategory.Clicked,
-        ["Status:3"] = WebhookEventCategory.Sent,
-        ["Status:4"] = WebhookEventCategory.Sent,
-        ["Status:7"] = WebhookEventCategory.Delivered,
-        ["Status:11"] = WebhookEventCategory.Clicked
+    private static readonly IReadOnlyDictionary<string, WebhookEventKind> EventCategories = new Dictionary<string, WebhookEventKind>(StringComparer.OrdinalIgnoreCase) {
+        ["Status:accepted"] = WebhookEventKind.Sent,
+        ["Status:accepted_smsc"] = WebhookEventKind.Sent,
+        ["Status:delivered"] = WebhookEventKind.Delivered,
+        ["Status:open"] = WebhookEventKind.Clicked,
+        ["Status:3"] = WebhookEventKind.Sent,
+        ["Status:4"] = WebhookEventKind.Sent,
+        ["Status:7"] = WebhookEventKind.Delivered,
+        ["Status:11"] = WebhookEventKind.Clicked
     };
 
 
@@ -227,8 +227,8 @@ public sealed class ApifonWebhookHttpHandler : IWebhookHttpHandler
             : $"Status:{item.Status?.Code}";
     }
 
-    private static WebhookEventCategory? GetCategory(string eventType) =>
-        EventCategories.TryGetValue(eventType, out var category) ? category : null;
+    private static WebhookEventKind GetCategory(string eventType) =>
+        EventCategories.TryGetValue(eventType, out var category) ? category : WebhookEventKind.Unknown;
 
     private static bool EventSucceeded(ApifonWebhookItem item) {
         return item.Status is not null && SucceededStatusCodes.Contains(item.Status.Code);

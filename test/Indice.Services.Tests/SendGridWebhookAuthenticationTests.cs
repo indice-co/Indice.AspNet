@@ -61,12 +61,12 @@ public sealed class SendGridWebhookAuthenticationTests
         Assert.Equal(2, result.Events.Count);
         Assert.All(result.Events, webhookEvent => Assert.Equal(EmailServiceSendGrid.ServiceName, webhookEvent.Provider));
         Assert.Equal("bounce", result.Events[0].EventType);
-        Assert.Null(result.Events[0].Category);
+        Assert.Equal(WebhookEventKind.Unknown, result.Events[0].Category);
         Assert.Equal("UUztscodZbFEc5h_uG1Xzg==", result.Events[0].EventId);
         Assert.Equal("pvtnugixSticlBD8NlXOiw", result.Events[0].MessageId);
         Assert.Equal("example@test.com", result.Events[0].Recipient);
         Assert.Equal("processed", result.Events[1].EventType);
-        Assert.Equal(WebhookEventCategory.Sent, result.Events[1].Category);
+        Assert.Equal(WebhookEventKind.Sent, result.Events[1].Category);
         Assert.Equal("ijmfhV44GX_kTxJh_ylK7g==", result.Events[1].EventId);
         Assert.Equal("pvtnugixSticlBD8NlXOiw", result.Events[1].MessageId);
     }
@@ -88,19 +88,19 @@ public sealed class SendGridWebhookAuthenticationTests
         Assert.Collection(result.Events,
             delivered => {
                 Assert.Equal("DELIVERED", delivered.EventType);
-                Assert.Equal(WebhookEventCategory.Delivered, delivered.Category);
+                Assert.Equal(WebhookEventKind.Delivered, delivered.Category);
             },
             opened => {
                 Assert.Equal("OPEN", opened.EventType);
-                Assert.Equal(WebhookEventCategory.Opened, opened.Category);
+                Assert.Equal(WebhookEventKind.Opened, opened.Category);
             },
             clicked => {
                 Assert.Equal("Click", clicked.EventType);
-                Assert.Equal(WebhookEventCategory.Clicked, clicked.Category);
+                Assert.Equal(WebhookEventKind.Clicked, clicked.Category);
             },
             bounce => {
                 Assert.Equal("bounce", bounce.EventType);
-                Assert.Null(bounce.Category);
+                Assert.Equal(WebhookEventKind.Unknown, bounce.Category);
             });
     }
 

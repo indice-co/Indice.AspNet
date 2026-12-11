@@ -132,9 +132,9 @@ public sealed class VonageWebhookHttpHandler : IWebhookHttpHandler {
         "Status:delivered",
         "Status:buffered"
     };
-    private static readonly IReadOnlyDictionary<string, WebhookEventCategory> EventCategories = new Dictionary<string, WebhookEventCategory>(StringComparer.OrdinalIgnoreCase) {
-        ["Status:accepted"] = WebhookEventCategory.Sent,
-        ["Status:delivered"] = WebhookEventCategory.Delivered
+    private static readonly IReadOnlyDictionary<string, WebhookEventKind> EventCategories = new Dictionary<string, WebhookEventKind>(StringComparer.OrdinalIgnoreCase) {
+        ["Status:accepted"] = WebhookEventKind.Sent,
+        ["Status:delivered"] = WebhookEventKind.Delivered
     };
 
 
@@ -210,8 +210,8 @@ public sealed class VonageWebhookHttpHandler : IWebhookHttpHandler {
     }
 
 
-    private static WebhookEventCategory? GetCategory(string eventType) =>
-        EventCategories.TryGetValue(eventType, out var category) ? category : null;
+    private static WebhookEventKind GetCategory(string eventType) =>
+        EventCategories.TryGetValue(eventType, out var category) ? category : WebhookEventKind.Unknown;
 
     private static bool EventSucceeded(string eventType) {
         return SucceededStatuses.Contains(eventType);

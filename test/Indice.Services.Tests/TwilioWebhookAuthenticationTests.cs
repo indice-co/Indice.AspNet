@@ -29,12 +29,12 @@ public sealed class TwilioWebhookAuthenticationTests
     }
 
     [Theory]
-    [InlineData("sent", WebhookEventCategory.Sent, true)]
-    [InlineData("delivered", WebhookEventCategory.Delivered, true)]
-    [InlineData("accepted", null, true)]
-    [InlineData("read", null, false)]
-    [InlineData("failed", null, false)]
-    public async Task MessageStatus_MapsOnlyConfirmedSmsCategories(string status, WebhookEventCategory? category, bool succeeded) {
+    [InlineData("sent", WebhookEventKind.Sent, true)]
+    [InlineData("delivered", WebhookEventKind.Delivered, true)]
+    [InlineData("accepted", WebhookEventKind.Unknown, true)]
+    [InlineData("read", WebhookEventKind.Unknown, false)]
+    [InlineData("failed", WebhookEventKind.Unknown, false)]
+    public async Task MessageStatus_MapsOnlyConfirmedSmsCategories(string status, WebhookEventKind category, bool succeeded) {
         var result = await ParseAsync(CreateBaseParameters(status), webhookAuthToken: null);
 
         Assert.True(result.Success);

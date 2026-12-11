@@ -5,6 +5,7 @@ using Indice.Features.Messages.Core.Models;
 using Indice.Features.Messages.Core.Models.Kpis;
 using Indice.Features.Messages.Core.Models.Requests;
 using Indice.Features.Messages.Core.Services.Abstractions;
+using Indice.Services;
 using Indice.Types;
 using Microsoft.EntityFrameworkCore;
 
@@ -28,7 +29,7 @@ public class MessageEventService : IMessageEventService
             CampaignId = x.CampaignId,
             Channel = x.Channel,
             Type = x.Type,
-            Category = x.Category,
+            Category = x.Category ?? WebhookEventKind.Unknown,
             ContactId = x.ContactId,
             CreatedOn = x.CreatedOn,
             MessageId = x.MessageId,

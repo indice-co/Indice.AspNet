@@ -6,11 +6,13 @@ using Indice.Features.Messages.Core.Data.Models;
 using Indice.Features.Messages.Core.Events;
 using Indice.Features.Messages.Core.Handlers;
 using Indice.Features.Messages.Core.Models;
+using Indice.Features.Messages.Core.Models.Requests;
 using Indice.Features.Messages.Core.Rendering;
 using Indice.Features.Messages.Core.Services;
 using Indice.Features.Messages.Core.Services.Abstractions;
 using Indice.Serialization;
 using Indice.Services;
+using Indice.Types;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -42,6 +44,12 @@ public sealed class CampaignEngagementMetricsTests : IAsyncLifetime
     }
 
     [Fact]
+    public void NewMessageEvents_DefaultToUnknown() {
+        Assert.Equal(WebhookEventKind.Unknown, new DbMessageEvent().Category);
+        Assert.Equal(WebhookEventKind.Unknown, new MessageEvent().Category);
+    }
+
+    [Fact]
     public async Task GetRecipientMetrics_UsesProviderCategories_DeduplicatesContacts_AndExcludesOrphans() {
         var campaignA = Guid.NewGuid();
         var campaignB = Guid.NewGuid();
@@ -62,30 +70,30 @@ public sealed class CampaignEngagementMetricsTests : IAsyncLifetime
             Event(campaignA, inboxA, contactA, "Created", "Inbox", success: true),
 
             // Provider Sent is not an internal dispatch attempt and must not affect TotalMessages or Reached.
-            Event(campaignA, providerOnly, orphanContact, "SendGrid.processed", "Email", success: true, category: WebhookEventCategory.Sent),
+            Event(campaignA, providerOnly, orphanContact, "SendGrid.processed", "Email", success: true, category: WebhookEventKind.Sent),
 
             // Repeated provider callbacks are retained but distinct messages/contacts are counted once where specified.
-            Event(campaignA, emailA, contactA, "SendGrid.delivered", "Email", success: true, category: WebhookEventCategory.Delivered),
-            Event(campaignA, emailA, contactA, "SendGrid.delivered", "Email", success: true, category: WebhookEventCategory.Delivered),
-            Event(campaignA, smsB, contactB, "Twilio.delivered", "SMS", success: true, category: WebhookEventCategory.Delivered),
-            Event(campaignA, emailA, contactA, "SendGrid.open", "Email", success: true, category: WebhookEventCategory.Opened),
-            Event(campaignA, emailA, contactA, "SendGrid.open", "Email", success: true, category: WebhookEventCategory.Opened),
-            Event(campaignA, emailA, contactA, "SendGrid.open", "Email", success: true, category: WebhookEventCategory.Opened),
-            Event(campaignA, emailA, contactA, "SendGrid.click", "Email", success: true, category: WebhookEventCategory.Clicked),
-            Event(campaignA, emailA, contactA, "SendGrid.click", "Email", success: true, category: WebhookEventCategory.Clicked),
-            Event(campaignA, smsB, contactB, "Twilio.click", "SMS", success: true, category: WebhookEventCategory.Clicked),
+            Event(campaignA, emailA, contactA, "SendGrid.delivered", "Email", success: true, category: WebhookEventKind.Delivered),
+            Event(campaignA, emailA, contactA, "SendGrid.delivered", "Email", success: true, category: WebhookEventKind.Delivered),
+            Event(campaignA, smsB, contactB, "Twilio.delivered", "SMS", success: true, category: WebhookEventKind.Delivered),
+            Event(campaignA, emailA, contactA, "SendGrid.open", "Email", success: true, category: WebhookEventKind.Opened),
+            Event(campaignA, emailA, contactA, "SendGrid.open", "Email", success: true, category: WebhookEventKind.Opened),
+            Event(campaignA, emailA, contactA, "SendGrid.open", "Email", success: true, category: WebhookEventKind.Opened),
+            Event(campaignA, emailA, contactA, "SendGrid.click", "Email", success: true, category: WebhookEventKind.Clicked),
+            Event(campaignA, emailA, contactA, "SendGrid.click", "Email", success: true, category: WebhookEventKind.Clicked),
+            Event(campaignA, smsB, contactB, "Twilio.click", "SMS", success: true, category: WebhookEventKind.Clicked),
 
             // Inbox engagement for the same contact as the email events must not double-count that contact.
             Event(campaignA, inboxA, contactA, "Read", "Inbox", success: true),
 
             // Unknown provider events and orphan events do not contribute to analytics.
             Event(campaignA, smsB, contactB, "SendGrid.bounce", "SMS", success: false),
-            Event(campaignA, Guid.NewGuid(), orphanContact, "SendGrid.click", "Email", success: true, category: WebhookEventCategory.Clicked, orphan: true),
+            Event(campaignA, Guid.NewGuid(), orphanContact, "SendGrid.click", "Email", success: true, category: WebhookEventKind.Clicked, orphan: true),
 
             // The dashboard sums per-campaign distinct contacts: the same contact in another campaign counts again.
             Event(campaignB, emailB, contactA, "Sent", "Email", success: true, receiptId: "email-b"),
-            Event(campaignB, emailB, contactA, "SendGrid.delivered", "Email", success: true, category: WebhookEventCategory.Delivered),
-            Event(campaignB, emailB, contactA, "SendGrid.open", "Email", success: true, category: WebhookEventCategory.Opened)
+            Event(campaignB, emailB, contactA, "SendGrid.delivered", "Email", success: true, category: WebhookEventKind.Delivered),
+            Event(campaignB, emailB, contactA, "SendGrid.open", "Email", success: true, category: WebhookEventKind.Opened)
         };
 
         var db = _serviceProvider.GetRequiredService<CampaignsDbContext>();
@@ -138,17 +146,17 @@ public sealed class CampaignEngagementMetricsTests : IAsyncLifetime
         db.MessageEvents.AddRange(new[] {
             Event(campaignId, emailA, contactA, "Sent", "Email", success: false, receiptId: "email-a-failed"),
             Event(campaignId, emailA, contactA, "Sent", "Email", success: true, receiptId: "email-a"),
-            Event(campaignId, emailA, contactA, "SendGrid.delivered", "Email", success: true, category: WebhookEventCategory.Delivered),
-            Event(campaignId, emailA, contactA, "SendGrid.open", "Email", success: true, category: WebhookEventCategory.Opened),
-            Event(campaignId, emailA, contactA, "SendGrid.click", "Email", success: true, category: WebhookEventCategory.Clicked),
+            Event(campaignId, emailA, contactA, "SendGrid.delivered", "Email", success: true, category: WebhookEventKind.Delivered),
+            Event(campaignId, emailA, contactA, "SendGrid.open", "Email", success: true, category: WebhookEventKind.Opened),
+            Event(campaignId, emailA, contactA, "SendGrid.click", "Email", success: true, category: WebhookEventKind.Clicked),
             Event(campaignId, smsB, contactB, "Sent", "SMS", success: true, receiptId: "sms-b"),
-            Event(campaignId, smsB, contactB, "Twilio.delivered", "SMS", success: true, category: WebhookEventCategory.Delivered),
-            Event(campaignId, smsB, contactB, "Twilio.click", "SMS", success: true, category: WebhookEventCategory.Clicked),
+            Event(campaignId, smsB, contactB, "Twilio.delivered", "SMS", success: true, category: WebhookEventKind.Delivered),
+            Event(campaignId, smsB, contactB, "Twilio.click", "SMS", success: true, category: WebhookEventKind.Clicked),
             Event(campaignId, inboxA, contactA, "Created", "Inbox", success: true),
             Event(campaignId, inboxA, contactA, "Read", "Inbox", success: true),
             // A provider callback alone does not establish a sent message for the channel breakdown.
-            Event(campaignId, providerOnly, Guid.NewGuid(), "SendGrid.processed", "Email", success: true, category: WebhookEventCategory.Sent),
-            Event(campaignId, Guid.NewGuid(), Guid.NewGuid(), "SendGrid.click", "Email", success: true, category: WebhookEventCategory.Clicked, orphan: true)
+            Event(campaignId, providerOnly, Guid.NewGuid(), "SendGrid.processed", "Email", success: true, category: WebhookEventKind.Sent),
+            Event(campaignId, Guid.NewGuid(), Guid.NewGuid(), "SendGrid.click", "Email", success: true, category: WebhookEventKind.Clicked, orphan: true)
         });
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
@@ -220,7 +228,7 @@ public sealed class CampaignEngagementMetricsTests : IAsyncLifetime
             new WebhookEvent {
                 Provider = "SendGrid",
                 EventType = "open",
-                Category = WebhookEventCategory.Opened,
+                Category = WebhookEventKind.Opened,
                 MessageId = "provider-email-id",
                 Recipient = "person@example.com",
                 Channel = WebhookChannel.Email,
@@ -230,7 +238,7 @@ public sealed class CampaignEngagementMetricsTests : IAsyncLifetime
             new WebhookEvent {
                 Provider = "Twilio",
                 EventType = "delivered",
-                Category = WebhookEventCategory.Delivered,
+                Category = WebhookEventKind.Delivered,
                 MessageId = "unmatched-provider-id",
                 Recipient = "+306900000000",
                 Channel = WebhookChannel.Sms,
@@ -240,7 +248,6 @@ public sealed class CampaignEngagementMetricsTests : IAsyncLifetime
             new WebhookEvent {
                 Provider = "SendGrid",
                 EventType = "bounce",
-                Category = null,
                 MessageId = "provider-email-id",
                 Recipient = "person@example.com",
                 Channel = WebhookChannel.Email,
@@ -254,18 +261,34 @@ public sealed class CampaignEngagementMetricsTests : IAsyncLifetime
         Assert.Equal(messageId, matched.MessageId);
         Assert.Equal(contactId, matched.ContactId);
         Assert.False(matched.Orphan);
-        Assert.Equal(WebhookEventCategory.Opened, matched.Category);
+        Assert.Equal(WebhookEventKind.Opened, matched.Category);
 
         var orphan = await db.MessageEvents.SingleAsync(x => x.Type == "Twilio.delivered", TestContext.Current.CancellationToken);
         Assert.Equal(Guid.Empty, orphan.CampaignId);
         Assert.Equal(Guid.Empty, orphan.ContactId);
         Assert.Null(orphan.MessageId);
         Assert.True(orphan.Orphan);
-        Assert.Equal(WebhookEventCategory.Delivered, orphan.Category);
+        Assert.Equal(WebhookEventKind.Delivered, orphan.Category);
 
         var uncategorized = await db.MessageEvents.SingleAsync(x => x.Type == "SendGrid.bounce", TestContext.Current.CancellationToken);
         Assert.False(uncategorized.Orphan);
-        Assert.Null(uncategorized.Category);
+        Assert.Equal(WebhookEventKind.Unknown, uncategorized.Category);
+    }
+
+    [Fact]
+    public async Task MessageEventList_NormalizesLegacyNullKindsToUnknown() {
+        var campaignId = Guid.NewGuid();
+        var contactId = Guid.NewGuid();
+        var messageId = Guid.NewGuid();
+        var db = _serviceProvider.GetRequiredService<CampaignsDbContext>();
+        var legacyEvent = Event(campaignId, messageId, contactId, "SendGrid.bounce", "Email", success: false, category: null);
+        db.MessageEvents.Add(legacyEvent);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await SetLegacyCategoryNullAsync(db, legacyEvent.Id, TestContext.Current.CancellationToken);
+
+        var result = await new MessageEventService(db).GetListAsync(new ListOptions<MessageEventListFilter>());
+
+        Assert.Equal(WebhookEventKind.Unknown, Assert.Single(result.Items).Category);
     }
 
     [Fact]
@@ -283,16 +306,22 @@ public sealed class CampaignEngagementMetricsTests : IAsyncLifetime
             RecipientId = "recipient-1",
             Content = []
         });
-        db.MessageEvents.Add(Event(campaignId, messageId, contactId, "SendGrid.open", "Email", success: true, category: WebhookEventCategory.Opened));
+        var legacyEvent = Event(campaignId, messageId, contactId, "SendGrid.bounce", "Email", success: false, category: null);
+        db.MessageEvents.AddRange(
+            Event(campaignId, messageId, contactId, "SendGrid.open", "Email", success: true, category: WebhookEventKind.Opened),
+            legacyEvent);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await SetLegacyCategoryNullAsync(db, legacyEvent.Id, TestContext.Current.CancellationToken);
 
         var details = await CreateService().GetCampaignRecipientDetails(campaignId, contactId);
-        var messageEvent = Assert.Single(details.Events);
+        var openedEvent = Assert.Single(details.Events, x => x.Type == "SendGrid.open");
+        var legacyUncategorizedEvent = Assert.Single(details.Events, x => x.Type == "SendGrid.bounce");
 
-        Assert.Equal(WebhookEventCategory.Opened, messageEvent.Category);
-        var json = JsonSerializer.Serialize(messageEvent, JsonSerializerOptionDefaults.GetDefaultSettings());
+        Assert.Equal(WebhookEventKind.Opened, openedEvent.Category);
+        Assert.Equal(WebhookEventKind.Unknown, legacyUncategorizedEvent.Category);
+        var json = JsonSerializer.Serialize(legacyUncategorizedEvent, JsonSerializerOptionDefaults.GetDefaultSettings());
         using var document = JsonDocument.Parse(json);
-        Assert.Equal("Opened", document.RootElement.GetProperty("category").GetString());
+        Assert.Equal("Unknown", document.RootElement.GetProperty("category").GetString());
     }
 
     private CampaignService CreateService() => new(
@@ -309,6 +338,11 @@ public sealed class CampaignEngagementMetricsTests : IAsyncLifetime
         Content = []
     };
 
+    private static Task<int> SetLegacyCategoryNullAsync(CampaignsDbContext db, Guid eventId, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE [cmp].[MessageEvent] SET [Category] = NULL WHERE [Id] = {eventId}",
+            cancellationToken);
+
     private static DbMessageEvent Event(
         Guid campaignId,
         Guid? messageId,
@@ -316,7 +350,7 @@ public sealed class CampaignEngagementMetricsTests : IAsyncLifetime
         string type,
         string channel,
         bool success,
-        WebhookEventCategory? category = null,
+        WebhookEventKind? category = WebhookEventKind.Unknown,
         bool orphan = false,
         string? receiptId = null) => new() {
             CampaignId = campaignId,

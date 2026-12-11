@@ -22,11 +22,11 @@ public sealed class VonageWebhookBasicAuthTests
     }
 
     [Theory]
-    [InlineData("accepted", WebhookEventCategory.Sent, true)]
-    [InlineData("delivered", WebhookEventCategory.Delivered, true)]
-    [InlineData("buffered", null, true)]
-    [InlineData("rejected", null, false)]
-    public async Task DeliveryStatuses_MapOnlyKnownCategories(string status, WebhookEventCategory? category, bool succeeded) {
+    [InlineData("accepted", WebhookEventKind.Sent, true)]
+    [InlineData("delivered", WebhookEventKind.Delivered, true)]
+    [InlineData("buffered", WebhookEventKind.Unknown, true)]
+    [InlineData("rejected", WebhookEventKind.Unknown, false)]
+    public async Task DeliveryStatuses_MapOnlyKnownCategories(string status, WebhookEventKind category, bool succeeded) {
         var result = await ParseAsync(CreateBaseParameters(status));
 
         Assert.True(result.Success);

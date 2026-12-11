@@ -228,9 +228,9 @@ public sealed class KapaTELWebhookHttpHandler : IWebhookHttpHandler {
         "DeliveredToPhone",
         "DeliveredToSMSC"
     };
-    private static readonly IReadOnlyDictionary<string, WebhookEventCategory> EventCategories = new Dictionary<string, WebhookEventCategory>(StringComparer.OrdinalIgnoreCase) {
-        ["DeliveredToSMSC"] = WebhookEventCategory.Sent,
-        ["DeliveredToPhone"] = WebhookEventCategory.Delivered
+    private static readonly IReadOnlyDictionary<string, WebhookEventKind> EventCategories = new Dictionary<string, WebhookEventKind>(StringComparer.OrdinalIgnoreCase) {
+        ["DeliveredToSMSC"] = WebhookEventKind.Sent,
+        ["DeliveredToPhone"] = WebhookEventKind.Delivered
     };
 
 
@@ -290,8 +290,8 @@ public sealed class KapaTELWebhookHttpHandler : IWebhookHttpHandler {
     }
 
 
-    private static WebhookEventCategory? GetCategory(string eventType) =>
-        EventCategories.TryGetValue(eventType, out var category) ? category : null;
+    private static WebhookEventKind GetCategory(string eventType) =>
+        EventCategories.TryGetValue(eventType, out var category) ? category : WebhookEventKind.Unknown;
 
     private static bool EventSucceeded(string eventType) {
         return SucceededStatuses.Contains(eventType);

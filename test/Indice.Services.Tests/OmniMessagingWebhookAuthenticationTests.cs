@@ -41,7 +41,7 @@ public sealed class OmniMessagingWebhookAuthenticationTests
         Assert.Equal("1795169614030130", webhookEvent.MessageId);
         Assert.Equal("1795169620679036", webhookEvent.EventId);
         Assert.True(webhookEvent.Succeeded);
-        Assert.Equal(WebhookEventCategory.Delivered, webhookEvent.Category);
+        Assert.Equal(WebhookEventKind.Delivered, webhookEvent.Category);
     }
 
     [Theory]
@@ -74,7 +74,7 @@ public sealed class OmniMessagingWebhookAuthenticationTests
         var webhookEvent = Assert.Single(result.Events);
         Assert.Equal(interaction, webhookEvent.EventType);
         Assert.True(webhookEvent.Succeeded);
-        Assert.Null(webhookEvent.Category);
+        Assert.Equal(WebhookEventKind.Unknown, webhookEvent.Category);
     }
 
     [Fact]
@@ -94,7 +94,7 @@ public sealed class OmniMessagingWebhookAuthenticationTests
         Assert.True(result.Success);
         var webhookEvent = Assert.Single(result.Events);
         Assert.Equal("pending", webhookEvent.EventType);
-        Assert.Null(webhookEvent.Category);
+        Assert.Equal(WebhookEventKind.Unknown, webhookEvent.Category);
     }
 
     [Fact]

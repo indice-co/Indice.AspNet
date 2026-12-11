@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 using Indice.Extensions;
 using Microsoft.Extensions.Options;
@@ -50,10 +50,10 @@ public sealed class YubotoWebhookSignatureTests
         var webhookEvent = Assert.Single(result.Events);
         Assert.Equal(description, webhookEvent.EventType);
         var expectedCategory = description.ToLowerInvariant() switch {
-            "delivered" or "viber or sms delivered" => WebhookEventCategory.Delivered,
-            "seen" => WebhookEventCategory.Opened,
-            "clicked" => WebhookEventCategory.Clicked,
-            _ => (WebhookEventCategory?)null
+            "delivered" or "viber or sms delivered" => WebhookEventKind.Delivered,
+            "seen" => WebhookEventKind.Opened,
+            "clicked" => WebhookEventKind.Clicked,
+            _ => WebhookEventKind.Unknown
         };
         Assert.Equal(expectedCategory, webhookEvent.Category);
         Assert.Equal(succeeded, webhookEvent.Succeeded);
@@ -62,14 +62,14 @@ public sealed class YubotoWebhookSignatureTests
     }
 
     [Theory]
-    [InlineData("1", WebhookEventCategory.Delivered)]
-    [InlineData("3", WebhookEventCategory.Opened)]
-    [InlineData("7", WebhookEventCategory.Clicked)]
-    [InlineData("2", null)]
-    [InlineData("9", null)]
-    [InlineData("10", null)]
-    [InlineData("999", null)]
-    public async Task NumericCallbackStatus_IsCategorized_WhenDescriptionIsMissing(string status, WebhookEventCategory? expectedCategory) {
+    [InlineData("1", WebhookEventKind.Delivered)]
+    [InlineData("3", WebhookEventKind.Opened)]
+    [InlineData("7", WebhookEventKind.Clicked)]
+    [InlineData("2", WebhookEventKind.Unknown)]
+    [InlineData("9", WebhookEventKind.Unknown)]
+    [InlineData("10", WebhookEventKind.Unknown)]
+    [InlineData("999", WebhookEventKind.Unknown)]
+    public async Task NumericCallbackStatus_IsCategorized_WhenDescriptionIsMissing(string status, WebhookEventKind expectedCategory) {
         var result = await ParseAsync(ComputeHmac().ToBase64UrlSafe(), status, statusDescription: null, channel: "sms", requireSignature: false);
 
         Assert.True(result.Success);
@@ -79,13 +79,14 @@ public sealed class YubotoWebhookSignatureTests
     }
 
     [Theory]
-    [InlineData("1", "Undelivered", false, null)]
-    [InlineData("-1", "Delivered", true, WebhookEventCategory.Delivered)]
-    public async Task StatusDescription_TakesPrecedenceOverNumericCode(string status, string description, bool succeeded, WebhookEventCategory? expectedCategory) {
+    [InlineData("1", "Undelivered", false, WebhookEventKind.Unknown)]
+    [InlineData("-1", "Delivered", true, WebhookEventKind.Delivered)]
+    public async Task StatusDescription_TakesPrecedenceOverNumericCode(string status, string description, bool succeeded, WebhookEventKind expectedCategory) {
         var result = await ParseAsync(ComputeHmac().ToBase64UrlSafe(), status, description, "sms");
 
         Assert.True(result.Success);
         var webhookEvent = Assert.Single(result.Events);
+        Assert.Equal(description, webhookEvent.EventType);
         Assert.Equal(succeeded, webhookEvent.Succeeded);
         Assert.Equal(expectedCategory, webhookEvent.Category);
     }

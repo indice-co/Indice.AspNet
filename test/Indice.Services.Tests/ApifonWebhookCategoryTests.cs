@@ -8,13 +8,13 @@ namespace Indice.Services.Tests;
 public sealed class ApifonWebhookCategoryTests
 {
     [Theory]
-    [InlineData(3, "accepted", WebhookEventCategory.Sent)]
-    [InlineData(4, "accepted_smsc", WebhookEventCategory.Sent)]
-    [InlineData(7, "delivered", WebhookEventCategory.Delivered)]
-    [InlineData(11, "open", WebhookEventCategory.Clicked)]
-    [InlineData(11, "OPEN", WebhookEventCategory.Clicked)]
-    [InlineData(99, "unknown", null)]
-    public async Task StatusText_MapsToProviderIndependentCategory(int statusCode, string statusText, WebhookEventCategory? expectedCategory) {
+    [InlineData(3, "accepted", WebhookEventKind.Sent)]
+    [InlineData(4, "accepted_smsc", WebhookEventKind.Sent)]
+    [InlineData(7, "delivered", WebhookEventKind.Delivered)]
+    [InlineData(11, "open", WebhookEventKind.Clicked)]
+    [InlineData(11, "OPEN", WebhookEventKind.Clicked)]
+    [InlineData(99, "unknown", WebhookEventKind.Unknown)]
+    public async Task StatusText_MapsToProviderIndependentCategory(int statusCode, string statusText, WebhookEventKind expectedCategory) {
         var result = await ParseAsync(statusCode, statusText);
 
         Assert.True(result.Success);
@@ -24,12 +24,12 @@ public sealed class ApifonWebhookCategoryTests
     }
 
     [Theory]
-    [InlineData(3, "Status:3", WebhookEventCategory.Sent)]
-    [InlineData(4, "Status:4", WebhookEventCategory.Sent)]
-    [InlineData(7, "Status:7", WebhookEventCategory.Delivered)]
-    [InlineData(11, "Status:11", WebhookEventCategory.Clicked)]
-    [InlineData(99, "Status:99", null)]
-    public async Task NumericStatus_IsUsedWhenTextIsMissing(int statusCode, string expectedEventType, WebhookEventCategory? expectedCategory) {
+    [InlineData(3, "Status:3", WebhookEventKind.Sent)]
+    [InlineData(4, "Status:4", WebhookEventKind.Sent)]
+    [InlineData(7, "Status:7", WebhookEventKind.Delivered)]
+    [InlineData(11, "Status:11", WebhookEventKind.Clicked)]
+    [InlineData(99, "Status:99", WebhookEventKind.Unknown)]
+    public async Task NumericStatus_IsUsedWhenTextIsMissing(int statusCode, string expectedEventType, WebhookEventKind expectedCategory) {
         var result = await ParseAsync(statusCode, null);
 
         Assert.True(result.Success);

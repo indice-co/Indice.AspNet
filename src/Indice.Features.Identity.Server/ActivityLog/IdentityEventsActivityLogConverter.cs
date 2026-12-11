@@ -1,9 +1,9 @@
 ﻿using Indice.Events;
 using Indice.Features.ActivityLogs;
 using Indice.Features.ActivityLogs.Models;
+using Indice.Features.Identity.Core.Data.Models;
 using Indice.Features.Identity.Core.Events;
 using Indice.Features.Identity.Core.Events.Models;
-using Indice.Features.Identity.Server.ActivityLog;
 
 namespace Indice.Features.Identity.Server;
 
@@ -100,6 +100,7 @@ public class IdentityEventsActivityLogConverter : IActivityLogFromEventConverter
         
         // Device events
         DeviceCreatedEvent e => CreateDeviceEntry(e.Device, nameof(DeviceCreatedEvent), "Device created", e.User, ActivityLogSeverity.Medium),
+        DeviceUpdatedEvent e when e.Device.ClientType == DeviceClientType.Browser && e.Reason is DeviceUpdateReason.SignInRefresh or DeviceUpdateReason.TrustedBrowserRefresh => null,
         DeviceUpdatedEvent e => CreateDeviceEntry(e.Device, nameof(DeviceUpdatedEvent), "Device updated", e.User, ActivityLogSeverity.Medium),
         DeviceDeletedEvent e => CreateDeviceEntry(e.Device, nameof(DeviceDeletedEvent), "Device deleted", null, ActivityLogSeverity.Medium),
         DeviceTrustRequestedEvent e => CreateDeviceEntry(e.Device, nameof(DeviceTrustRequestedEvent), "Device trust requested", e.User, ActivityLogSeverity.High),

@@ -102,7 +102,6 @@ const ADVANCED = ['subject', 'action', 'category', 'resourceType', 'resourceId',
               <th app-sort-header [list]="list" field="createdAt">{{ 'Logs.Columns.When' | translate }}</th>
               @if (!subject()) { <th app-sort-header [list]="list" field="subjectName">{{ 'Logs.Fields.Subject' | translate }}</th> }
               <th app-sort-header [list]="list" field="actionName">{{ 'ActivityLogs.Fields.Action' | translate }}</th>
-              <th app-sort-header [list]="list" field="severity">{{ 'ActivityLogs.Fields.Severity' | translate }}</th>
               <th app-sort-header [list]="list" field="category">{{ 'ActivityLogs.Fields.Category' | translate }}</th>
               <th app-sort-header [list]="list" field="resourceType">{{ 'ActivityLogs.Fields.Resource' | translate }}</th>
               <th>{{ 'Logs.Fields.Application' | translate }}</th>
@@ -125,10 +124,13 @@ const ADVANCED = ['subject', 'action', 'category', 'resourceType', 'resourceId',
                   }
                   <td class="max-w-80">
                     <div class="flex min-w-0 flex-col items-start gap-1">
-                      <div class="flex max-w-full min-w-0 items-center gap-2">
+                      <div class="flex max-w-full min-w-0 flex-wrap items-center gap-2">
                         <app-status-badge [tone]="entry.succeeded ? 'success' : 'error'" [title]="entry.actionName ?? ''">
                           <span class="truncate">{{ entry.actionName || ((entry.succeeded ? 'Logs.Outcome.Succeeded' : 'Logs.Outcome.Failed') | translate) }}</span>
                         </app-status-badge>
+                        @if (entry.severity) {
+                          <app-status-badge [tone]="severityTones[entry.severity]" [title]="'ActivityLogs.Fields.Severity' | translate">{{ ('ActivityLogs.Severities.' + entry.severity) | translate }}</app-status-badge>
+                        }
                         @if (entry.review) {
                           <!-- shrink-0: in a wide (overflowing) table the column shrinks to min-content and the svg would collapse to 0px -->
                           <span class="inline-flex shrink-0 text-warning" role="img" [title]="'Logs.Review.Marked' | translate" [attr.aria-label]="'Logs.Review.Marked' | translate">
@@ -140,11 +142,6 @@ const ADVANCED = ['subject', 'action', 'category', 'resourceType', 'resourceId',
                         <span class="max-w-full truncate text-xs text-base-content/65" [title]="entry.description">{{ entry.description }}</span>
                       }
                     </div>
-                  </td>
-                  <td class="whitespace-nowrap">
-                    @if (entry.severity) {
-                      <app-status-badge [tone]="severityTones[entry.severity]">{{ ('ActivityLogs.Severities.' + entry.severity) | translate }}</app-status-badge>
-                    } @else { — }
                   </td>
                   <td class="whitespace-nowrap">{{ entry.category || '—' }}</td>
                   <td class="max-w-56">
@@ -239,7 +236,7 @@ export class ActivityLogsViewComponent implements OnInit {
   }
 
   protected columns(): number {
-    return this.subject() ? 8 : 9;
+    return this.subject() ? 7 : 8;
   }
 
   public ngOnInit(): void {

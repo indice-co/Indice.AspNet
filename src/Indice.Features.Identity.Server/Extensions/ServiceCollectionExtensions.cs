@@ -22,6 +22,7 @@ using Indice.Features.Identity.Core.Data;
 using Indice.Features.Identity.Core.Data.Models;
 using Indice.Features.Identity.Core.ResponseHandling;
 using Indice.Features.Identity.Server;
+using Indice.Features.Identity.Server.ActivityLog;
 using Indice.Features.Identity.Server.Options;
 using Indice.Features.Identity.Server.Totp.Models;
 using Indice.Features.Identity.Server.Totp.Validators;
@@ -66,6 +67,7 @@ public static class IdentityServerEndpointServiceCollectionExtensions
         var options = new ExtendedIdentityServerOptions();
         setupAction?.Invoke(options);
         services.AddSingleton(options);
+        services.TryAddEnumerable(ServiceDescriptor.Transient<Indice.Features.ActivityLogs.IActivityLogEntryEnricher, IdentityClientActivityLogEnricher>());
         services.TryAddTransient(serviceProvider => {
             var o = serviceProvider.GetRequiredService<ExtendedIdentityServerOptions>();
             return new ExtendedIdentityDbContextSeedOptions<User, Role> {

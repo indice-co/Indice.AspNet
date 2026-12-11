@@ -1,7 +1,6 @@
 ﻿using Indice.Events;
 using Indice.Features.ActivityLogs;
 using Indice.Features.ActivityLogs.EntityFrameworkCore;
-using Indice.Features.ActivityLogs.Models;
 using Indice.Features.Identity.Server.ActivityLog;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -27,6 +26,7 @@ public static class ActivityLogsExtensions
         var options = new ActivityLogIdentityOptions(builder.Services, configuration);
         configure?.Invoke(options);
         builder.Services.AddActivityLogs(configuration, options.Configure);
+        options.AddEnricher<IdentityClientActivityLogEnricher>();
         if (options.EnableSubjectFilter) {
             options.AddFilter<SubjectFilter>();
         }

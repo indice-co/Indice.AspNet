@@ -114,6 +114,7 @@ public class KnowledgeDiscoveryTests
         var outline = new KnowledgeOutline([new(null, "Overview"), new("Cards", "Lost card")], HasMore: true);
 
         await first.GetOrCreateAsync("outline", _ => Task.FromResult(outline), TestContext.Current.CancellationToken);
+        await distributed.Written.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         var shared = await TestDiscoveryCache.Create(options: null, distributed)
             .GetOrCreateAsync("outline", _ => Task.FromResult(new KnowledgeOutline([], HasMore: false)), TestContext.Current.CancellationToken);
 

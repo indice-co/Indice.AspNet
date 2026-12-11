@@ -37,6 +37,12 @@ internal static class TestDiscoveryCache
     public sealed class DistributedCache : IDistributedCache
     {
         private readonly MemoryDistributedCache _inner = new(Options.Create(new MemoryDistributedCacheOptions()));
+        private readonly TaskCompletionSource _written = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>
+        /// Completes once an entry is written; <see cref="HybridCache"/> writes to its L2 in the background, after handing out the value.
+        /// </summary>
+        public Task Written => _written.Task;
 
         public byte[]? Get(string key) => _inner.Get(key);
         public Task<byte[]?> GetAsync(string key, CancellationToken token = default) => _inner.GetAsync(key, token);
@@ -44,7 +50,14 @@ internal static class TestDiscoveryCache
         public Task RefreshAsync(string key, CancellationToken token = default) => _inner.RefreshAsync(key, token);
         public void Remove(string key) => _inner.Remove(key);
         public Task RemoveAsync(string key, CancellationToken token = default) => _inner.RemoveAsync(key, token);
-        public void Set(string key, byte[] value, DistributedCacheEntryOptions options) => _inner.Set(key, value, options);
-        public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default) => _inner.SetAsync(key, value, options, token);
+        public void Set(string key, byte[] value, DistributedCacheEntryOptions options) {
+            _inner.Set(key, value, options);
+            _written.TrySetResult();
+        }
+
+        public async Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default) {
+            await _inner.SetAsync(key, value, options, token);
+            _written.TrySetResult();
+        }
     }
 }

@@ -155,6 +155,11 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
         if (!string.IsNullOrWhiteSpace(options.Filter.AssignedTo)) {
             queryCases = queryCases.Where(c => c.AssignedTo!.Id == options.Filter.AssignedTo);
         }
+        if (options.Filter.Unassigned is bool unassigned) {
+            queryCases = unassigned
+                ? queryCases.Where(c => c.AssignedTo!.Id == null)
+                : queryCases.Where(c => c.AssignedTo!.Id != null);
+        }
 
         IQueryable<CasePartial> query;
         if (ignoreAccessRules) {
@@ -419,6 +424,22 @@ internal class AdminCaseService : BaseCaseService, IAdminCaseService
                     return Expression.Lambda<Func<CasePartial, bool>>(andExp, expression.Parameters);
                 });
                 query = query.Where(aggregatedExpressionNeq);
+            }
+        }
+
+        // filter Statuses: the status of the current checkpoint type, the same one the dashboard metrics count by
+        if (options.Filter.Statuses?.Length > 0) {
+            var statusClauses = options.Filter.Statuses
+                .Select(f => (f.Operator, Status: Enum.TryParse<CaseStatus>(f.Value, ignoreCase: true, out var status) && Enum.IsDefined(status) ? status : (CaseStatus?)null))
+                .Where(x => x.Status.HasValue)
+                .ToList();
+            var includedStatuses = statusClauses.Where(x => x.Operator == FilterOperator.Eq).Select(x => x.Status).Distinct().ToList();
+            var excludedStatuses = statusClauses.Where(x => x.Operator == FilterOperator.Neq).Select(x => x.Status).Distinct().ToList();
+            if (includedStatuses.Count > 0) {
+                query = query.Where(c => includedStatuses.Contains(c.CheckpointType.Status));
+            }
+            if (excludedStatuses.Count > 0) {
+                query = query.Where(c => !excludedStatuses.Contains(c.CheckpointType.Status));
             }
         }
 

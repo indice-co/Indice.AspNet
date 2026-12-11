@@ -99,6 +99,43 @@ public class AdminCaseServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetCases_FiltersByStatusAndAssignment() {
+        // the same checkpoint code means a different status per case type, so only the status filter can tell them apart
+        var typeA = await AddCaseType(("Review", CaseStatus.InProgress), ("Closed", CaseStatus.Completed));
+        var typeB = await AddCaseType(("Review", CaseStatus.Completed));
+        var openUnassigned = await AddCase(typeA, "Review");
+        var openAssigned = await AddCase(typeA, "Review", assignedTo: "someone");
+        var closedUnassigned = await AddCase(typeA, "Closed");
+        var otherTypeReview = await AddCase(typeB, "Review");
+
+        async Task<Guid[]> Ids(Action<GetCasesListFilter> configure) {
+            var filter = new GetCasesListFilter {
+                ShowAll = true,
+                CaseTypeCodes = [(FilterClause)$"caseTypeCodes::eq::{typeA.Code}", (FilterClause)$"caseTypeCodes::eq::{typeB.Code}"]
+            };
+            configure(filter);
+            var result = await CreateService(passThroughMembership: true).GetCases(
+                Admin().UserToActor(ServiceProvider.GetRequiredService<IOptions<CasesOptions>>().Value),
+                new ListOptions<GetCasesListFilter> { Page = 1, Size = 50, Filter = filter });
+            return result.Items.Select(x => x.Id).Order().ToArray();
+        }
+        Guid[] Expected(params DbCase[] cases) => cases.Select(x => x.Id).Order().ToArray();
+
+        Assert.Equal(Expected(openUnassigned, openAssigned), await Ids(f => f.Statuses = [(FilterClause)"statuses::eq::InProgress"]));
+        Assert.Equal(Expected(openUnassigned, openAssigned, closedUnassigned, otherTypeReview),
+            await Ids(f => f.Statuses = [(FilterClause)"statuses::eq::InProgress", (FilterClause)"statuses::eq::Completed"]));
+        Assert.Equal(Expected(openUnassigned, openAssigned), await Ids(f => f.Statuses = [(FilterClause)"statuses::neq::Completed"]));
+        Assert.Equal(Expected(openUnassigned, closedUnassigned, otherTypeReview), await Ids(f => f.Unassigned = true));
+        Assert.Equal(Expected(openAssigned), await Ids(f => f.Unassigned = false));
+        Assert.Equal(Expected(openUnassigned), await Ids(f => {
+            f.Statuses = [(FilterClause)"statuses::eq::InProgress"];
+            f.Unassigned = true;
+        }));
+        // a value that is not a status is ignored
+        Assert.Equal(Expected(openUnassigned, openAssigned, closedUnassigned, otherTypeReview), await Ids(f => f.Statuses = [(FilterClause)"statuses::eq::Unknown"]));
+    }
+
+    [Fact]
     public async Task UpdateRelationKey_MovesOnlyThatCase() {
         var service = CreateService();
         var a = await AddCase("K1");
@@ -206,13 +243,61 @@ public class AdminCaseServiceTests : IAsyncLifetime
         Assert.False(await service.UpdateGroup(Guid.NewGuid(), "010"));
     }
 
-    private AdminCaseService CreateService() => new(
-        ServiceProvider.GetRequiredService<CasesDbContext>(),
-        ServiceProvider.GetRequiredService<IOptions<CasesOptions>>(),
-        Substitute.For<ICaseAuthorizationProvider>(),
-        Substitute.For<IAdminCaseMessageService>(),
-        Substitute.For<IPlatformEventService>()
-    );
+    private AdminCaseService CreateService(bool passThroughMembership = false) {
+        var caseAuthorization = Substitute.For<ICaseAuthorizationProvider>();
+        if (passThroughMembership) {
+            caseAuthorization
+                .GetCaseMembership(Arg.Any<IQueryable<CasePartial>>(), Arg.Any<UserActor>())
+                .Returns(call => Task.FromResult(call.Arg<IQueryable<CasePartial>>()));
+        }
+        return new(
+            ServiceProvider.GetRequiredService<CasesDbContext>(),
+            ServiceProvider.GetRequiredService<IOptions<CasesOptions>>(),
+            caseAuthorization,
+            Substitute.For<IAdminCaseMessageService>(),
+            Substitute.For<IPlatformEventService>()
+        );
+    }
+
+    private async Task<DbCaseType> AddCaseType(params (string Code, CaseStatus Status)[] checkpointTypes) {
+        var dbContext = ServiceProvider.GetRequiredService<CasesDbContext>();
+        var caseTypeId = Guid.NewGuid();
+        var caseType = new DbCaseType {
+            Id = caseTypeId,
+            Code = $"Type{caseTypeId:N}",
+            Title = "Test type",
+            DataSchema = new System.Text.Json.Nodes.JsonObject(),
+            CheckpointTypes = checkpointTypes
+                .Select(x => new DbCheckpointType { Id = Guid.NewGuid(), CaseTypeId = caseTypeId, Code = x.Code, Title = x.Code, Status = x.Status })
+                .ToList()
+        };
+        dbContext.CaseTypes.Add(caseType);
+        await dbContext.SaveChangesAsync();
+        return caseType;
+    }
+
+    /// <summary>Adds a submitted (non draft) case of <paramref name="caseType"/> sitting at the checkpoint with <paramref name="checkpointCode"/>.</summary>
+    private async Task<DbCase> AddCase(DbCaseType caseType, string checkpointCode, string? assignedTo = null) {
+        var dbContext = ServiceProvider.GetRequiredService<CasesDbContext>();
+        var @case = new DbCase {
+            Id = Guid.NewGuid(),
+            CaseTypeId = caseType.Id,
+            Channel = "web",
+            CreatedBy = new AuditMeta { Id = "tester", Name = "tester", Email = "tester@test.gr", When = DateTimeOffset.UtcNow },
+            AssignedTo = assignedTo is null ? null : new AuditMeta { Id = assignedTo, Name = assignedTo, When = DateTimeOffset.UtcNow }
+        };
+        dbContext.Cases.Add(@case);
+        var checkpoint = new DbCheckpoint {
+            CaseId = @case.Id,
+            CheckpointTypeId = caseType.CheckpointTypes.Single(x => x.Code == checkpointCode).Id,
+            CreatedBy = @case.CreatedBy.Clone()
+        };
+        dbContext.Checkpoints.Add(checkpoint);
+        await dbContext.SaveChangesAsync();
+        @case.CheckpointId = checkpoint.Id;
+        await dbContext.SaveChangesAsync();
+        return @case;
+    }
 
     private async Task<DbCase> AddCase(string? relationKey) {
         var dbContext = ServiceProvider.GetRequiredService<CasesDbContext>();

@@ -81,7 +81,13 @@ public enum CaseListFilter
     CheckpointTypeCodes,
 
     /// <summary>Filter using the key that correlates cases (also matched through metadata `ExternalCorrelationKey`).</summary>
-    RelationKey
+    RelationKey,
+
+    /// <summary>Filter using the status of the current checkpoint (Submitted, InProgress, Completed, Deleted).</summary>
+    Statuses,
+
+    /// <summary>Filter the cases assigned to nobody (or, negated, to someone).</summary>
+    Unassigned
 }
 
 /// <summary>

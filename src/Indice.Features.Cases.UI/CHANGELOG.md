@@ -23,6 +23,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ("Scanning", "Blocked", "Scan failed") and disable their open and download buttons. While it is off nothing is marked or disabled.
   A download that the server refuses with `409` is reported as a toast, wherever it starts and whatever the option says.
   Translation keys: `attachmentScanStatus.*`.
+- Cases list filters by case status (`CaseListFilter.Statuses`) and by "assigned to nobody" (`CaseListFilter.Unassigned`),
+  both shown by default. A filter that is already applied, e.g. by a dashboard link, is always shown, even when it is not
+  configured. Turning on "Assigned to me" removes the "assigned to nobody" filter.
+  The manager API `GET /api/manage/cases` has two new query parameters:
+  `Statuses` (`statuses::eq::InProgress`, `statuses::neq::Completed`) and `Unassigned` (`true` / `false`).
+  Translation keys: `cases.status`, `cases.nobody`.
+
+### Changed
+- The dashboard links to the cases list filter by case status instead of listing every checkpoint code, so the list
+  shows the same cases that the figures count. "Open, nobody assigned" is now a link too.
 
 ## [8.62.0]
 ### Added

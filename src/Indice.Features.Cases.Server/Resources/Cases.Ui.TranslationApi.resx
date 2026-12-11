@@ -1341,6 +1341,12 @@
   <data name="dashboard.attention.stale" xml:space="preserve">
     <value>open for more than {{days}} days</value>
   </data>
+  <data name="cases.status" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="cases.nobody" xml:space="preserve">
+    <value>Nobody</value>
+  </data>
   <data name="toasts.error.body" xml:space="preserve">
     <value>The server could not complete the request. Try again, and contact support if it keeps happening.</value>
   </data>

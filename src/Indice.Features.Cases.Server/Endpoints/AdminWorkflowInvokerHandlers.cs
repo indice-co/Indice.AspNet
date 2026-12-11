@@ -1,5 +1,4 @@
 ﻿using System.Security.Claims;
-using System.Text.Json;
 using Indice.Features.Cases.Core;
 using Indice.Features.Cases.Core.Localization;
 using Indice.Features.Cases.Core.Models;
@@ -86,8 +85,6 @@ internal static class AdminWorkflowInvokerHandlers
         IAuthorizationService authorizationService,
         CasesMessageDescriber casesMessageDescriber
     ) {
-        request.Data = JsonSerializer.SerializeToNode(request.Data);
-
         var bookmarks = await workflowManager.GetActionsByCaseId(caseId) as AvailableActions;
         // The edit that the workflow gives to the owner of the case is not for the back-office.
         var editBookmark = bookmarks?.EditBookmarks.FirstOrDefault(x => !x.AllowOwner);

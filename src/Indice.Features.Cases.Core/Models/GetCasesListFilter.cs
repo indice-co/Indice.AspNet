@@ -58,4 +58,14 @@ public class GetCasesListFilter
 
     /// <summary>The user Id assigned to case.</summary>
     public string? AssignedTo { get; set; }
+
+    /// <summary>The list of case statuses to filter, matched against the status of each case's current checkpoint type (e.g. <c>statuses::eq::InProgress</c>).</summary>
+    /// <remarks>
+    /// Equals clauses are combined with OR and not-equals clauses with AND; values that are not a <see cref="CaseStatus"/> are ignored.
+    /// Unlike <see cref="CheckpointTypeCodes"/> this does not depend on checkpoint type codes, which may map to different statuses across case types.
+    /// </remarks>
+    public FilterClause[]? Statuses { get; set; } = [];
+
+    /// <summary>When <see langword="true"/> only the cases assigned to nobody, when <see langword="false"/> only the cases assigned to someone.</summary>
+    public bool? Unassigned { get; set; }
 }

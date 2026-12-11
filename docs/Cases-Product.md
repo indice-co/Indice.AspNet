@@ -102,6 +102,13 @@ Each case type's process is an Elsa workflow, tagged with the case type's code a
 - **Rendered as-is** — the SPA shows exactly those: assign-to-me, the edit form, approve / reject with reject reasons,
   one button per custom action.
 - **Resumed by the API** — `manage/cases/{id}/assign | edit | approve | trigger-action` resumes the matching bookmark.
+- **Given to the customer, when the workflow says so** — an *Await Action* with *Allow Owner* is listed by
+  `GET my/cases/{id}/actions` and triggered by `POST my/cases/{id}/trigger-action`, for the owner and the co-owners that can
+  contribute. The back office does not see or trigger it. Triggering it publishes the latest data of the case. A customer
+  resubmitting a returned case is such an action.
+- **Edited by the customer, when the workflow says so** — an *Await Edit* with *Allow Owner* sets `HasEdit` in
+  `GET my/cases/{id}/actions` and is resumed by `POST my/cases/{id}/edit`, which publishes what was saved. The back office does
+  not see or do that edit. Outside it a submitted case takes no data and no files from the customer; a draft takes both freely.
 
 > The buttons a user sees are a function of the case's live position in its workflow and the user's role — no UI code per process.
 
@@ -123,6 +130,8 @@ Three layers: what your role allows, which records you were granted, and what yo
 - **`my/cases`** — create a draft, update it, upload attachments, submit, list, get, download the PDF.
 - **Timeline & comments** **(next release)** — read the public timeline, comment and reply, list and download the
   attachments, discard a draft. What a customer adds is always public.
+- **Remove an attachment** **(next release)** — `DELETE my/cases/{caseId}/attachments/{attachmentId}`, on a draft or while
+  the workflow gives the edit to the owner. Only for a file that a customer uploaded and the published data do not use.
 - **Public view only** — the customer sees the public checkpoint, the published data and, on rejection, the reason;
   never internal steps or back-office comments. In the customer timeline the back office appears as "Case team"
   (`CustomerTimelineStaffDisplayName`), not by name **(next release)**.

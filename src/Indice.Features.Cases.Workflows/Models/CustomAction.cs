@@ -9,6 +9,9 @@ public class CustomAction
     /// <summary>The Role allowed to trigger the action.</summary>
     public string? AllowedRole { get; set; }
 
+    /// <summary>Determines whether the owner of the case can trigger the action through the My Cases API.</summary>
+    public bool? AllowOwner { get; set; }
+
     /// <summary>The name of the action.</summary>
     public string? Name { get; set; }
 

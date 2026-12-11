@@ -81,13 +81,18 @@ internal static class MyCasesApi
         group.MapPost("{caseId}/attachments", MyCasesHandlers.UploadCaseAttachment)
             .WithName(nameof(MyCasesHandlers.UploadCaseAttachment))
             .DisableAntiforgery()
-            .WithSummary("Upload an attachment to the case.")
+            .WithSummary("Upload an attachment to a draft case, or to a submitted case while the workflow gives the edit to the owner of the case.")
             .LimitUpload(uploadlimit.DefaultMaxFileSizeBytes, string.Join(',', uploadlimit.DefaultAllowedFileExtensions))
+            .RequireAuthorization(policy => policy.RequireCasesOwnershipAccess(ContactPermission.Contributor));
+
+        group.MapDelete("{caseId}/attachments/{attachmentId:guid}", MyCasesHandlers.DeleteMyCaseAttachment)
+            .WithName(nameof(MyCasesHandlers.DeleteMyCaseAttachment))
+            .WithSummary("Remove an attachment that a customer uploaded and the published data do not use, from a draft case or from a submitted case while the workflow gives the edit to the owner of the case.")
             .RequireAuthorization(policy => policy.RequireCasesOwnershipAccess(ContactPermission.Contributor));
 
         group.MapPut("{caseId}", MyCasesHandlers.UpdateCase)
             .WithName(nameof(MyCasesHandlers.UpdateCase))
-            .WithSummary("Update the case with the business data as defined at the specific case type.")
+            .WithSummary("Update a draft case with the business data as defined at the specific case type. A submitted case is edited through the workflow.")
             .WithParameterValidation<UpdateCaseRequest>()
             .RequireAuthorization(policy => policy.RequireCasesOwnershipAccess(ContactPermission.Contributor));
 
@@ -111,6 +116,11 @@ internal static class MyCasesApi
             .WithName(nameof(MyCasesHandlers.GetMyCaseCoOwners))
             .WithSummary("Get the co-owners of the case with their names and permission. Co-owners are managed by the back-office.")
             .RequireAuthorization(policy => policy.RequireCasesOwnershipAccess());
+
+        group.MapGet("{caseId}/actions", MyCasesHandlers.GetMyCaseActions)
+            .WithName(nameof(MyCasesHandlers.GetMyCaseActions))
+            .WithSummary("Get what the workflow gives to the owner of the case at this point: the edit and the actions to trigger.")
+            .RequireAuthorization(policy => policy.RequireCasesOwnershipAccess(ContactPermission.Contributor));
 
         return routes;
     }

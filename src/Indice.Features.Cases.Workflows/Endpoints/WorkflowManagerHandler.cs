@@ -195,6 +195,7 @@ internal static class WorkflowManagerHandler
         return new CustomAction {
             Id = (string)activityData[nameof(AwaitActionActivity.ActionId)],
             AllowedRole = activityData.TryGetValue(nameof(AwaitActionActivity.AllowedRole), out var role) ? role as string : null,
+            AllowOwner = activityData.TryGetValue(nameof(AwaitActionActivity.AllowOwner), out var allowOwner) ? allowOwner as bool? : false,
             Name = activityData.TryGetValue(nameof(AwaitActionActivity.ActionName), out var name) ? name as string : null,
             Label = activityData.TryGetValue(nameof(AwaitActionActivity.ActionLabel), out var label) ? label as string : null,
             Class = activityData.TryGetValue(nameof(AwaitActionActivity.ActionClass), out var @class) ? @class as string : null,

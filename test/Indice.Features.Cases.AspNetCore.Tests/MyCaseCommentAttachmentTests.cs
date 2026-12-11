@@ -16,6 +16,7 @@ using Indice.Features.Cases.Core.Services.CaseMessageService;
 using Indice.Features.Cases.Server;
 using Indice.Features.Cases.Server.Authorization;
 using Indice.Features.Cases.Server.Endpoints.Validators;
+using Indice.Features.Cases.Server.Integration;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -146,6 +147,10 @@ public class MyCaseCommentAttachmentTests
                 services.AddSingleton(Substitute.For<IMyCaseService>());
                 services.AddSingleton(Substitute.For<ICaseTemplateService>());
                 services.AddSingleton(Substitute.For<ICasePdfService>());
+                // the workflow gives the edit to the owner: a submitted case takes the files of the customer only then
+                var workflowManager = Substitute.For<ICasesWorkflowManager>();
+                workflowManager.GetActionsByCaseId(Arg.Any<Guid>()).Returns(new AvailableActions { EditBookmarks = [new AwaitEditBookmark { AllowOwner = true }] });
+                services.AddSingleton(workflowManager);
                 services.AddSingleton(Substitute.For<ICaseAttachmentScanService>());
                 services.AddTransient<IMyCaseMessageService, MyCaseMessageService>();
             });

@@ -114,6 +114,7 @@ public static class CaseServerFeatureExtensions
         // my account
         routes.MapMyCases();
         routes.MapMyCaseTypes();
+        routes.MapMyWorkflowInvoker();
         // management endpoints
         routes.MapAdminCases();
         routes.MapAdminAttachments();

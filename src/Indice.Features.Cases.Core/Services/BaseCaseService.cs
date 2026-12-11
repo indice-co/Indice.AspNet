@@ -87,13 +87,13 @@ internal abstract class BaseCaseService
         return deleted > 0;
     }
 
-    private async Task DeleteAttachmentFile(Guid caseId, string path) {
+    protected async Task DeleteAttachmentFile(Guid caseId, string path) {
         try {
             await FileService!.DeleteAsync(path);
         } catch (FileNotFoundServiceException exception) {
-            Logger.LogDebug(exception, "File '{Path}' of discarded draft '{CaseId}' was already missing during cleanup.", path, caseId);
+            Logger.LogDebug(exception, "File '{Path}' of case '{CaseId}' was already missing during cleanup.", path, caseId);
         } catch (Exception exception) {
-            Logger.LogWarning(exception, "Could not delete the file '{Path}' of the discarded draft '{CaseId}'. The file is orphaned.", path, caseId);
+            Logger.LogWarning(exception, "Could not delete the file '{Path}' of case '{CaseId}'. The file is orphaned.", path, caseId);
         }
     }
 

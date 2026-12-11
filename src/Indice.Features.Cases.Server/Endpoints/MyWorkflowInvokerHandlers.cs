@@ -29,7 +29,7 @@ internal static class MyWorkflowInvokerHandlers
     public static async Task<Results<NoContent, ProblemHttpResult>> TriggerMyCaseAction(Guid caseId, ActionRequest request, ClaimsPrincipal user,
         IOptions<CasesOptions> casesOptions, ICasesWorkflowManager workflowManager, IAdminCaseService adminCaseService) {
         var actions = await workflowManager.GetActionsByCaseId(caseId) as AvailableActions;
-        var allowed = actions?.CustomActions?.Any(x => x.AllowOwner == true && Guid.TryParse(x.Id, out var id) && id == request.Id) == true;
+        var allowed = actions?.CustomActions?.Any(x => x.AllowOwner && Guid.TryParse(x.Id, out var id) && id == request.Id) == true;
         if (!allowed) {
             return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "This action is not available for the case.");
         }
@@ -53,7 +53,7 @@ internal static class MyWorkflowInvokerHandlers
         IOptions<CasesOptions> casesOptions, ICasesWorkflowManager workflowManager, IAdminCaseService adminCaseService) {
         var actions = await workflowManager.GetActionsByCaseId(caseId) as AvailableActions;
         // The owner and the co-owners that can contribute decide: the role and "Block previous approver" of the activity are for the back-office.
-        var allowed = actions?.ApprovalBookmarks?.Any(x => x.AllowOwner == true) == true;
+        var allowed = actions?.ApprovalBookmarks?.Any(x => x.AllowOwner) == true;
         if (!allowed) {
             return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "The case cannot be approved or rejected at this point.");
         }
@@ -81,17 +81,18 @@ internal static class MyWorkflowInvokerHandlers
         request.Data = JsonSerializer.SerializeToNode(request.Data);
 
         var actions = await workflowManager.GetActionsByCaseId(caseId) as AvailableActions;
-        var allowed = actions?.EditBookmarks?.Any(x => x.AllowOwner == true) == true;
+        var allowed = actions?.EditBookmarks?.Any(x => x.AllowOwner) == true;
         if (!allowed) {
             return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "The case cannot be edited at this point.");
         }
 
         // The owner edits the fields of the owner's ("frontend") schema. What else the case holds stays as it is, and is not taken from the request.
         // A schema that names no properties cannot tell the fields apart: the request replaces the data, as the edit of the back-office does.
-        var saved = await dbContext.Cases.Where(x => x.Id == caseId).Select(x => new { Schema = x.CaseType.DataSchema, Data = (object?)x.Data.Data }).FirstOrDefaultAsync();
+        var saved = await dbContext.Cases.Where(x => x.Id == caseId).Select(x => new { Schema = x.CaseType.DataSchema, x.Data.Data }).FirstOrDefaultAsync();
         var schema = (saved?.Schema as JsonObject)?["frontend"] ?? saved?.Schema;
         if ((schema as JsonObject)?["properties"] is JsonObject properties && request.Data is JsonObject edited) {
-            var data = JsonSerializer.SerializeToNode(saved!.Data) as JsonObject ?? [];
+            object? savedData = saved!.Data;
+            var data = JsonSerializer.SerializeToNode(savedData) as JsonObject ?? [];
             foreach (var name in properties.Select(x => x.Key)) {
                 data.Remove(name);
                 if (edited.TryGetPropertyValue(name, out var value)) {

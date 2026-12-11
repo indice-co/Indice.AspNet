@@ -907,7 +907,7 @@ namespace Indice.Features.Cases.Server.Integration
 
         /// <summary>Determines whether the owner of the case can trigger the action through the My Cases API.</summary>
         [System.Text.Json.Serialization.JsonPropertyName("allowOwner")]
-        public bool? AllowOwner { get; set; }
+        public bool AllowOwner { get; set; }
 
     }
 

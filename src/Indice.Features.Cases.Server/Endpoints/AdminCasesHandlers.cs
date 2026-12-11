@@ -206,11 +206,11 @@ internal static class AdminCasesHandlers
         var assignedToId = @case!.AssignedToId;
         var caseIsAssigned = !string.IsNullOrWhiteSpace(assignedToId);
         // The custom actions that the workflow gives to the owner of the case are not for the back-office, also for an admin.
-        var customActions = actions.CustomActions?.Where(x => x.AllowOwner != true).ToList();
+        var customActions = actions.CustomActions?.Where(x => !x.AllowOwner).ToList();
         // The same goes for the edit that the workflow gives to the owner of the case.
-        var editBookmarks = actions.EditBookmarks?.Where(x => x.AllowOwner != true).ToList();
+        var editBookmarks = actions.EditBookmarks?.Where(x => !x.AllowOwner).ToList();
         // And for the approval that the workflow gives to the owner of the case.
-        var approvalBookmarks = actions.ApprovalBookmarks?.Where(x => x.AllowOwner != true).ToList();
+        var approvalBookmarks = actions.ApprovalBookmarks?.Where(x => !x.AllowOwner).ToList();
 
         // If user is Admin, they can do everything except assign an already assigned case
         if (currentUser.IsAdmin() || currentUser.IsSystemClient()) {

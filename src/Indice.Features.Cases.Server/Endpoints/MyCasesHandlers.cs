@@ -95,7 +95,7 @@ internal static class MyCasesHandlers
         var draft = await dbContext.Cases.Where(x => x.Id == caseId).Select(x => (bool?)x.Draft).FirstOrDefaultAsync();
         if (draft == false) {
             var actions = await workflowManager.GetActionsByCaseId(caseId) as AvailableActions;
-            if (actions?.EditBookmarks?.Any(x => x.AllowOwner == true) != true) {
+            if (actions?.EditBookmarks?.Any(x => x.AllowOwner) != true) {   
                 return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "The case cannot be edited at this point.");
             }
         }
@@ -172,9 +172,9 @@ internal static class MyCasesHandlers
         var actions = await workflowManager.GetActionsByCaseId(caseId) as AvailableActions;
         // The owner has the approval, the edit and the custom actions that the workflow gives to the owner: the assignment, approval, edit and actions of the back-office are not for the owner.
         return TypedResults.Ok(new CaseActions {
-            HasApproval = actions?.ApprovalBookmarks?.Any(x => x.AllowOwner == true) == true,
-            HasEdit = actions?.EditBookmarks?.Any(x => x.AllowOwner == true) == true,
-            CustomActions = actions?.CustomActions?.Where(x => x.AllowOwner == true).Select(x => x.CreateFromWorkflowAction()).ToList() ?? []
+            HasApproval = actions?.ApprovalBookmarks?.Any(x => x.AllowOwner) == true,
+            HasEdit = actions?.EditBookmarks?.Any(x => x.AllowOwner) == true,
+            CustomActions = actions?.CustomActions?.Where(x => x.AllowOwner).Select(x => x.CreateFromWorkflowAction()).ToList() ?? []
         });
     }
 

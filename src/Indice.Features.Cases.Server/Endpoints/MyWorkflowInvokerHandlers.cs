@@ -90,7 +90,11 @@ internal static class MyWorkflowInvokerHandlers
         // A schema that names no properties cannot tell the fields apart: the request replaces the data, as the edit of the back-office does.
         var saved = await dbContext.Cases.Where(x => x.Id == caseId).Select(x => new { Schema = x.CaseType.DataSchema, x.Data.Data }).FirstOrDefaultAsync();
         var schema = (saved?.Schema as JsonObject)?["frontend"] ?? saved?.Schema;
-        if ((schema as JsonObject)?["properties"] is JsonObject properties && request.Data is JsonObject edited) {
+        if ((schema as JsonObject)?["properties"] is JsonObject properties) {
+            // Data that is not an object has none of the owner's fields, and would replace the fields of the back-office.
+            if (request.Data is not JsonObject edited) {
+                return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "The data of the case must be an object.");
+            }
             object? savedData = saved!.Data;
             var data = JsonSerializer.SerializeToNode(savedData) as JsonObject ?? [];
             foreach (var name in properties.Select(x => x.Key)) {

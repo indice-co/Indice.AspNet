@@ -291,6 +291,12 @@ public class MyCaseActionsTests
         Assert.Equal("checked", data["notes"]![0]!.GetValue<string>());
         Assert.False(data.ContainsKey("unknown"));
 
+        // data that is not an object is refused: it would replace the fields of the back-office
+        sent = null;
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, Owner, HttpMethod.Post, url, new { data = Array.Empty<int>() })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, Owner, HttpMethod.Post, url, new { data = "x" })).StatusCode);
+        Assert.Null(sent);
+
         // a case type with one schema for both: what the schema does not name stays as it was
         await SetSchemaAndLatestData(host, """{ "type": "object", "properties": { "iban": { "type": "string" } } }""", Saved);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Owner, HttpMethod.Post, url, new { data = new { iban = "newer", riskScore = 0 } })).StatusCode);

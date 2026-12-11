@@ -173,7 +173,7 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
                 x.FileExtension,
                 // The comment that every upload writes is the only record of who uploaded the file.
                 UploadedByCustomer = DbContext.Comments.Any(c => c.AttachmentId == x.Id && c.IsCustomer),
-                PublicData = (object?)x.Case.PublicData.Data
+                PublicData = x.Case.PublicData.Data
             })
             .SingleOrDefaultAsync();
         if (attachment is null) {

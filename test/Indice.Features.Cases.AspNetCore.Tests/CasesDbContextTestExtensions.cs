@@ -1,4 +1,5 @@
 ﻿using System.Security.Claims;
+using System.Text.Json.Nodes;
 using Indice.Features.Cases.Core;
 using Indice.Features.Cases.Core.Data;
 using Indice.Features.Cases.Core.Data.Models;
@@ -47,7 +48,7 @@ internal static class CasesDbContextTestExtensions
             Versions = new List<DbCaseData> {
                 new DbCaseData {
                     CreatedBy = AuditMeta.Create(principal.UserToActor(casesOptions)),
-                    Data = new { test = true, customerId = 123 }
+                    Data = new { test = true, customerId = 123 }.ToJsonNode()
                 }
             }
         },
@@ -59,20 +60,7 @@ internal static class CasesDbContextTestExtensions
             Versions = new List<DbCaseData> {
                 new DbCaseData {
                     CreatedBy = AuditMeta.Create(principal.UserToActor(casesOptions)),
-                    Data = new { test = true, customerId = 123 }
-                }
-            }
-        },
-
-        new DbCase {
-            CaseTypeId = caseType.Id,
-            Channel = "web",
-            CreatedBy = AuditMeta.Create(principal.UserToActor(casesOptions)),
-            Owner = Owner(),
-            Versions = new List<DbCaseData> {
-                new DbCaseData {
-                    CreatedBy = AuditMeta.Create(principal.UserToActor(casesOptions)),
-                    Data = new { test = true, customerId = 555 }
+                    Data = new { test = true, customerId = 123 }.ToJsonNode()
                 }
             }
         },
@@ -85,7 +73,20 @@ internal static class CasesDbContextTestExtensions
             Versions = new List<DbCaseData> {
                 new DbCaseData {
                     CreatedBy = AuditMeta.Create(principal.UserToActor(casesOptions)),
-                    Data = new { test = true, customerId = 667 }
+                    Data = new { test = true, customerId = 555 }.ToJsonNode()
+                }
+            }
+        },
+
+        new DbCase {
+            CaseTypeId = caseType.Id,
+            Channel = "web",
+            CreatedBy = AuditMeta.Create(principal.UserToActor(casesOptions)),
+            Owner = Owner(),
+            Versions = new List<DbCaseData> {
+                new DbCaseData {
+                    CreatedBy = AuditMeta.Create(principal.UserToActor(casesOptions)),
+                    Data = new { test = true, customerId = 667 }.ToJsonNode()
                 }
             }
         },
@@ -97,7 +98,7 @@ internal static class CasesDbContextTestExtensions
             Versions = new List<DbCaseData> {
                 new DbCaseData {
                     CreatedBy = AuditMeta.Create(principal.UserToActor(casesOptions)),
-                    Data = new { test = true, customerId = 123 }
+                    Data = new { test = true, customerId = 123 }.ToJsonNode()
                 }
             }
         });

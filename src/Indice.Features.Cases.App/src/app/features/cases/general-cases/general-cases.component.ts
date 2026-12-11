@@ -11,7 +11,7 @@ import {
 } from '@lucide/angular';
 import { settings } from 'src/app/core/models/settings';
 import { CaseTypeService } from 'src/app/core/services/case-type.service';
-import { CasePartial, CasesApiService, CaseTypePartial, CheckpointType } from 'src/app/core/services/cases-api.service';
+import { CasePartial, CasesApiService, CaseStatus, CaseTypePartial, CheckpointType } from 'src/app/core/services/cases-api.service';
 import { FilterCachingService } from 'src/app/core/services/filter-caching.service';
 import { AppLanguagesService } from 'src/app/shared/services/app-languages.service';
 import { QueriesModalComponent, QueryModalData } from 'src/app/shared/components/query-modal/query-modal.component';
@@ -48,7 +48,9 @@ const DEFAULT_FILTERS: Record<string, boolean> = {
   DateRange: true,
   CaseTypeCodes: true,
   CheckpointTypeCodes: true,
-  RelationKey: true
+  RelationKey: true,
+  Statuses: true,
+  Unassigned: true
 };
 
 const DEFAULT_COLUMNS: CaseColumnConfig[] = [
@@ -64,6 +66,9 @@ const DEFAULT_COLUMNS: CaseColumnConfig[] = [
 ];
 
 const ASSIGNED_TO = 'assignedTo';
+const STATUSES = 'statuses';
+/** `unassigned::eq::true` lists the cases assigned to nobody, `unassigned::neq::true` the ones assigned to someone. */
+const UNASSIGNED = 'unassigned';
 
 /** Template dependencies, shared with {@link CaseTypeSpecificCasesComponent} which reuses the template. */
 export const CASES_LIST_IMPORTS = [
@@ -140,6 +145,8 @@ export class GeneralCasesComponent {
     }
     const t = (key: string) => this._translate.instant(key);
     const enabled = this.enabledFilters();
+    // a filter that is already applied (e.g. from a dashboard link) stays visible even when not configured
+    const applied = new Set(this.list.filters().map(f => f.member));
     const options: SearchOption[] = [];
     if (enabled.ReferenceNumber) {
       options.push({ field: 'referenceNumber', name: t('cases.referenceNumber'), dataType: 'string' });
@@ -176,6 +183,18 @@ export class GeneralCasesComponent {
         multiTerm: true,
         options: this._checkpointTypes().map(c => ({ value: c.code, label: c.title ?? c.code! }))
       });
+    }
+    if (enabled.Statuses || applied.has(STATUSES)) {
+      options.push({
+        field: STATUSES,
+        name: t('cases.status'),
+        dataType: 'array',
+        multiTerm: true,
+        options: Object.values(CaseStatus).map(status => ({ value: status, label: t(`caseStatus.${status}`) }))
+      });
+    }
+    if (enabled.Unassigned || applied.has(UNASSIGNED)) {
+      options.push({ field: UNASSIGNED, name: t('cases.assignedTo'), dataType: 'array', options: [{ value: 'true', label: t('cases.nobody') }] });
     }
     // case type pages may add filters on case metadata
     options.push(...((this.currentCaseType()?.gridFilterConfig as SearchOption[] | undefined) ?? []));
@@ -227,7 +246,8 @@ export class GeneralCasesComponent {
   }
 
   protected toggleAssignedToMe(): void {
-    const others = this.list.filters().filter(f => f.member !== ASSIGNED_TO);
+    // "assigned to me" and "assigned to nobody" exclude each other
+    const others = this.list.filters().filter(f => f.member !== ASSIGNED_TO && (this.assignedToMe() || f.member !== UNASSIGNED));
     const userId = this._auth.getSubjectId();
     this.list.setFilters(this.assignedToMe() || !userId ? others : [...others, new FilterClause(ASSIGNED_TO, userId)]);
   }
@@ -307,6 +327,7 @@ export class GeneralCasesComponent {
     const caseType = code ? this._caseTypes()?.find(c => c.code === code) : undefined;
     const metadataFields: string[] = ((caseType?.gridFilterConfig as SearchOption[] | undefined) ?? []).map(c => c.field);
     const metadata = metadataFields.flatMap(field => terms(field).map(term => `metadata.${term}`));
+    const unassigned = query.filters.find(f => f.member === UNASSIGNED);
     this._filterCaching.setParams(this.cacheKey(), this.list.toQueryParams());
     return this._api.getCases(
       query.page,
@@ -327,7 +348,9 @@ export class GeneralCasesComponent {
       terms('relationKey'),
       undefined,
       undefined,
-      query.filters.find(f => f.member === ASSIGNED_TO)?.value || undefined
+      query.filters.find(f => f.member === ASSIGNED_TO)?.value || undefined,
+      terms(STATUSES),
+      unassigned ? (`${unassigned.value}`.toLowerCase() === 'true') === (unassigned.operator !== 'neq') : undefined
     );
   }
 

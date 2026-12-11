@@ -1,15 +1,14 @@
 import { Injectable, inject } from '@angular/core';
 import { Params } from '@angular/router';
 import { AuthService } from '@indice/ng-auth';
-import { Observable, map, of, shareReplay } from 'rxjs';
-import { CaseTypeService } from 'src/app/core/services/case-type.service';
+import { Observable, map, of } from 'rxjs';
 import {
   CaseDashboardMetrics, CasePartial, CaseStatus, CasesApiService, GroupByReportResult, ReportTag
 } from 'src/app/core/services/cases-api.service';
 import { FilterClause, Operators } from 'src/app/ui/list/filter-clause';
 
-/** Distinct checkpoint type codes per checkpoint status. */
-export type StatusCodes = Record<CaseStatus, string[]>;
+/** The statuses of a case that is still open. */
+export const OPEN_STATUSES: CaseStatus[] = [CaseStatus.Submitted, CaseStatus.InProgress];
 
 /** Days of daily intake requested from the server; the last 7 are "this week". */
 export const INTAKE_DAYS = 14;
@@ -20,26 +19,12 @@ const DAY = 24 * 60 * 60 * 1000;
 
 /**
  * Dashboard data. The figures come from the server's dashboard metrics endpoint (one call, same visibility rules as the
- * case list); checkpoint type codes are loaded only to build links into the case list with equivalent filters.
+ * case list); the links open the case list with the equivalent filters (checkpoint status, assignee, submission date).
  */
 @Injectable()
 export class DashboardMetricsService {
   private readonly _api = inject(CasesApiService);
   private readonly _auth = inject(AuthService);
-  private readonly _caseTypes = inject(CaseTypeService);
-
-  public readonly statusCodes$: Observable<StatusCodes> = this._caseTypes.getCheckpointTypes().pipe(
-    map(types => {
-      const codes: StatusCodes = { Submitted: [], InProgress: [], Completed: [], Deleted: [] };
-      for (const type of types) {
-        if (type.status && type.code && !codes[type.status].includes(type.code)) {
-          codes[type.status].push(type.code);
-        }
-      }
-      return codes;
-    }),
-    shareReplay(1)
-  );
 
   public get userId(): string | undefined {
     return this._auth.getSubjectId();
@@ -58,15 +43,16 @@ export class DashboardMetricsService {
     return this._api.getDashboardMetrics(INTAKE_DAYS, STALE_AFTER_DAYS);
   }
 
-  /** The latest cases assigned to the current user; restricted to open checkpoints when the statuses are known. */
-  public myQueue(openCodes: string[] | null): Observable<CasePartial[]> {
+  /** The latest open cases assigned to the current user. */
+  public myQueue(): Observable<CasePartial[]> {
     const assignedTo = this.userId;
-    if (!assignedTo || (openCodes && openCodes.length === 0)) {
+    if (!assignedTo) {
       return of([]);
     }
     return this._api
       .getCases(1, 5, 'createdByWhen-', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-        toCheckpointTerms(openCodes ?? undefined), undefined, undefined, undefined, undefined, undefined, undefined, assignedTo)
+        undefined, undefined, undefined, undefined, undefined, undefined, undefined, assignedTo,
+        DashboardMetricsService.statusFilters(OPEN_STATUSES).map(f => f.toApiTerm()))
       .pipe(map(result => result.items ?? []));
   }
 
@@ -84,8 +70,12 @@ export class DashboardMetricsService {
     return { page: 1, pagesize: 20, sort: 'createdByWhen', dir: 'desc', filter: FilterClause.stringifyList(filters) };
   }
 
-  public static codeFilters(codes: string[]): FilterClause[] {
-    return codes.map(code => new FilterClause('checkpointTypeCodes', code, 'eq', 'array'));
+  public static statusFilters(statuses: CaseStatus[]): FilterClause[] {
+    return statuses.map(status => new FilterClause('statuses', status, 'eq', 'array'));
+  }
+
+  public static unassignedFilter(): FilterClause {
+    return new FilterClause('unassigned', 'true', 'eq', 'array');
   }
 
   public static fromFilter(date: Date): FilterClause {
@@ -99,9 +89,4 @@ export class DashboardMetricsService {
   public static assignedToFilter(userId: string): FilterClause {
     return new FilterClause('assignedTo', userId, 'eq', 'string');
   }
-}
-
-/** The API expects filter terms (`checkpointTypeCodes::eq::CODE`), not bare codes; a bare code is silently ignored. */
-function toCheckpointTerms(codes: string[] | undefined): string[] | undefined {
-  return codes?.map(code => `checkpointTypeCodes::eq::${code}`);
 }

@@ -1341,6 +1341,12 @@
   <data name="dashboard.attention.stale" xml:space="preserve">
     <value>ανοιχτές για περισσότερες από {{days}} ημέρες</value>
   </data>
+  <data name="cases.status" xml:space="preserve">
+    <value>Κατάσταση</value>
+  </data>
+  <data name="cases.nobody" xml:space="preserve">
+    <value>Κανείς</value>
+  </data>
   <data name="toasts.error.body" xml:space="preserve">
     <value>Ο διακομιστής δεν μπόρεσε να ολοκληρώσει το αίτημα. Δοκιμάστε ξανά και επικοινωνήστε με την υποστήριξη αν συνεχιστεί.</value>
   </data>

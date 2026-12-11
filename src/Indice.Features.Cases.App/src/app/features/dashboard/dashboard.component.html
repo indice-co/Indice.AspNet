@@ -51,7 +51,7 @@
           @for (stage of view.stages; track stage.key; let last = $last) {
             <li class="relative border-base-300 not-last:border-b sm:not-last:border-r sm:not-last:border-b-0">
               <a class="flex h-full flex-col gap-2 px-5 py-4 transition-colors hover:bg-base-200/60 sm:px-6"
-                [class.pointer-events-none]="!stage.link" routerLink="/cases" [queryParams]="stage.link">
+                routerLink="/cases" [queryParams]="stage.link">
                 <span class="stamp self-start" [class]="'stamp-' + stage.key">
                   @switch (stage.key) {
                     @case ('submitted') { <svg lucideInbox class="size-3.5"></svg> }
@@ -76,13 +76,14 @@
         @if (attentionView(); as attention) {
           <div class="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-base-300 px-5 py-3 text-sm sm:px-6">
             <span class="text-base-content/70">{{ 'dashboard.attention.title' | translate }}</span>
-            <span class="inline-flex items-center gap-2" [class.attention]="attention.unassigned > 0">
+            <a class="inline-flex items-center gap-2 hover:text-primary" [class.attention]="attention.unassigned > 0"
+              routerLink="/cases" [queryParams]="attention.unassignedLink">
               <svg lucideUserX class="size-4 opacity-70"></svg>
               <span class="docket font-semibold">{{ attention.unassigned | number }}</span>
               {{ 'dashboard.attention.unassigned' | translate }}
-            </span>
+            </a>
             <a class="inline-flex items-center gap-2 hover:text-primary" [class.attention]="attention.stale > 0"
-              [class.pointer-events-none]="!attention.staleLink" routerLink="/cases" [queryParams]="attention.staleLink">
+              routerLink="/cases" [queryParams]="attention.staleLink">
               <svg lucideClockAlert class="size-4 opacity-70"></svg>
               <span class="docket font-semibold">{{ attention.stale | number }}</span>
               {{ 'dashboard.attention.stale' | translate: { days: attention.staleAfterDays } }}

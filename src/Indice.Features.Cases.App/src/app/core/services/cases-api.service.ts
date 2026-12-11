@@ -100,9 +100,11 @@ export interface ICasesApiService {
      * @param data (optional) 
      * @param includeData (optional) 
      * @param assignedTo (optional) 
+     * @param statuses (optional) 
+     * @param unassigned (optional) 
      * @return OK
      */
-    getCases(page?: number | null | undefined, size?: number | null | undefined, sort?: string | null | undefined, search?: string | null | undefined, ownerIds?: string[] | undefined, ownerNames?: string[] | undefined, ownerTins?: string[] | undefined, from?: Date | undefined, to?: Date | undefined, showAll?: boolean | null | undefined, caseTypeCodes?: string[] | undefined, checkpointTypeCodes?: string[] | undefined, groupIds?: string[] | undefined, metadata?: string[] | undefined, referenceNumbers?: string[] | undefined, relationKeys?: string[] | undefined, data?: string[] | undefined, includeData?: boolean | null | undefined, assignedTo?: string | null | undefined): Observable<CasePartialResultSet>;
+    getCases(page?: number | null | undefined, size?: number | null | undefined, sort?: string | null | undefined, search?: string | null | undefined, ownerIds?: string[] | undefined, ownerNames?: string[] | undefined, ownerTins?: string[] | undefined, from?: Date | undefined, to?: Date | undefined, showAll?: boolean | null | undefined, caseTypeCodes?: string[] | undefined, checkpointTypeCodes?: string[] | undefined, groupIds?: string[] | undefined, metadata?: string[] | undefined, referenceNumbers?: string[] | undefined, relationKeys?: string[] | undefined, data?: string[] | undefined, includeData?: boolean | null | undefined, assignedTo?: string | null | undefined, statuses?: string[] | undefined, unassigned?: boolean | null | undefined): Observable<CasePartialResultSet>;
     /**
      * Create a new case in draft mode.
      * @return OK
@@ -1398,9 +1400,11 @@ export class CasesApiService implements ICasesApiService {
      * @param data (optional) 
      * @param includeData (optional) 
      * @param assignedTo (optional) 
+     * @param statuses (optional) 
+     * @param unassigned (optional) 
      * @return OK
      */
-    getCases(page?: number | null | undefined, size?: number | null | undefined, sort?: string | null | undefined, search?: string | null | undefined, ownerIds?: string[] | undefined, ownerNames?: string[] | undefined, ownerTins?: string[] | undefined, from?: Date | undefined, to?: Date | undefined, showAll?: boolean | null | undefined, caseTypeCodes?: string[] | undefined, checkpointTypeCodes?: string[] | undefined, groupIds?: string[] | undefined, metadata?: string[] | undefined, referenceNumbers?: string[] | undefined, relationKeys?: string[] | undefined, data?: string[] | undefined, includeData?: boolean | null | undefined, assignedTo?: string | null | undefined): Observable<CasePartialResultSet> {
+    getCases(page?: number | null | undefined, size?: number | null | undefined, sort?: string | null | undefined, search?: string | null | undefined, ownerIds?: string[] | undefined, ownerNames?: string[] | undefined, ownerTins?: string[] | undefined, from?: Date | undefined, to?: Date | undefined, showAll?: boolean | null | undefined, caseTypeCodes?: string[] | undefined, checkpointTypeCodes?: string[] | undefined, groupIds?: string[] | undefined, metadata?: string[] | undefined, referenceNumbers?: string[] | undefined, relationKeys?: string[] | undefined, data?: string[] | undefined, includeData?: boolean | null | undefined, assignedTo?: string | null | undefined, statuses?: string[] | undefined, unassigned?: boolean | null | undefined): Observable<CasePartialResultSet> {
         let url_ = this.baseUrl + "/manage/cases?";
         if (page !== undefined && page !== null)
             url_ += "Page=" + encodeURIComponent("" + page) + "&";
@@ -1464,6 +1468,12 @@ export class CasesApiService implements ICasesApiService {
             url_ += "IncludeData=" + encodeURIComponent("" + includeData) + "&";
         if (assignedTo !== undefined && assignedTo !== null)
             url_ += "AssignedTo=" + encodeURIComponent("" + assignedTo) + "&";
+        if (statuses === null)
+            throw new globalThis.Error("The parameter 'statuses' cannot be null.");
+        else if (statuses !== undefined)
+            statuses && statuses.forEach(item => { url_ += "Statuses=" + encodeURIComponent("" + item) + "&"; });
+        if (unassigned !== undefined && unassigned !== null)
+            url_ += "Unassigned=" + encodeURIComponent("" + unassigned) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_ : any = {

@@ -547,9 +547,12 @@ public sealed class OmnimessagingWebhookHttpHandler : IWebhookHttpHandler
 {
     private readonly SmsServiceOmniMessagingSettings _settings;
     private static readonly HashSet<string> SucceededStatuses = new(StringComparer.OrdinalIgnoreCase) {
-        "pending",
         "delivered"
     };
+    private static readonly IReadOnlyDictionary<string, WebhookEventKind> DeliveryEventCategories = new Dictionary<string, WebhookEventKind>(StringComparer.OrdinalIgnoreCase) {
+        ["delivered"] = WebhookEventKind.Delivered
+    };
+
 
     /// <inheritdoc/>
     public OmnimessagingWebhookHttpHandler(IOptionsSnapshot<SmsServiceOmniMessagingSettings> settings) {
@@ -634,6 +637,7 @@ public sealed class OmnimessagingWebhookHttpHandler : IWebhookHttpHandler
         webhookEvent = new WebhookEvent {
             Provider = "OmniMessaging",
             EventType = string.IsNullOrWhiteSpace(status) ? "SmsDelivery" : status,
+            Category = GetDeliveryCategory(string.IsNullOrWhiteSpace(status) ? "SmsDelivery" : status),
             MessageId = messageId,
             EventId = rootId ?? messageId,
             Recipient = recipient,
@@ -699,6 +703,9 @@ public sealed class OmnimessagingWebhookHttpHandler : IWebhookHttpHandler
 
         return true;
     }
+
+    private static WebhookEventKind GetDeliveryCategory(string eventType) =>
+        DeliveryEventCategories.TryGetValue(eventType, out var category) ? category : WebhookEventKind.Unknown;
 
     private static bool EventSucceeded(string eventType) {
         return SucceededStatuses.Contains(eventType);

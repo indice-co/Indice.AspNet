@@ -143,6 +143,17 @@ public sealed class ApifonWebhookHttpHandler : IWebhookHttpHandler
 {
     private readonly SmsServiceApifonSettings _settings;
     private static readonly HashSet<int> SucceededStatusCodes = [3, 4, 7, 11];
+    private static readonly IReadOnlyDictionary<string, WebhookEventKind> EventCategories = new Dictionary<string, WebhookEventKind>(StringComparer.OrdinalIgnoreCase) {
+        ["Status:accepted"] = WebhookEventKind.Sent,
+        ["Status:accepted_smsc"] = WebhookEventKind.Sent,
+        ["Status:delivered"] = WebhookEventKind.Delivered,
+        ["Status:open"] = WebhookEventKind.Clicked,
+        ["Status:3"] = WebhookEventKind.Sent,
+        ["Status:4"] = WebhookEventKind.Sent,
+        ["Status:7"] = WebhookEventKind.Delivered,
+        ["Status:11"] = WebhookEventKind.Clicked
+    };
+
 
     /// <inheritdoc/>
     public ApifonWebhookHttpHandler(IOptionsSnapshot<SmsServiceApifonSettings> settings) {
@@ -173,6 +184,7 @@ public sealed class ApifonWebhookHttpHandler : IWebhookHttpHandler
         var incomingEvents = payload!.Data.Select(item => new WebhookEvent {
             Provider = "Apifon",
             EventType = GetEventType(item),
+            Category = GetCategory(GetEventType(item)),
             MessageId = item.MessageId,
             EventId = payload.RequestId,
             Recipient = item.To,
@@ -214,6 +226,9 @@ public sealed class ApifonWebhookHttpHandler : IWebhookHttpHandler
             ? $"Status:{item.Status.Text}"
             : $"Status:{item.Status?.Code}";
     }
+
+    private static WebhookEventKind GetCategory(string eventType) =>
+        EventCategories.TryGetValue(eventType, out var category) ? category : WebhookEventKind.Unknown;
 
     private static bool EventSucceeded(ApifonWebhookItem item) {
         return item.Status is not null && SucceededStatusCodes.Contains(item.Status.Code);

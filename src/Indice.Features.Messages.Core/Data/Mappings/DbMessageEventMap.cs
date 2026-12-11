@@ -37,9 +37,14 @@ public class DbMessageEventMap : IEntityTypeConfiguration<DbMessageEvent>
         builder.HasIndex(x => new { x.ReceiptId, x.Type });
         // events list (newest first) and date ranged analytics
         builder.HasIndex(x => x.CreatedOn);
+        // Category is nullable: provider events outside the four supported categories remain stored but are ignored by campaign metrics.
+        builder.Property(x => x.Category);
         // campaign reports and the per campaign analytics, covering so they do not read the whole row
         var campaignIndex = builder.HasIndex(x => new { x.CampaignId, x.Type });
         SqlServerIndexBuilderExtensions.IncludeProperties(campaignIndex, x => new { x.Channel, x.MessageId, x.ContactId, x.Success, x.Orphan });
         NpgsqlIndexBuilderExtensions.IncludeProperties(campaignIndex, x => new { x.Channel, x.MessageId, x.ContactId, x.Success, x.Orphan });
+        var categoryIndex = builder.HasIndex(x => new { x.CampaignId, x.Category });
+        SqlServerIndexBuilderExtensions.IncludeProperties(categoryIndex, x => new { x.Channel, x.MessageId, x.ContactId, x.Orphan });
+        NpgsqlIndexBuilderExtensions.IncludeProperties(categoryIndex, x => new { x.Channel, x.MessageId, x.ContactId, x.Orphan });
     }
 }

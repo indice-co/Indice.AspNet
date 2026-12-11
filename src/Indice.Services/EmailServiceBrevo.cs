@@ -146,8 +146,19 @@ public sealed class BrevoWebhookHttpHandler(IOptions<EmailServiceBrevoSettings> 
         "delivered",
         "opened",
         "uniqueOpened",
+        "unique_opened",
         "unsubscribed"
     };
+    private static readonly IReadOnlyDictionary<string, WebhookEventKind> EventCategories = new Dictionary<string, WebhookEventKind>(StringComparer.OrdinalIgnoreCase) {
+        ["sent"] = WebhookEventKind.Sent,
+        ["request"] = WebhookEventKind.Sent,
+        ["delivered"] = WebhookEventKind.Delivered,
+        ["opened"] = WebhookEventKind.Opened,
+        ["uniqueOpened"] = WebhookEventKind.Opened,
+        ["unique_opened"] = WebhookEventKind.Opened,
+        ["click"] = WebhookEventKind.Clicked
+    };
+
 
     /// <inheritdoc/>
     public async Task<WebhookHttpResult> ParseAsync(IDictionary<string, StringValues> requestHeaders, IEnumerable<KeyValuePair<string, StringValues>> requestParameters, Stream requestBody, CancellationToken cancellationToken) {
@@ -201,6 +212,7 @@ public sealed class BrevoWebhookHttpHandler(IOptions<EmailServiceBrevoSettings> 
             yield return new WebhookEvent {
                 Provider = EmailServiceBrevo.ServiceName,
                 EventType = eventType,
+                Category = GetCategory(eventType),
                 EventId = eventId,
                 MessageId = messageId,
                 Timestamp = GetTimestamp(item),
@@ -212,6 +224,10 @@ public sealed class BrevoWebhookHttpHandler(IOptions<EmailServiceBrevoSettings> 
             };
         }
     }
+
+    private static WebhookEventKind GetCategory(string eventType) =>
+        EventCategories.TryGetValue(eventType, out var category) ? category : WebhookEventKind.Unknown;
+
     private static bool EventSucceeded(string eventType) {
         return SucceededStatuses.Contains(eventType);
     }

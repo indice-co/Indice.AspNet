@@ -21,6 +21,21 @@ public sealed class VonageWebhookBasicAuthTests
         Assert.Equal("Indice", @event.Subject);
     }
 
+    [Theory]
+    [InlineData("accepted", WebhookEventKind.Sent, true)]
+    [InlineData("delivered", WebhookEventKind.Delivered, true)]
+    [InlineData("buffered", WebhookEventKind.Unknown, true)]
+    [InlineData("rejected", WebhookEventKind.Unknown, false)]
+    public async Task DeliveryStatuses_MapOnlyKnownCategories(string status, WebhookEventKind category, bool succeeded) {
+        var result = await ParseAsync(CreateBaseParameters(status));
+
+        Assert.True(result.Success);
+        var webhookEvent = Assert.Single(result.Events);
+        Assert.Equal($"Status:{status}", webhookEvent.EventType);
+        Assert.Equal(category, webhookEvent.Category);
+        Assert.Equal(succeeded, webhookEvent.Succeeded);
+    }
+
     [Fact]
     public async Task FormUrlEncodedBodyPayload_IsParsed_WhenQueryIsEmpty() {
         var payload = "msisdn=306900000000&to=Indice&messageId=msg-test-form&status=delivered&message-timestamp=2024-11-21+10%3A13%3A21";
@@ -91,11 +106,11 @@ public sealed class VonageWebhookBasicAuthTests
         Assert.Single(result.Events);
     }
 
-    private static Dictionary<string, StringValues> CreateBaseParameters() => new(StringComparer.OrdinalIgnoreCase) {
+    private static Dictionary<string, StringValues> CreateBaseParameters(string status = "delivered") => new(StringComparer.OrdinalIgnoreCase) {
         ["msisdn"] = "306900000000",
         ["to"] = "Indice",
         ["messageId"] = "msg-test-123",
-        ["status"] = "delivered",
+        ["status"] = status,
         ["message-timestamp"] = "2024-11-21 10:13:21"
     };
 

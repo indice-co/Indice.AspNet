@@ -41,6 +41,7 @@ public sealed class OmniMessagingWebhookAuthenticationTests
         Assert.Equal("1795169614030130", webhookEvent.MessageId);
         Assert.Equal("1795169620679036", webhookEvent.EventId);
         Assert.True(webhookEvent.Succeeded);
+        Assert.Equal(WebhookEventKind.Delivered, webhookEvent.Category);
     }
 
     [Theory]
@@ -73,6 +74,27 @@ public sealed class OmniMessagingWebhookAuthenticationTests
         var webhookEvent = Assert.Single(result.Events);
         Assert.Equal(interaction, webhookEvent.EventType);
         Assert.True(webhookEvent.Succeeded);
+        Assert.Equal(WebhookEventKind.Unknown, webhookEvent.Category);
+    }
+
+    [Fact]
+    public async Task DeliveryReport_PendingStatusRemainsUncategorized() {
+        var settings = new SmsServiceOmniMessagingSettings {
+            WebhookAuthenticationMethod = SmsServiceOmniMessagingWebhookAuthenticationMethod.ApiKey,
+            WebhookApiKeyHeaderName = "X-API-Key",
+            WebhookSecret = "my-api-key"
+        };
+        var headers = new Dictionary<string, StringValues> {
+            ["X-API-Key"] = "my-api-key"
+        };
+        var payload = Payload.Replace("\"status\": \"delivered\"", "\"status\": \"pending\"", StringComparison.Ordinal);
+
+        var result = await ParseAsync(settings, headers, payload);
+
+        Assert.True(result.Success);
+        var webhookEvent = Assert.Single(result.Events);
+        Assert.Equal("pending", webhookEvent.EventType);
+        Assert.Equal(WebhookEventKind.Unknown, webhookEvent.Category);
     }
 
     [Fact]

@@ -126,6 +126,19 @@ public sealed class SparkPostWebhookHttpHandler(IOptions<EmailServiceSparkPostSe
         "ab_test_completed",
         "success"
     };
+    private static readonly IReadOnlyDictionary<string, WebhookEventKind> EventCategories = new Dictionary<string, WebhookEventKind>(StringComparer.OrdinalIgnoreCase) {
+        ["injection"] = WebhookEventKind.Sent,
+        ["relay_injection"] = WebhookEventKind.Sent,
+        ["delivery"] = WebhookEventKind.Delivered,
+        ["relay_delivery"] = WebhookEventKind.Delivered,
+        ["open"] = WebhookEventKind.Opened,
+        ["initial_open"] = WebhookEventKind.Opened,
+        ["amp_open"] = WebhookEventKind.Opened,
+        ["amp_initial_open"] = WebhookEventKind.Opened,
+        ["click"] = WebhookEventKind.Clicked,
+        ["amp_click"] = WebhookEventKind.Clicked
+    };
+
 
     /// <inheritdoc/>
     public async Task<WebhookHttpResult> ParseAsync(IDictionary<string, StringValues> requestHeaders, IEnumerable<KeyValuePair<string, StringValues>> requestParameters, Stream requestBody, CancellationToken cancellationToken) {
@@ -178,6 +191,7 @@ public sealed class SparkPostWebhookHttpHandler(IOptions<EmailServiceSparkPostSe
                     yield return new WebhookEvent {
                         Provider = EmailServiceSparkPost.ServiceName,
                         EventType = GetString(data, "type") ?? family.Key,
+                        Category = GetCategory(GetString(data, "type") ?? family.Key),
                         EventId = eventId,
                         MessageId = messageId,
                         Timestamp = GetTimestamp(data),
@@ -194,6 +208,10 @@ public sealed class SparkPostWebhookHttpHandler(IOptions<EmailServiceSparkPostSe
             }
         }
     }
+
+
+    private static WebhookEventKind GetCategory(string eventType) =>
+        EventCategories.TryGetValue(eventType, out var category) ? category : WebhookEventKind.Unknown;
 
     private static bool EventSucceeded(string eventType) {
         return SucceededStatuses.Contains(eventType);

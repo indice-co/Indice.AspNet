@@ -2918,4 +2918,28 @@
   <data name="Inbox.AttachmentError" xml:space="preserve">
     <value>Δεν ήταν δυνατή η λήψη του συνημμένου. Παρακαλώ δοκιμάστε ξανά.</value>
   </data>
+  <data name="Campaigns.DeliveredLabel" xml:space="preserve">
+    <value>Παραδόθηκαν</value>
+  </data>
+  <data name="Campaigns.OpenedLabel" xml:space="preserve">
+    <value>Ανοίχτηκαν</value>
+  </data>
+  <data name="Campaigns.ClickedLabel" xml:space="preserve">
+    <value>Κλικ</value>
+  </data>
+  <data name="Campaigns.ClicksLabel" xml:space="preserve">
+    <value>κλικ</value>
+  </data>
+  <data name="Campaigns.SentLabel" xml:space="preserve">
+    <value>Απεσταλμένα</value>
+  </data>
+  <data name="Campaigns.OfDeliveredSuffix" xml:space="preserve">
+    <value>των παραδοθέντων</value>
+  </data>
+  <data name="Campaigns.NotTrackedLabel" xml:space="preserve">
+    <value>—</value>
+  </data>
+  <data name="Campaigns.NotTrackedHint" xml:space="preserve">
+    <value>Δεν αναφέρεται από τον πάροχο</value>
+  </data>
 </root>

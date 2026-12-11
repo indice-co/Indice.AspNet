@@ -72,6 +72,8 @@ public sealed class WebhookEvent
     public string Provider { get; set; } = null!;
     /// <summary>Gets or sets the type of the webhook event.</summary>
     public string EventType { get; set; } = null!;
+    /// <summary>Gets or sets the provider-independent category of the webhook event.</summary>
+    public WebhookEventKind Category { get; set; } = WebhookEventKind.Unknown;
     /// <summary>Gets or sets the unique identifier of the webhook event.</summary>
     public string MessageId { get; set; } = null!;
     /// <summary>Gets or sets the timestamp of the webhook event.</summary>
@@ -88,6 +90,21 @@ public sealed class WebhookEvent
     public bool Succeeded { get; set; }
     /// <summary>Gets or sets the channel that the message was sent through.</summary>
     public WebhookChannel Channel { get; set; }
+}
+
+/// <summary>Provider-independent kind of a messaging event.</summary>
+public enum WebhookEventKind : byte
+{
+    /// <summary>The event does not map to a known provider-independent kind.</summary>
+    Unknown = 0,
+    /// <summary>The provider accepted the message or handed it to the carrier or MTA.</summary>
+    Sent = 1,
+    /// <summary>The message reached the recipient's mailbox or handset.</summary>
+    Delivered = 2,
+    /// <summary>The recipient opened or saw the message.</summary>
+    Opened = 3,
+    /// <summary>The recipient clicked a link in the message.</summary>
+    Clicked = 4
 }
 
 /// <summary>The channel that a webhook event's message was sent through.</summary>

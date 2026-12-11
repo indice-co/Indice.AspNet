@@ -42,6 +42,12 @@ public class SmsUpWebhookHttpHandlerTests {
         Assert.True(result.Success);
         var webhookEvent = Assert.Single(result.Events);
         Assert.Equal($"Status:{status}", webhookEvent.EventType);
+        var expectedCategory = status.ToUpperInvariant() switch {
+            "ACCEPTD" => WebhookEventKind.Sent,
+            "DELIVRD" => WebhookEventKind.Delivered,
+            _ => WebhookEventKind.Unknown
+        };
+        Assert.Equal(expectedCategory, webhookEvent.Category);
         Assert.Equal(succeeded, webhookEvent.Succeeded);
     }
 

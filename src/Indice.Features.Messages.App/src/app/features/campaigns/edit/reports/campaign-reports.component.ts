@@ -78,7 +78,7 @@ interface ChannelRow {
               <p class="text-sm text-base-content/70">{{ 'Campaigns.TotalMessagesSentLabel' | translate }}</p>
             </div>
             <div class="flex items-center gap-2 text-3xl font-bold tabular text-primary">
-              <svg lucideSend class="size-6"></svg>{{ (recipient?.totalMessages ?? 0) | number }}
+              <svg lucideSend class="size-6"></svg>{{ totalSent() | number }}
             </div>
           </div>
           @if (channels().length) {

@@ -20,7 +20,9 @@ public sealed class SparkPostWebhookCategoryTests
     [InlineData("OPEN", WebhookEventKind.Opened)]
     [InlineData("bounce", WebhookEventKind.Unknown)]
     public async Task ParsesProviderCategory_WithoutChangingEventType(string eventType, WebhookEventKind expectedCategory) {
-        var payload = $$$$"""[{"msys":{"test":{"event_id":"event-1","transmission_id":"message-1","type":"{{{{eventType}}}}"}}}]""";
+        var payload = $$$$"""
+            [{"msys":{"test":{"event_id":"event-1","transmission_id":"message-1","type":"{{{{eventType}}}}"}}}]
+            """;
         using var body = new MemoryStream(Encoding.UTF8.GetBytes(payload));
         var handler = new SparkPostWebhookHttpHandler(Options.Create(new EmailServiceSparkPostSettings()));
 

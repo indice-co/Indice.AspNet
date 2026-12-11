@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text;
 using Indice.Extensions;
 using Microsoft.Extensions.Options;

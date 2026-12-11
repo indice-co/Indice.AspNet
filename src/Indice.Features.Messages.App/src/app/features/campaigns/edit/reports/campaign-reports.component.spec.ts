@@ -32,13 +32,13 @@ describe('CampaignReportsComponent', () => {
         { provide: TranslateService, useValue: { instant: (key: string) => key } }
       ]
     })
-      .overrideComponent(CampaignReportsComponent, { set: { template: '' } })
+      .overrideComponent(CampaignReportsComponent, { set: { template: '<span>{{ totalSent() }}</span>' } })
       .compileComponents();
   });
 
   it('calculates channel funnel rates and preserves unreported metrics as null', () => {
     api.getCampaignStatistics.and.returnValue(of(new CampaignDetailsMetrics({
-      recipient: new RecipientMetrics({ total: 20, reached: 15, engaged: 10, acted: 5, delivered: 12, clicks: 8, coverage: 0.75, totalMessages: 18 }),
+      recipient: new RecipientMetrics({ total: 20, reached: 15, engaged: 10, acted: 5, delivered: 12, clicks: 8, coverage: 0.75, totalMessages: 27 }),
       channels: [
         new ChannelMetrics({ kind: MessageChannelKind.Email, total: 10, failures: 1, delivered: 8, opened: 4, clicked: 2 }),
         new ChannelMetrics({ kind: MessageChannelKind.SMS, total: 5, failures: 1, delivered: null, opened: null, clicked: null }),
@@ -74,6 +74,7 @@ describe('CampaignReportsComponent', () => {
     expect(viewModel.loading()).toBeFalse();
     expect(viewModel.coveragePercent()).toBe(75);
     expect(viewModel.totalSent()).toBe(18);
+    expect(fixture.nativeElement.textContent.trim()).toBe('18');
     expect(viewModel.rate(10, 12)).toBeCloseTo(10 / 12);
     expect(viewModel.rate(5, 0)).toBe(0);
 

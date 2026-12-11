@@ -130,6 +130,8 @@ Three layers: what your role allows, which records you were granted, and what yo
 - **`my/cases`** — create a draft, update it, upload attachments, submit, list, get, download the PDF.
 - **Timeline & comments** **(next release)** — read the public timeline, comment and reply, list and download the
   attachments, discard a draft. What a customer adds is always public.
+- **Remove an attachment** **(next release)** — `DELETE my/cases/{caseId}/attachments/{attachmentId}`, on a draft or while
+  the workflow gives the edit to the owner. Only for a file that a customer uploaded and the published data do not use.
 - **Public view only** — the customer sees the public checkpoint, the published data and, on rejection, the reason;
   never internal steps or back-office comments. In the customer timeline the back office appears as "Case team"
   (`CustomerTimelineStaffDisplayName`), not by name **(next release)**.

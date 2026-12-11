@@ -65,6 +65,15 @@ public interface IMyCaseService
     /// <returns>The attachments, empty when the case has none or does not exist.</returns>
     Task<ResultSet<CaseAttachment>> GetAttachments(Guid caseId);
 
+    /// <summary>
+    /// Deletes an attachment that a customer uploaded, with the comment of its upload and its file. Returns false if the case has no such attachment.
+    /// The caller must authorize case access and check that the case can be edited at this point.
+    /// </summary>
+    /// <param name="caseId">The case identifier.</param>
+    /// <param name="attachmentId">The attachment identifier.</param>
+    /// <exception cref="BusinessException">The attachment was not uploaded by a customer, or the published data of the case use it.</exception>
+    Task<bool> DeleteAttachment(Guid caseId, Guid attachmentId);
+
     /// <summary>Returns public timeline entries, or null if the case does not exist. The caller must authorize case access.</summary>
     /// <param name="caseId">The case identifier.</param>
     /// <param name="user">The current customer, whose own audit information is preserved.</param>

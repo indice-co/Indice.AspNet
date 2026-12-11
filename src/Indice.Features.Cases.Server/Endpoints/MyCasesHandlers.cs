@@ -103,6 +103,24 @@ internal static class MyCasesHandlers
         return attachmentId is null ? TypedResults.BadRequest() : TypedResults.Ok(new CasesAttachmentLink { Id = attachmentId.GetValueOrDefault() });
     }
 
+    /// <summary>Remove an attachment that a customer uploaded, from a draft case or from a submitted case while the workflow gives the edit to the owner of the case.</summary>
+    /// <param name="caseId">The Id of the case.</param>
+    /// <param name="attachmentId">The Id of the attachment.</param>
+    /// <param name="myCaseService"></param>
+    /// <param name="dbContext"></param>
+    /// <param name="workflowManager"></param>
+    public static async Task<Results<NoContent, NotFound, ProblemHttpResult>> DeleteMyCaseAttachment(Guid caseId, Guid attachmentId,
+        IMyCaseService myCaseService, CasesDbContext dbContext, ICasesWorkflowManager workflowManager) {
+        var draft = await dbContext.Cases.Where(x => x.Id == caseId).Select(x => (bool?)x.Draft).FirstOrDefaultAsync();
+        if (draft == false) {
+            var actions = await workflowManager.GetActionsByCaseId(caseId) as AvailableActions;
+            if (actions?.EditBookmarks?.Any(x => x.AllowOwner == true) != true) {
+                return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "The case cannot be edited at this point.");
+            }
+        }
+        return await myCaseService.DeleteAttachment(caseId, attachmentId) ? TypedResults.NoContent() : TypedResults.NotFound();
+    }
+
     /// <summary>Update a draft case with the business data as defined at the specific case type. A submitted case is edited through the workflow.</summary>
     /// <param name="caseId">The Id of the case.</param>
     /// <param name="request">The update request.</param>

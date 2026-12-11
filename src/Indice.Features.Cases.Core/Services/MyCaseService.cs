@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using System.Linq.Expressions;
+using System.Text.Json;
 using Indice.Events;
 using Indice.Features.Cases.Core.Data;
 using Indice.Features.Cases.Core.Data.Models;
@@ -159,6 +160,38 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
             })
             .ToListAsync();
         return attachments.ToResultSet();
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> DeleteAttachment(Guid caseId, Guid attachmentId) {
+        var cases = DbContext.Cases.Where(DbCase.CustomerChannelPredicate());
+        var attachment = await DbContext.Attachments
+            .AsNoTracking()
+            .Where(x => x.CaseId == caseId && x.Id == attachmentId && cases.Any(c => c.Id == x.CaseId))
+            .Select(x => new {
+                x.Guid,
+                x.FileExtension,
+                // The comment that every upload writes is the only record of who uploaded the file.
+                UploadedByCustomer = DbContext.Comments.Any(c => c.AttachmentId == x.Id && c.IsCustomer),
+                PublicData = (object?)x.Case.PublicData.Data
+            })
+            .SingleOrDefaultAsync();
+        if (attachment is null) {
+            return false;
+        }
+        if (!attachment.UploadedByCustomer) {
+            throw new BusinessException("The attachment was not uploaded by the customer.");
+        }
+        if (attachment.PublicData is not null && JsonSerializer.Serialize(attachment.PublicData).Contains(attachmentId.ToString(), StringComparison.OrdinalIgnoreCase)) {
+            throw new BusinessException("The attachment is used by the published data of the case.");
+        }
+        // The comment of the upload points to the attachment, so it goes first.
+        await DbContext.Comments.Where(x => x.CaseId == caseId && x.AttachmentId == attachmentId).ExecuteDeleteAsync();
+        var deleted = await DbContext.Attachments.Where(x => x.CaseId == caseId && x.Id == attachmentId).ExecuteDeleteAsync();
+        if (deleted > 0 && FileService is not null) {
+            await DeleteAttachmentFile(caseId, DbAttachment.GetPath(attachment.Guid, attachment.FileExtension));
+        }
+        return deleted > 0;
     }
 
     public async Task<List<MyTimelineEntry>?> GetTimeline(Guid caseId, UserActor user, TimelineFilter filter = TimelineFilter.All) {

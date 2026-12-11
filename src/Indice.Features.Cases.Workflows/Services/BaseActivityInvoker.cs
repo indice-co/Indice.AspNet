@@ -49,6 +49,23 @@ internal abstract class BaseActivityInvoker(
         return collectedWorkflows;
     }
 
+    /// <summary>
+    /// Executes the activity of the first of the <paramref name="bookmarks"/> that the workflow still waits on. The workflow instance is locked, and runs only while it
+    /// waits on that very activity: a request that found the bookmark does not resume another activity that the workflow moved to in the meantime.
+    /// </summary>
+    /// <param name="bookmarks">The bookmarks of the activities to resume.</param>
+    /// <param name="input">The input data for the activity.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    protected async Task<IEnumerable<CollectedWorkflow>> ExecuteBookmarksAsync<TWorkflowInput>(IEnumerable<BookmarkFinderResult> bookmarks, TWorkflowInput input, CancellationToken cancellationToken = default) {
+        foreach (var bookmark in bookmarks) {
+            var result = await _workflowLaunchpad.ExecutePendingWorkflowAsync(bookmark.WorkflowInstanceId, bookmark.ActivityId, new WorkflowInput(input), cancellationToken);
+            if (result.Executed) {
+                return [new CollectedWorkflow(bookmark.WorkflowInstanceId, result.WorkflowInstance, bookmark.ActivityId)];
+            }
+        }
+        return [];
+    }
+
     /// <summary>Create the Workflow Query based on each bookmark's logic.</summary>
     /// <param name="caseId">The Id of the case.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

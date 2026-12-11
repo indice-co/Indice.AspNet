@@ -18,4 +18,7 @@ public class InvokeEditRequest
     
     /// <summary>The Actor.</summary>
     public Actor Actor { get; set; } = null!;
+
+    /// <summary>Whether the owner of the case edits, through the My Cases API. Only an edit that is given to the same side is resumed.</summary>
+    public bool AsOwner { get; set; }
 }

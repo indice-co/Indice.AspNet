@@ -45,13 +45,14 @@ public class WorkflowHttpServiceClient : ICasesWorkflowManager
     }
 
     /// <inheritdoc />
-    public async Task<WorkflowInvocationResult> InvokeApprovalAsync(UserActor user, Guid caseId, ApprovalRequest request) {
+    public async Task<WorkflowInvocationResult> InvokeApprovalAsync(UserActor user, Guid caseId, ApprovalRequest request, bool asOwner = false) {
         try {
             await _workflowApiClient.ApprovalAsync(new InvokeApprovalRequest {
                 CaseId = caseId,
                 Action = Enum.Parse<WorkflowApproval>(request.Action.ToString()),
                 Comment = request.Comment,
-                Actor = user.ToActor()
+                Actor = user.ToActor(),
+                AsOwner = asOwner
             });
             return new WorkflowInvocationResult(true, []);
         } catch (WorkflowApiException ex) {
@@ -60,13 +61,14 @@ public class WorkflowHttpServiceClient : ICasesWorkflowManager
     }
 
     /// <inheritdoc />
-    public async Task<WorkflowInvocationResult> InvokeEditAsync(UserActor user, Guid caseId, string? comment, EditCaseRequest request) {
+    public async Task<WorkflowInvocationResult> InvokeEditAsync(UserActor user, Guid caseId, string? comment, EditCaseRequest request, bool asOwner = false) {
         try {
             await _workflowApiClient.EditAsync(new InvokeEditRequest {
                 CaseId = caseId,
                 Comment = comment,
                 Data = request.Data,
                 Actor = user.ToActor(),
+                AsOwner = asOwner
             });
             return new WorkflowInvocationResult(Success: true, []);
         } catch (WorkflowApiException ex) {

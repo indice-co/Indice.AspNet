@@ -14,6 +14,9 @@ public class InvokeApprovalRequest
     
     /// <summary>The Actor.</summary>
     public Actor Actor { get; set; } = null!;
+
+    /// <summary>Whether the owner of the case decides, through the My Cases API. Only an approval that is given to the same side is resumed.</summary>
+    public bool AsOwner { get; set; }
 }
 
 /// <summary>Workflow Approval Model.</summary>

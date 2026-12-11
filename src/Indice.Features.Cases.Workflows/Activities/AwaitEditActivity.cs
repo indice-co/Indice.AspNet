@@ -49,6 +49,10 @@ public class AwaitEditActivity(ICasesManager casesManager) : BaseBlockingActivit
         CaseId ??= Guid.Parse(context.CorrelationId);
         var editRequest = context.Input as InvokeEditRequest 
             ?? throw new InvalidOperationException("Invalid input: expected InvokeEditRequest.");
+        // Only the side that the edit is given to resumes it: the owner does not do the edit of the back-office, nor the back-office the edit of the owner.
+        if (editRequest.AsOwner != AllowOwner) {
+            return Suspend();
+        }
 
         var caseData = editRequest!.Data;
         // The one who edits is the actor from here on, so the data and the comment are saved under that name.

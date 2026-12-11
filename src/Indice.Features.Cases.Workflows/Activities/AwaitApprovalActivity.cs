@@ -73,6 +73,10 @@ public class AwaitApprovalActivity(ICasesManager casesManager, WorkflowSharedRes
         if (approval is null) {
             return Outcome(CustomOutcomeNames.Failed);
         }
+        // Only the side that the approval is given to resumes it: the owner does not decide for the back-office, nor the back-office for the owner.
+        if (approval.AsOwner != AllowOwner) {
+            return Suspend();
+        }
 
         // Set activity's output properties 
         Output = new ApprovalOutput {

@@ -14,8 +14,9 @@ public interface ICasesWorkflowManager
     /// <param name="user">The current user</param>
     /// <param name="caseId">The Id of the case.</param>
     /// <param name="request">The approval request.</param>
+    /// <param name="asOwner">Whether the owner of the case decides, through the My Cases API. Only an approval that the workflow gives to the same side is resumed.</param>
     /// <returns>The <see cref="WorkflowInvocationResult"/> indicating success or failure of the operation</returns>
-    Task<WorkflowInvocationResult> InvokeApprovalAsync(UserActor user, Guid caseId, ApprovalRequest request);
+    Task<WorkflowInvocationResult> InvokeApprovalAsync(UserActor user, Guid caseId, ApprovalRequest request, bool asOwner = false);
 
     /// <summary>Invoke the assign activity to assign the case to the caller user.</summary>
     /// <param name="user">The current user</param>
@@ -28,8 +29,9 @@ public interface ICasesWorkflowManager
     /// <param name="caseId">The Id of the case.</param>
     /// <param name="request">The case data in json format.</param>
     /// <param name="comment">The comment added.</param>
+    /// <param name="asOwner">Whether the owner of the case edits, through the My Cases API. Only an edit that the workflow gives to the same side is resumed.</param>
     /// <returns>The <see cref="WorkflowInvocationResult"/> indicating success or failure of the operation</returns>
-    Task<WorkflowInvocationResult> InvokeEditAsync(UserActor user, Guid caseId, string? comment, EditCaseRequest request);
+    Task<WorkflowInvocationResult> InvokeEditAsync(UserActor user, Guid caseId, string? comment, EditCaseRequest request, bool asOwner = false);
 
     /// <summary>Invoke the action activity to trigger a business action for the case.</summary>
     /// <param name="user">The current user</param>
@@ -94,12 +96,12 @@ public record CasesCollectedWorkflow(string WorkflowInstanceId, string? Activity
 internal class DefaultCasesWorkflowManager : ICasesWorkflowManager
 {
     /// <inheritdoc/>
-    public Task<WorkflowInvocationResult> InvokeApprovalAsync(UserActor user, Guid caseId, ApprovalRequest request) {
+    public Task<WorkflowInvocationResult> InvokeApprovalAsync(UserActor user, Guid caseId, ApprovalRequest request, bool asOwner = false) {
         return Task.FromResult(new WorkflowInvocationResult(Success: false, [], "Not implemented"));
     }
     
     /// <inheritdoc/>
-    public Task<WorkflowInvocationResult> InvokeEditAsync(UserActor user, Guid caseId, string? comment, EditCaseRequest request) {
+    public Task<WorkflowInvocationResult> InvokeEditAsync(UserActor user, Guid caseId, string? comment, EditCaseRequest request, bool asOwner = false) {
         return Task.FromResult(new WorkflowInvocationResult(Success: false, [], "Not implemented"));
     }
     

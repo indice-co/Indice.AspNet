@@ -946,6 +946,9 @@ namespace Indice.Features.Cases.Server.Integration
         [System.Text.Json.Serialization.JsonPropertyName("actor")]
         public Actor Actor { get; set; }
 
+        [System.Text.Json.Serialization.JsonPropertyName("asOwner")]
+        public bool AsOwner { get; set; }
+
     }
 
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.3.0.0 (NJsonSchema v11.2.0.0 (Newtonsoft.Json v13.0.0.0))")]
@@ -975,6 +978,9 @@ namespace Indice.Features.Cases.Server.Integration
 
         [System.Text.Json.Serialization.JsonPropertyName("actor")]
         public Actor Actor { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("asOwner")]
+        public bool AsOwner { get; set; }
 
     }
 

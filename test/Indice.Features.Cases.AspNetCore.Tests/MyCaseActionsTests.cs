@@ -66,9 +66,9 @@ public class MyCaseActionsTests
         });
         _workflowManager.TriggerActionAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<ActionRequest>())
             .Returns(new WorkflowInvocationResult(Success: true, []));
-        _workflowManager.InvokeEditAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<string?>(), Arg.Any<EditCaseRequest>())
+        _workflowManager.InvokeEditAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<string?>(), Arg.Any<EditCaseRequest>(), Arg.Any<bool>())
             .Returns(new WorkflowInvocationResult(Success: true, []));
-        _workflowManager.InvokeApprovalAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<ApprovalRequest>())
+        _workflowManager.InvokeApprovalAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<ApprovalRequest>(), Arg.Any<bool>())
             .Returns(new WorkflowInvocationResult(Success: true, []));
     }
 
@@ -178,7 +178,7 @@ public class MyCaseActionsTests
         // without a user there is no answer at all
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(actions, TestContext.Current.CancellationToken)).StatusCode);
         await _workflowManager.DidNotReceive().TriggerActionAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<ActionRequest>());
-        await _workflowManager.DidNotReceive().InvokeEditAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<string?>(), Arg.Any<EditCaseRequest>());
+        await _workflowManager.DidNotReceive().InvokeEditAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<string?>(), Arg.Any<EditCaseRequest>(), Arg.Any<bool>());
         Assert.Equal(_publishedDataIds[_caseId], await PublicDataId(host, _caseId));
         Assert.Equal(_publishedDataIds[_managedCaseId], await PublicDataId(host, _managedCaseId));
 
@@ -250,7 +250,7 @@ public class MyCaseActionsTests
         var response = await Send(client, Owner, HttpMethod.Post, $"/my/cases/{_caseId}/edit", new { data = new { version = "edited" } });
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        await _workflowManager.Received(1).InvokeEditAsync(Arg.Any<UserActor>(), _caseId, Arg.Any<string?>(), Arg.Any<EditCaseRequest>());
+        await _workflowManager.Received(1).InvokeEditAsync(Arg.Any<UserActor>(), _caseId, Arg.Any<string?>(), Arg.Any<EditCaseRequest>(), Arg.Is(true));
         Assert.Equal(Owner, actor!.Id);
         Assert.Contains($"{Owner}@example.test", comment);
         JsonNode data = sent!.Data;
@@ -337,10 +337,10 @@ public class MyCaseActionsTests
         // a request without data
         OwnerEditIsWaiting();
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, Owner, HttpMethod.Post, url, new { })).StatusCode);
-        await _workflowManager.DidNotReceive().InvokeEditAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<string?>(), Arg.Any<EditCaseRequest>());
+        await _workflowManager.DidNotReceive().InvokeEditAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<string?>(), Arg.Any<EditCaseRequest>(), Arg.Any<bool>());
 
         // an edit that the workflow refuses publishes nothing, and what the workflow host answered is not passed on to the customer
-        _workflowManager.InvokeEditAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<string?>(), Arg.Any<EditCaseRequest>())
+        _workflowManager.InvokeEditAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<string?>(), Arg.Any<EditCaseRequest>(), Arg.Any<bool>())
             .Returns(new WorkflowInvocationResult(Success: false, [], "Status: 500 Response: internal details"));
         var response = await Send(client, Owner, HttpMethod.Post, url, edited);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -394,17 +394,17 @@ public class MyCaseActionsTests
         Assert.False((await Actions(client, Agent, actions, Admin)).HasEdit);
         Assert.Equal(HttpStatusCode.InternalServerError, (await Send(client, Agent, HttpMethod.Post, edit, edited, Admin)).StatusCode);
         Assert.Equal(HttpStatusCode.InternalServerError, (await Send(client, Agent, HttpMethod.Post, edit, edited, Supervisor)).StatusCode);
-        await _workflowManager.DidNotReceive().InvokeEditAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<string?>(), Arg.Any<EditCaseRequest>());
+        await _workflowManager.DidNotReceive().InvokeEditAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<string?>(), Arg.Any<EditCaseRequest>(), Arg.Any<bool>());
         // the owner is not affected
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Owner, HttpMethod.Post, $"/my/cases/{_caseId}/edit", edited)).StatusCode);
-        await _workflowManager.Received(1).InvokeEditAsync(Arg.Is<UserActor>(actor => actor.Id == Owner), _caseId, Arg.Any<string?>(), Arg.Any<EditCaseRequest>());
+        await _workflowManager.Received(1).InvokeEditAsync(Arg.Is<UserActor>(actor => actor.Id == Owner), _caseId, Arg.Any<string?>(), Arg.Any<EditCaseRequest>(), Arg.Is(true));
 
         // an edit without the setting stays with the back-office, with its role, as before
         BackOfficeEditIsWaiting();
         Assert.True((await Actions(client, Agent, actions, Admin)).HasEdit);
         Assert.Equal(HttpStatusCode.InternalServerError, (await Send(client, Agent, HttpMethod.Post, edit, edited, BasicRoleNames.CasesAdministrator)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Agent, HttpMethod.Post, edit, edited, Supervisor)).StatusCode);
-        await _workflowManager.Received(1).InvokeEditAsync(Arg.Is<UserActor>(actor => actor.Id == Agent), _caseId, Arg.Any<string?>(), Arg.Any<EditCaseRequest>());
+        await _workflowManager.Received(1).InvokeEditAsync(Arg.Is<UserActor>(actor => actor.Id == Agent), _caseId, Arg.Any<string?>(), Arg.Any<EditCaseRequest>(), Arg.Is(false));
     }
 
     [Fact]
@@ -423,7 +423,7 @@ public class MyCaseActionsTests
         await _workflowManager.Received(1).InvokeApprovalAsync(
             Arg.Is<UserActor>(actor => actor.Id == Owner),
             _caseId,
-            Arg.Is<ApprovalRequest>(request => request.Action == Approval.Reject && request.Comment == "The amount is wrong."));
+            Arg.Is<ApprovalRequest>(request => request.Action == Approval.Reject && request.Comment == "The amount is wrong."), Arg.Is(true));
         Assert.Equal(_latestDataIds[_caseId], await PublicDataId(host, _caseId));
         Assert.Equal("latest", await ReadDataVersion(client, Owner, _caseId));
 
@@ -432,11 +432,11 @@ public class MyCaseActionsTests
         await _workflowManager.Received(1).InvokeApprovalAsync(
             Arg.Is<UserActor>(actor => actor.Id == Contributor),
             _caseId,
-            Arg.Is<ApprovalRequest>(request => request.Action == Approval.Approve));
+            Arg.Is<ApprovalRequest>(request => request.Action == Approval.Approve), Arg.Is(true));
         // "Block previous approver" is for the back-office: the one that decided last decides again
         _approvalService.GetLastApproval(_caseId).Returns(new CaseApproval { CreatedBy = Audit(Owner), Action = Approval.Reject, Committed = true });
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Owner, HttpMethod.Post, url, new { action = "Approve" })).StatusCode);
-        await _workflowManager.Received(2).InvokeApprovalAsync(Arg.Is<UserActor>(actor => actor.Id == Owner), _caseId, Arg.Any<ApprovalRequest>());
+        await _workflowManager.Received(2).InvokeApprovalAsync(Arg.Is<UserActor>(actor => actor.Id == Owner), _caseId, Arg.Any<ApprovalRequest>(), Arg.Is(true));
     }
 
     [Fact]
@@ -459,10 +459,10 @@ public class MyCaseActionsTests
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Reader, HttpMethod.Post, url, approve)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Stranger, HttpMethod.Post, url, approve)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(client, Owner, HttpMethod.Post, $"/my/cases/{_managedCaseId}/approve", approve)).StatusCode);
-        await _workflowManager.DidNotReceive().InvokeApprovalAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<ApprovalRequest>());
+        await _workflowManager.DidNotReceive().InvokeApprovalAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<ApprovalRequest>(), Arg.Any<bool>());
 
         // an approval that the workflow refuses publishes nothing, and what the workflow host answered is not passed on to the customer
-        _workflowManager.InvokeApprovalAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<ApprovalRequest>())
+        _workflowManager.InvokeApprovalAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<ApprovalRequest>(), Arg.Any<bool>())
             .Returns(new WorkflowInvocationResult(Success: false, [], "Status: 500 Response: internal details"));
         var response = await Send(client, Owner, HttpMethod.Post, url, approve);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -487,10 +487,10 @@ public class MyCaseActionsTests
         Assert.False((await Actions(client, Agent, actions, Supervisor)).HasApproval);
         Assert.Equal(HttpStatusCode.InternalServerError, (await Send(client, Agent, HttpMethod.Post, url, approve, Admin)).StatusCode);
         Assert.Equal(HttpStatusCode.InternalServerError, (await Send(client, Agent, HttpMethod.Post, url, approve, Supervisor)).StatusCode);
-        await _workflowManager.DidNotReceive().InvokeApprovalAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<ApprovalRequest>());
+        await _workflowManager.DidNotReceive().InvokeApprovalAsync(Arg.Any<UserActor>(), Arg.Any<Guid>(), Arg.Any<ApprovalRequest>(), Arg.Any<bool>());
         // the owner is not affected
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Owner, HttpMethod.Post, $"/my/cases/{_caseId}/approve", approve)).StatusCode);
-        await _workflowManager.Received(1).InvokeApprovalAsync(Arg.Is<UserActor>(actor => actor.Id == Owner), _caseId, Arg.Any<ApprovalRequest>());
+        await _workflowManager.Received(1).InvokeApprovalAsync(Arg.Is<UserActor>(actor => actor.Id == Owner), _caseId, Arg.Any<ApprovalRequest>(), Arg.Is(true));
 
         // an approval without the setting stays with the back-office, with its role, as before
         BackOfficeApprovalIsWaiting();
@@ -498,12 +498,12 @@ public class MyCaseActionsTests
         Assert.True((await Actions(client, Agent, actions, Supervisor)).HasApproval);
         Assert.False((await Actions(client, Agent, actions, BasicRoleNames.CasesAdministrator)).HasApproval);
         Assert.Equal(HttpStatusCode.InternalServerError, (await Send(client, Agent, HttpMethod.Post, url, approve, BasicRoleNames.CasesAdministrator)).StatusCode);
-        await _workflowManager.DidNotReceive().InvokeApprovalAsync(Arg.Is<UserActor>(actor => actor.Id == Agent), Arg.Any<Guid>(), Arg.Any<ApprovalRequest>());
+        await _workflowManager.DidNotReceive().InvokeApprovalAsync(Arg.Is<UserActor>(actor => actor.Id == Agent), Arg.Any<Guid>(), Arg.Any<ApprovalRequest>(), Arg.Any<bool>());
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Agent, HttpMethod.Post, url, new { action = "Reject", comment = "Not eligible." }, Supervisor)).StatusCode);
         await _workflowManager.Received(1).InvokeApprovalAsync(
             Arg.Is<UserActor>(actor => actor.Id == Agent),
             _caseId,
-            Arg.Is<ApprovalRequest>(request => request.Action == Approval.Reject && request.Comment == "Not eligible."));
+            Arg.Is<ApprovalRequest>(request => request.Action == Approval.Reject && request.Comment == "Not eligible."), Arg.Is(false));
     }
 
     private void OwnerApprovalIsWaiting() => _workflowManager.GetActionsByCaseId(Arg.Any<Guid>()).Returns(new AvailableActions {

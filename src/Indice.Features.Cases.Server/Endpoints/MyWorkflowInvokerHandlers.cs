@@ -56,7 +56,8 @@ internal static class MyWorkflowInvokerHandlers
         if (!allowed) {
             return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "The case cannot be approved or rejected at this point.");
         }
-        var result = await workflowManager.InvokeApprovalAsync(user.UserToActor(casesOptions.Value), caseId, request);
+        // The check above and the approval are not one step: the workflow host resumes only an approval that is still given to the owner.
+        var result = await workflowManager.InvokeApprovalAsync(user.UserToActor(casesOptions.Value), caseId, request, asOwner: true);
         if (!result.Success) {
             return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "The approval could not be submitted.");
         }
@@ -107,7 +108,9 @@ internal static class MyWorkflowInvokerHandlers
             user.UserToActor(casesOptions.Value),
             caseId,
             casesMessageDescriber.EditCaseComment(user.FindDisplayName(), user.FindFirstValue(BasicClaimTypes.Email)),
-            request);
+            request,
+            // The check above and the edit are not one step: the workflow host resumes only an edit that is still given to the owner.
+            asOwner: true);
         if (!result.Success) {
             return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "The case could not be edited.");
         }

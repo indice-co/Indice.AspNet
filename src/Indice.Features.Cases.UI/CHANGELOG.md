@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- Co-owners on the case details page: a card lists the co-owners of the case, each with their permission
+  (`Reader`, `Contributor`, `Owner`). Administrators see it on every case; other users see it once the case has a co-owner.
+  For administrators the card has a plus that opens the new "Add a co-owner" side pane (`case-customer-access;caseId=`), and
+  each co-owner has a pen that changes the permission in a dialog and a remove button that asks first. Nothing is saved
+  before it is confirmed, and every change ends with a toast.
+  Co-owners are picked with the contact search of the case type; a contact without a user id cannot be added.
+  Translation keys: `customerAccess.*`, `contactPermissions.*`, `breadcrumb.caseCustomerAccess`.
+- Attachment scanning: `CasesUIOptions.AttachmentScanningEnabled` (off by default). Set it when the API scans the attachments
+  (`AttachmentScanning.Enabled` of the case server):
+  ```csharp
+  app.UseCasesUI(options => options.AttachmentScanningEnabled = true);
+  ```
+  The attachments tab, the timeline and the file fields of the form in the case details then mark the files that are not safe
+  ("Scanning", "Blocked", "Scan failed") and disable their open and download buttons. While it is off nothing is marked or disabled.
+  A download that the server refuses with `409` is reported as a toast, wherever it starts and whatever the option says.
+  Translation keys: `attachmentScanStatus.*`.
+
 ## [8.62.0]
 ### Added
 - The case relation key: in the case details "Basic info" panel, and as a cases list filter

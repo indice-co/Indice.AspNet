@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using System.Linq.Expressions;
+using System.Text.Json;
 using Indice.Events;
 using Indice.Features.Cases.Core.Data;
 using Indice.Features.Cases.Core.Data.Models;
@@ -13,7 +14,6 @@ using Indice.Types;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using static Microsoft.EntityFrameworkCore.DbLoggerCategory;
 
 namespace Indice.Features.Cases.Core.Services;
 
@@ -32,7 +32,8 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
         IMyCaseMessageService caseMessageService,
         IJsonTranslationService jsonTranslationService,
         CaseSharedResourceService caseSharedResourceService,
-        [FromKeyedServices(CasesCoreConstants.FileServiceKey)] IFileService? fileService = null) : base(dbContext, options, fileService) {
+        [FromKeyedServices(CasesCoreConstants.FileServiceKey)] IFileService? fileService = null,
+        Microsoft.Extensions.Logging.ILogger<MyCaseService>? logger = null) : base(dbContext, options, fileService, logger) {
         _platformEventService = platformEventService ?? throw new ArgumentNullException(nameof(platformEventService));
         _caseMessageService = caseMessageService ?? throw new ArgumentNullException(nameof(caseMessageService));
         _jsonTranslationService = jsonTranslationService ?? throw new ArgumentNullException(nameof(jsonTranslationService));
@@ -49,15 +50,12 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
         string? relationKey = null) {
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(caseTypeCode);
+        // A customer always creates a case for themselves: the request describes the owner, it does not choose who it is.
+        customer ??= new ContactMeta();
+        customer.UserId = user.Id;
 
         var caseType = await DbContext.CaseTypes.Where(x => x.Code == caseTypeCode).SingleAsync();
-        var entity = await CreateDraftInternal(
-            _caseMessageService,
-            user,
-            caseType,
-            groupId,
-            customer,
-            metadata,
+        var entity = await CreateDraftInternal(_caseMessageService, user, caseType, groupId, customer, metadata,
             string.IsNullOrEmpty(channel) ? CasesCoreConstants.Channels.External : channel,
             referenceNumber: referenceNumber,
             relationKey: relationKey);
@@ -75,10 +73,18 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
         await _caseMessageService.Send(caseId, user, new Message { Data = data });
     }
 
+    public async Task<bool> DeleteDraft(UserActor user, Guid caseId) {
+        if (!await DeleteDraftInternal(caseId, user, requireCaseOwner: true)) {
+            return false;
+        }
+        await _platformEventService.Publish(new CaseDeletedEvent { CaseId = caseId, DeletedBy = AuditMeta.Create(user) });
+        return true;
+    }
+
     public async Task Submit(UserActor user, Guid caseId) {
         if (caseId == default) throw new ArgumentNullException(nameof(caseId));
 
-        var @case = await GetDbCaseForCustomer(caseId, user);
+        var @case = await GetDbCaseForCustomer(caseId, user, ContactPermission.Contributor);
         if (!@case.Draft) {
             throw new BusinessException("Case status is not draft."); // todo proper exception (BadRequest)
         }
@@ -104,9 +110,11 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
             }));
     }
 
-    public async Task<Case?> GetCaseById(Guid caseId) {
+    public Task<Case?> GetCaseById(Guid caseId) => GetCaseById(caseId, includeAttachmentData: true);
+
+    public async Task<Case?> GetCaseById(Guid caseId, bool includeAttachmentData) {
         var query =
-            from c in GetCasesInternal(fetchPublicData: true, includeAttachmentData: true, SchemaSelector)
+            from c in GetCasesInternal(fetchPublicData: true, includeAttachmentData: includeAttachmentData, SchemaSelector)
             where c.Id == caseId 
             select c;
 
@@ -120,10 +128,163 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
             throw new BusinessException("Case not found.");
         }
 
-        await PopulateAttachmentData(@case.Attachments);
+        if (includeAttachmentData) {
+            await PopulateAttachmentData(@case.Attachments);
+        }
+
+        // A customer sees of the co-owners what the co-owners endpoint shows. The tax number, the reference and who added each one are for the back-office.
+        @case.CoOwners = @case.CoOwners?
+            .Select(x => new CaseCoOwner { UserId = x.UserId, FirstName = x.FirstName, LastName = x.LastName, Permission = x.Permission })
+            .ToList();
 
         @case.CaseType = TranslateCaseType(@case.CaseType, CultureInfo.CurrentCulture.TwoLetterISOLanguageName, true);
+        @case.CheckpointType = @case.CheckpointType?.Translate(CultureInfo.CurrentCulture.TwoLetterISOLanguageName, true)!;
         return @case;
+    }
+
+    public Task<CaseAttachment?> GetAttachment(Guid caseId, Guid attachmentId) =>
+        GetAttachmentInternal(caseId, attachmentId, DbCase.CustomerChannelPredicate());
+
+    /// <inheritdoc/>
+    public async Task<ResultSet<CaseAttachment>> GetAttachments(Guid caseId) {
+        var cases = DbContext.Cases.Where(DbCase.CustomerChannelPredicate());
+        var attachments = await DbContext.Attachments
+            .AsNoTracking()
+            .Where(x => x.CaseId == caseId && cases.Any(c => c.Id == x.CaseId))
+            .Select(x => new CaseAttachment {
+                Id = x.Id,
+                ContentType = x.ContentType,
+                FileName = x.Name,
+                FileExtension = x.FileExtension,
+                ScanStatus = x.ScanStatus
+            })
+            .ToListAsync();
+        return attachments.ToResultSet();
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> DeleteAttachment(Guid caseId, Guid attachmentId) {
+        var cases = DbContext.Cases.Where(DbCase.CustomerChannelPredicate());
+        var attachment = await DbContext.Attachments
+            .AsNoTracking()
+            .Where(x => x.CaseId == caseId && x.Id == attachmentId && cases.Any(c => c.Id == x.CaseId))
+            .Select(x => new {
+                x.Guid,
+                x.FileExtension,
+                // The comment that every upload writes is the only record of who uploaded the file.
+                UploadedByCustomer = DbContext.Comments.Any(c => c.AttachmentId == x.Id && c.IsCustomer),
+                PublicData = (object?)x.Case.PublicData.Data
+            })
+            .SingleOrDefaultAsync();
+        if (attachment is null) {
+            return false;
+        }
+        if (!attachment.UploadedByCustomer) {
+            throw new BusinessException("The attachment was not uploaded by the customer.");
+        }
+        if (attachment.PublicData is not null && JsonSerializer.Serialize(attachment.PublicData).Contains(attachmentId.ToString(), StringComparison.OrdinalIgnoreCase)) {
+            throw new BusinessException("The attachment is used by the published data of the case.");
+        }
+        // The comment of the upload points to the attachment, so it goes first.
+        await DbContext.Comments.Where(x => x.CaseId == caseId && x.AttachmentId == attachmentId).ExecuteDeleteAsync();
+        var deleted = await DbContext.Attachments.Where(x => x.CaseId == caseId && x.Id == attachmentId).ExecuteDeleteAsync();
+        if (deleted > 0 && FileService is not null) {
+            await DeleteAttachmentFile(caseId, DbAttachment.GetPath(attachment.Guid, attachment.FileExtension));
+        }
+        return deleted > 0;
+    }
+
+    public async Task<List<MyTimelineEntry>?> GetTimeline(Guid caseId, UserActor user, TimelineFilter filter = TimelineFilter.All) {
+        ArgumentNullException.ThrowIfNull(user);
+        if (!Enum.IsDefined(filter)) {
+            throw new ArgumentOutOfRangeException(nameof(filter));
+        }
+        var draft = await DbContext.Cases.AsNoTracking()
+            .Where(c => c.Id == caseId)
+            .Where(DbCase.CustomerChannelPredicate())
+            .Select(c => (bool?)c.Draft)
+            .FirstOrDefaultAsync();
+        if (draft is null) {
+            return null;
+        }
+        if (draft.Value) {
+            return [];
+        }
+
+        var comments = await DbContext.Comments.AsNoTracking()
+            .Where(c => c.CaseId == caseId && !c.Private)
+            .Select(c => new {
+                c.Id, c.Text, c.IsCustomer, c.Private, c.ReplyToCommentId, c.CreatedBy,
+                Attachment = c.Attachment != null && c.Attachment.CaseId == caseId ? new CasesAttachmentLink {
+                    Id = c.Attachment.Id,
+                    FileGuid = c.Attachment.Guid,
+                    Label = c.Attachment.Name,
+                    ContentType = c.Attachment.ContentType,
+                    Size = c.Attachment.ContentLength,
+                    ScanStatus = c.Attachment.ScanStatus
+                } : null
+            })
+            .ToListAsync();
+        var checkpoints = await DbContext.Checkpoints.AsNoTracking()
+            .Where(c => c.CaseId == caseId && !c.CheckpointType.Private)
+            .Select(c => new {
+                c.CreatedBy, c.CompletedDate, c.DueDate,
+                Type = new CheckpointType {
+                    Title = c.CheckpointType.Title,
+                    Description = c.CheckpointType.Description,
+                    Translations = c.CheckpointType.Translations
+                }
+            })
+            .ToListAsync();
+
+        var commentsById = comments.ToDictionary(c => c.Id);
+        Comment MapComment(Guid id) {
+            var comment = commentsById[id];
+            return new Comment {
+                Id = comment.Id,
+                Text = comment.Text!,
+                IsCustomer = comment.IsCustomer,
+                Private = comment.Private,
+                Attachment = comment.Attachment
+            };
+        }
+
+        var timeline = comments.Select(c => {
+            var comment = MapComment(c.Id);
+            if (c.ReplyToCommentId is Guid replyId && commentsById.ContainsKey(replyId)) {
+                comment.ReplyToComment = MapComment(replyId);
+            }
+            return new MyTimelineEntry {
+                Timestamp = c.CreatedBy.When!.Value,
+                CreatedBy = MaskTimelineAuthor(c.CreatedBy, user, c.IsCustomer),
+                Comment = comment
+            };
+        }).Concat(checkpoints.Select(c => {
+            var type = c.Type.Translate(CultureInfo.CurrentCulture.TwoLetterISOLanguageName, true);
+            return new MyTimelineEntry {
+                Timestamp = c.CreatedBy.When!.Value,
+                CreatedBy = MaskTimelineAuthor(c.CreatedBy, user, false),
+                Checkpoint = new MyTimelineCheckpoint {
+                    CompletedDate = c.CompletedDate,
+                    DueDate = c.DueDate,
+                    CheckpointType = new MyTimelineCheckpointType {
+                        Title = type.Title,
+                        Description = type.Description,
+                        Translations = type.Translations
+                    }
+                }
+            };
+        })).Where(c => filter == TimelineFilter.All || c.IsCheckpoint == (filter == TimelineFilter.Checkpoints))
+          .OrderByDescending(c => c.Timestamp).ThenBy(c => c.IsCheckpoint).ToList();
+        return timeline;
+    }
+
+    private AuditMeta MaskTimelineAuthor(AuditMeta author, UserActor user, bool isCustomer) {
+        if (isCustomer || (!string.IsNullOrEmpty(user.Id) && author.Id == user.Id)) {
+            return author;
+        }
+        // The display name is also the name of a resource, so that a host can translate it. Without such a resource the name itself is shown.
+        return new AuditMeta { Name = _caseSharedResourceService.GetLocalizedHtmlString(Options.CustomerTimelineStaffDisplayName), When = author.When };
     }
 
     /// <summary>We do not return draft cases as a default behaviour either when</summary>
@@ -136,7 +297,11 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
         var includeData = filter is not null && filter.IncludeData == true;
         var dbCaseQueryable = DbContext.Cases
             .AsQueryable()
-            .Where(p => (p.CreatedBy.Id == user.Id || p.Owner.UserId == user.Id) && p.PublicCheckpoint.CheckpointType.Status != CaseStatus.Deleted);
+            // the cases the user owns, co-owns at any permission, or created
+            .Where(DbCase.OwnerAccessPredicate(user.Id, ContactPermission.Reader))
+            // the customer does not reach a case of the Managed channel, as in GetCaseById
+            .Where(DbCase.CustomerChannelPredicate())
+            .Where(p => p.PublicCheckpoint.CheckpointType.Status != CaseStatus.Deleted);
         dbCaseQueryable = WhereMetadata(dbCaseQueryable, filter?.Metadata);
 
         // IncludeDrafts does not have value or IncludeDrafts is false.
@@ -332,6 +497,23 @@ internal class MyCaseService : BaseCaseService, IMyCaseService
             .ToListAsync();
         TranslateCaseTypes(caseTypes);
         return caseTypes.ToResultSet();
+    }
+
+    /// <inheritdoc/>
+    public async Task<ResultSet<CaseCoOwnerBase>> GetCoOwners(Guid caseId) {
+        var cases = DbContext.Cases.Where(DbCase.CustomerChannelPredicate());
+        var coOwners = await DbContext.CaseCoOwners
+            .AsNoTracking()
+            .Where(x => x.CaseId == caseId && cases.Any(c => c.Id == x.CaseId))
+            .OrderBy(x => x.AddedBy.When)
+            .Select(x => new CaseCoOwnerBase {
+                UserId = x.UserId,
+                FirstName = x.FirstName,
+                LastName = x.LastName,
+                Permission = x.Permission
+            })
+            .ToListAsync();
+        return coOwners.ToResultSet();
     }
 
     private void TranslateCaseTypes(List<CaseTypePartial> caseTypes) {

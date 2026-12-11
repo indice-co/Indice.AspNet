@@ -39,10 +39,11 @@ internal static class EntityTypeBuilderExtensions
                 .HasMaxLength(TextSizePresets.M128)
                 .IsRequired(required);
             actionBuilder
-                .Property(p => p.When)
+                    .Property(p => p.When)
                 .HasColumnName($"{prefix}{nameof(AuditMeta.When)}")
                 .IsRequired(required);
         });
         return builder;
     }
+
 }

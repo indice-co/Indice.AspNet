@@ -1,5 +1,6 @@
 ﻿using System.Net.Mime;
 using Indice.AspNetCore.Configuration;
+using Indice.Features.Cases.Core.Exceptions;
 using Indice.Features.Cases.Core.Models;
 using Indice.Features.Cases.Core.Models.Requests;
 using Indice.Features.Cases.Server;
@@ -31,7 +32,8 @@ internal static class AdminCasesApi
             .RequireAuthenticatedUser()
             .AddAuthenticationSchemes("Bearer")
             .RequireClaim(BasicClaimTypes.Scope, allowedScopes)
-        ).WithHandledException<BusinessException>();
+        ).WithHandledException<BusinessException>()
+         .WithHandledException<AttachmentNotSafeException>(StatusCodes.Status409Conflict);
 
         group.WithOpenApiSecurityRequirement("oauth2", allowedScopes);
 
@@ -97,7 +99,7 @@ internal static class AdminCasesApi
 
         group.MapGet("{caseId}", AdminCasesHandlers.GetCaseById)
             .WithName(nameof(AdminCasesHandlers.GetCaseById))
-            .WithSummary("Gets a case with the specified id.")
+            .WithSummary("Gets a case with the specified id, with its co-owners.")
             .RequireAuthorization(policy => policy.RequireCasesRecordAccess());
 
         group.MapDelete("{caseId}", AdminCasesHandlers.DeleteDraftCase)
@@ -163,6 +165,28 @@ internal static class AdminCasesApi
             .WithName(nameof(AdminCasesHandlers.PublishCasePrivateData))
             .WithSummary("Publish private data to public data of a case.")
             .RequireAuthorization(policy => policy.RequireCasesRecordAccess(CasesAccessLevel.Manage));
+
+        group.MapGet("{caseId}/co-owners", AdminCasesHandlers.GetCaseCoOwners)
+            .WithName(nameof(AdminCasesHandlers.GetCaseCoOwners))
+            .WithSummary("Gets the co-owners of the case with their contact details, permission and who added them.")
+            .RequireAuthorization(policy => policy.RequireCasesRecordAccess());
+
+        group.MapPost("{caseId}/co-owners", AdminCasesHandlers.AddCoOwner)
+            .WithName(nameof(AdminCasesHandlers.AddCoOwner))
+            .WithSummary("Adds a co-owner to the case. A user that already is a co-owner of the case is refused.")
+            .WithParameterValidation<AddCoOwnerRequest>()
+            .RequireAuthorization(policy => policy.RequireCasesAccess(CasesAccessLevel.Administer));
+
+        group.MapPut("{caseId}/co-owners", AdminCasesHandlers.UpdateCoOwner)
+            .WithName(nameof(AdminCasesHandlers.UpdateCoOwner))
+            .WithSummary("Changes the permission of a co-owner of the case. The request carries the user id of the co-owner and the permission to give.")
+            .WithParameterValidation<UpdateCoOwnerRequest>()
+            .RequireAuthorization(policy => policy.RequireCasesAccess(CasesAccessLevel.Administer));
+
+        group.MapDelete("{caseId}/co-owners/{userId}", AdminCasesHandlers.RemoveCoOwnerFromCase)
+            .WithName(nameof(AdminCasesHandlers.RemoveCoOwnerFromCase))
+            .WithSummary("Removes a co-owner from the case, by the user id of the co-owner.")
+            .RequireAuthorization(policy => policy.RequireCasesAccess(CasesAccessLevel.Administer));
         return group;
     }
 }

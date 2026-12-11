@@ -1,4 +1,6 @@
-﻿namespace Indice.Features.Cases.Core.Models;
+﻿using System.Text.Json.Serialization;
+
+namespace Indice.Features.Cases.Core.Models;
 
 /// <summary>
 /// Customer metadata related to the Customer the case is created for.
@@ -21,4 +23,3 @@ public class ContactMeta
     /// <summary>full name</summary>
     public string FullName => $"{FirstName} {LastName}"; // this is an unmapped EFCore property, do not use for querying
 }
-

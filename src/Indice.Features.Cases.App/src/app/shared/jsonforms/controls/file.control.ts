@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { tap } from 'rxjs/operators';
-import { CasesApiService } from 'src/app/core/services/cases-api.service';
+import { AttachmentScanStatus, CasesApiService } from 'src/app/core/services/cases-api.service';
 import { FileUploadService } from 'src/app/core/services/file-upload.service';
+import { ScanBadgeComponent } from 'src/app/shared/components/scan-badge/scan-badge.component';
 import { previewBlob, saveBlob } from 'src/app/shared/services/attachment-preview';
+import { scanBlock } from 'src/app/shared/services/attachment-scan';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDownload, LucidePaperclip, LucideTrash } from '@lucide/angular';
 import { TranslatedToasterService, ToastType } from 'src/app/shared/services/translated-toaster.service';
@@ -15,7 +17,7 @@ import { TailwindControl } from './tailwind-control';
  */
 @Component({
     selector: 'app-jf-file',
-    imports: [FieldWrapperComponent, TranslatePipe, LucideDownload, LucidePaperclip, LucideTrash],
+    imports: [FieldWrapperComponent, ScanBadgeComponent, TranslatePipe, LucideDownload, LucidePaperclip, LucideTrash],
     template: `
     @if (shown) {
       <app-jf-field [control]="this">
@@ -32,10 +34,12 @@ import { TailwindControl } from './tailwind-control';
             <p class="text-sm text-base-content/60">{{ 'common.noDocumentSubmitted' | translate }}</p>
           }
         } @else {
+          @let blocked = blockedBy;
           <div class="flex flex-wrap items-center gap-2 rounded-field border border-base-300 bg-base-200/50 px-3 py-2">
             <svg lucidePaperclip class="size-4 text-base-content/60"></svg>
             <span class="min-w-0 flex-1 truncate text-sm">{{ 'jsonforms.attachedFile' | translate }}</span>
-            <button type="button" class="btn btn-sm" (click)="onDownload()">
+            <app-scan-badge [status]="blocked" />
+            <button type="button" class="btn btn-sm" [disabled]="!!blocked" (click)="onDownload()">
               <svg lucideDownload class="size-4"></svg>
               {{ 'common.download' | translate }}
             </button>
@@ -58,6 +62,11 @@ export class FileControlComponent extends TailwindControl {
     private toaster = inject(TranslatedToasterService);
     private api = inject(CasesApiService);
     private fileUploadService = inject(FileUploadService);
+
+    /** The antivirus scan status that keeps the attached file from being downloaded, if any. Read from the attachments of the open case. */
+    get blockedBy(): AttachmentScanStatus | undefined {
+        return scanBlock(this.caseDetailsService.caseDetails?.attachments?.find(attachment => attachment.id === this.data)?.scanStatus);
+    }
 
     get accept(): string {
         return this.options.accept !== undefined ? this.options.accept.join(', ') : '*.*';

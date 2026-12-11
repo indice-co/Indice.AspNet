@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucidePaperclip } from '@lucide/angular';
+import { ScanBadgeComponent } from 'src/app/shared/components/scan-badge/scan-badge.component';
 import { FileControlComponent } from '../controls/file.control';
 import { ImageUriControlComponent } from '../controls/image-uri.control';
 import { LookupSelectorControlComponent } from '../controls/lookup-selector.control';
@@ -41,15 +42,19 @@ export class DisplayLookupSelectorControlComponent extends LookupSelectorControl
 /** `file` widget, read-only: a download button for the attachment. */
 @Component({
     selector: 'app-jf-display-file',
-    imports: [DisplayFieldComponent, TranslatePipe, LucidePaperclip],
+    imports: [DisplayFieldComponent, ScanBadgeComponent, TranslatePipe, LucidePaperclip],
     template: `
     @if (shown) {
       <app-jf-display-field [label]="notitle ? null : title" [custom]="true">
         @if (isGuid(data)) {
-          <button type="button" class="btn btn-sm btn-soft -ml-0.5 mt-0.5" (click)="onDownload()">
-            <svg lucidePaperclip class="size-4"></svg>
-            {{ 'common.download' | translate }}
-          </button>
+          @let blocked = blockedBy;
+          <span class="flex flex-wrap items-center gap-2">
+            <button type="button" class="btn btn-sm btn-soft -ml-0.5 mt-0.5" [disabled]="!!blocked" (click)="onDownload()">
+              <svg lucidePaperclip class="size-4"></svg>
+              {{ 'common.download' | translate }}
+            </button>
+            <app-scan-badge [status]="blocked" />
+          </span>
         } @else {
           <span class="text-base-content/40">{{ 'common.noDocumentSubmitted' | translate }}</span>
         }

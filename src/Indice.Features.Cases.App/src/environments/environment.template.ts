@@ -22,5 +22,6 @@ export const environment = {
     dashboardTags: '',
     dashboardChannels: '',
     caseListColumns: '',
-    caseListFilters: ''
+    caseListFilters: '',
+    attachmentScanningEnabled: false
 };

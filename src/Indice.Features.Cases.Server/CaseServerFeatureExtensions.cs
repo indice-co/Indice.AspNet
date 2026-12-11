@@ -1,6 +1,7 @@
 ﻿using Duende.AccessTokenManagement;
 using FluentValidation;
 using Indice.Features.Cases.Core;
+using Indice.Features.Cases.Core.Events;
 using Indice.Features.Cases.Server;
 using Indice.Features.Cases.Server.Authorization;
 using Indice.Features.Cases.Server.Endpoints;
@@ -39,6 +40,9 @@ public static class CaseServerFeatureExtensions
             options.UserClaimType = serverOptions.UserClaimType;
             options.GroupIdClaimType = serverOptions.GroupIdClaimType;
             options.ReferenceNumberEnabled = serverOptions.ReferenceNumberEnabled;
+            options.CustomerTimelineStaffDisplayName = serverOptions.CustomerTimelineStaffDisplayName;
+            options.CustomerCommentMaxLength = serverOptions.CustomerCommentMaxLength;
+            options.AttachmentScanning = serverOptions.AttachmentScanning;
         });
         // must run last in order not to override any explicit service declarations.
         builder.Services.AddCasesManagement(options => {
@@ -48,6 +52,9 @@ public static class CaseServerFeatureExtensions
             options.UserClaimType = serverOptions.UserClaimType;
             options.GroupIdClaimType = serverOptions.GroupIdClaimType;
             options.ReferenceNumberEnabled = serverOptions.ReferenceNumberEnabled;
+            options.CustomerTimelineStaffDisplayName = serverOptions.CustomerTimelineStaffDisplayName;
+            options.CustomerCommentMaxLength = serverOptions.CustomerCommentMaxLength;
+            options.AttachmentScanning = serverOptions.AttachmentScanning;
             options.ByPassAccessRulesForElevatedUsers = serverOptions.ByPassAccessRulesForElevatedUsers;
         });
         builder.Services.Configure<CaseServerOptions>(options => {
@@ -59,6 +66,7 @@ public static class CaseServerFeatureExtensions
             options.GroupName = serverOptions.GroupName;
             options.ConfigureLimitUpload = serverOptions.ConfigureLimitUpload;
             options.ByPassAccessRulesForElevatedUsers = serverOptions.ByPassAccessRulesForElevatedUsers;
+            options.AttachmentScanning = serverOptions.AttachmentScanning;
             options.MapTranslations = serverOptions.MapTranslations;
         });
         builder.Services.AddLimitUpload(serverOptions.ConfigureLimitUpload);
@@ -81,6 +89,10 @@ public static class CaseServerFeatureExtensions
         builder.Services.AddTransient<IAuthorizationHandler, DefaultCasesRolesHandler>();
         builder.Services.AddTransient<IAuthorizationHandler, CasesAccessMemberHandler>();
         builder.Services.AddTransient<IAuthorizationHandler, CasesAccessOwnerHandler>();
+        // What the owner handler caches for a customer is removed when the back-office changes what that customer can do on a case.
+        builder.Services.AddCaseEventHandler<CaseCoOwnerAddedEvent, CasesAccessOwnerCacheInvalidationHandler>();
+        builder.Services.AddCaseEventHandler<CaseCoOwnerRemovedEvent, CasesAccessOwnerCacheInvalidationHandler>();
+        builder.Services.AddCaseEventHandler<CaseCoOwnerPermissionChangedEvent, CasesAccessOwnerCacheInvalidationHandler>();
         builder.Services.AddValidatorsFromAssemblyContaining<AddAccessRuleRequestValidator>();
         // Client side UI translations served as a JSON graph from the embedded resx files.
         builder.Services.AddTranslationGraph(options => {
@@ -102,9 +114,11 @@ public static class CaseServerFeatureExtensions
         // my account
         routes.MapMyCases();
         routes.MapMyCaseTypes();
+        routes.MapMyWorkflowInvoker();
         // management endpoints
         routes.MapAdminCases();
         routes.MapAdminAttachments();
+        routes.MapAttachmentScanning();
         routes.MapAdminCaseTypes();
         routes.MapAdminCheckpointTypes();
         routes.MapAdminCategories();

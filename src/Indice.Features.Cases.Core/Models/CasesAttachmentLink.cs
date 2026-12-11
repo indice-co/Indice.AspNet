@@ -19,4 +19,6 @@ public class CasesAttachmentLink
     public string SizeText => Size.ToFileSize();
     /// <summary>The content type of the file.</summary>
     public string? ContentType { get; set; }
+    /// <summary>The antivirus scan status. Null where the link is returned without it (the upload responses).</summary>
+    public AttachmentScanStatus? ScanStatus { get; set; }
 }

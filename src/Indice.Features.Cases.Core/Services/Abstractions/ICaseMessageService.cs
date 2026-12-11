@@ -41,7 +41,7 @@ public interface ICaseMessageService
     Task<Guid?> Send(Guid caseId, UserActor user, Message message, AuditMeta createdBy);
 }
 
-/// <summary>Placeholder to indicate MyCase feature.</summary>
+/// <summary>Messages from the customer perspective.</summary>
 public interface IMyCaseMessageService : ICaseMessageService
 {
 

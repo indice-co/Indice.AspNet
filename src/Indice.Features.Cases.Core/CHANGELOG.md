@@ -5,6 +5,325 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added removal of an attachment by the customer
+- New endpoint in the My cases API, for the owner of the case and the co-owners with the `Contributor` permission or higher:
+  `DELETE /my/cases/{caseId}/attachments/{attachmentId}` answers `204 No Content`, or `404 Not Found` when the case has no such
+  attachment.
+- It answers `400 Bad Request` when:
+  - the case is submitted and the workflow does not wait on an edit for the owner (an `Await Edit` with "Allow Owner"). A draft
+    always takes it. This is the rule of the upload, `POST /my/cases/{caseId}/attachments`;
+  - the attachment was not uploaded by a customer. The owner and the co-owners remove each other's files; a file that the
+    back-office, the integration API or a workflow added stays;
+  - the published data of the case (`PublicDataId`) mention the id of the attachment. Only the version that is published now is
+    checked: a file that an older version mentions can be removed, and that version then points to a file that is gone.
+- The attachment is removed with the comment of its upload, so the entry leaves both timelines, and with its file when a file
+  service stores the attachments. A file that could not be deleted is logged and left behind, as when a draft is discarded.
+- The data of the case are not changed. A draft that still names the removed file in a field keeps the id until the customer
+  saves the form again.
+- No event is published.
+- New service method `IMyCaseService.DeleteAttachment(caseId, attachmentId)`. It has the last two checks, not the first: the caller
+  checks that the case can be edited at this point.
+- The `my` OpenAPI document has one new operation, with the `MyCases` tag. Regenerate the client of a customer portal to use it.
+
+### Added owner approval of a case
+- A workflow decides when the owner of a case approves or rejects it. The `Await Approval` activity
+  (`Indice.Features.Cases.Workflows`) has a new checkbox, "Allow Owner" (`AllowOwner`), off by default.
+- New endpoint in the My cases API, for the owner of the case and the co-owners with the `Contributor` permission or higher:
+  `POST /my/cases/{caseId}/approve` takes an `ApprovalRequest` (`action`: `Approve` or `Reject`, optional `comment`) and answers
+  `204 No Content`. It resumes the `Await Approval` as the back-office approval does: the workflow records the approval and continues
+  from the "Approve" or "Reject" outcome. It answers `400 Bad Request` when the workflow does not wait on an approval for the owner,
+  or did not accept it.
+- The owner and every co-owner that can contribute decide. "Role" and "Block previous approver" of the activity are for the
+  back-office and are not used on an approval with "Allow Owner": the one that decided last can decide again.
+- The comment of the owner is shown to the customer only when "Send approval comment to customer" of the activity has the action
+  ticked, as for a back-office approval.
+- After the workflow accepts the approval, the latest data of the case is published (`PublicDataId = DataId`), as after an edit or
+  an action of the owner.
+- `GET /my/cases/{caseId}/actions` now sets `HasApproval` when the workflow waits on an approval for the owner.
+- An approval with "Allow Owner" is for the owner only. The back-office gets `HasApproval` false from
+  `GET /manage/cases/{caseId}/actions` and `POST /manage/cases/{caseId}/approve` refuses it, also for an admin. Do not put a second
+  `Await Approval` next to it: the workflow cannot tell two approvals of the same case apart.
+- Nothing else changes for the back-office on an `Await Approval` without the setting, and a workflow instance that was already
+  waiting before the upgrade keeps its approval for the back-office. The setting applies from the next time the activity is reached.
+- The workflow host returns the setting with each approval bookmark (`allowOwner`). When the cases server and the workflow host are
+  deployed separately, upgrade both: a workflow host of an older version gives the owner no approval.
+- The `my` OpenAPI document has one new operation, with the `MyWorkflowInvoker` tag. Regenerate the client of a customer portal to use it.
+
+### Added owner edit of a submitted case
+- A workflow decides when the owner of a case can edit it after it is submitted. The `Await Edit` activity
+  (`Indice.Features.Cases.Workflows`) has a new checkbox, "Allow Owner" (`AllowOwner`), off by default.
+- New endpoint in the My cases API, for the owner of the case and the co-owners with the `Contributor` permission or higher:
+  `POST /my/cases/{caseId}/edit` takes an `EditCaseRequest` (`data`) and answers `204 No Content`. It resumes the `Await Edit` as
+  the back-office edit does: the workflow saves the data and continues from the "Save" outcome. It answers `400 Bad Request` when the
+  workflow does not wait on an edit for the owner, or did not accept it.
+- The owner edits the fields of the owner's schema, the `frontend` one when the case type has a schema per side. Of the request only
+  the top-level properties that this schema names (in its `properties`) are taken, and one that the request leaves out is removed.
+  Every other top-level property of the case stays as it was, whatever the request sends for it: a field of the back-office, or one
+  that a workflow added. Declare the owner's fields in the `properties` of the schema: a schema that names none (for example one made
+  only of `allOf` or `$ref`) cannot tell the fields apart, and the request then replaces the whole data.
+- After the workflow accepts the edit, the latest data of the case is published (`PublicDataId = DataId`), so the owner reads back what
+  was saved.
+- `GET /my/cases/{caseId}/actions` now sets `HasEdit` when the workflow waits on an edit for the owner.
+- An edit with "Allow Owner" is for the owner only. The back-office gets `HasEdit` false from `GET /manage/cases/{caseId}/actions` and
+  `POST /manage/cases/{caseId}/edit` refuses it, also for an admin, so the "Role" of the activity is not used. Do not put a second
+  `Await Edit` next to it: the workflow cannot tell two edits of the same case apart.
+- **Breaking** for a customer portal that changes a submitted case:
+  - `PUT /my/cases/{caseId}` is for a draft only. For a submitted case it answers `400 Bad Request`: use the new edit endpoint.
+  - `POST /my/cases/{caseId}/attachments` answers `400 Bad Request` for a submitted case, unless the workflow waits on an edit for the
+    owner. A customer that sends a file on a submitted case (for example an answer in the timeline) needs an `Await Edit` with
+    "Allow Owner" at that point of the workflow. A draft takes files as before.
+  - The services are not changed: `IMyCaseService.UpdateData` and `IMyCaseMessageService.Send` have no such check.
+- **Fixed** the author of an edit. `Await Edit` saved the new data version, and its comment, under the name of whoever acted on the
+  case before the edit. It now saves them under the name of the one who edits. This also changes the back-office edits.
+- **Fixed** the author of a triggered action, in the same way. `Await Action` saved its comment ("Action ... executed successfully")
+  under the name of whoever acted on the case before. It now saves it under the name of the one who triggers the action. This also
+  changes the back-office triggers. A workflow that sets `RunAsSystemUser` keeps the system user as the author, for both.
+- Otherwise nothing changes for the back-office on an `Await Edit` without the setting, and a workflow instance that was already waiting before
+  the upgrade keeps its edit for the back-office. The setting applies from the next time the activity is reached.
+- The workflow host returns the setting with each edit bookmark (`allowOwner`). When the cases server and the workflow host are deployed
+  separately, upgrade both: a workflow host of an older version gives the owner no edit. `Integration/WorkflowHttpClient.cs` of the
+  server needs to be regenerated; until then a partial in `WorkflowHttpServiceClient.Extensions.cs` stands in for the property.
+- The `my` OpenAPI document has one new operation, with the `MyWorkflowInvoker` tag. Regenerate the client of a customer portal to use it.
+
+### Added owner-triggered workflow actions
+- A workflow decides which of its custom actions the owner of a case can trigger. The `Await Action` activity
+  (`Indice.Features.Cases.Workflows`) has a new checkbox, "Allow Owner" (`AllowOwner`), off by default.
+- An action with "Allow Owner" is for the owner only. The back-office does not get it from `GET /manage/cases/{caseId}/actions` and
+  `POST /manage/cases/{caseId}/trigger-action` refuses it, also for an admin, so the "Role" of the activity is not used. A case that
+  waits only on such an action moves when the customer acts: to let the back-office move it too, put a second `Await Action`, or a
+  timer, next to it in the workflow.
+- Two new endpoints in the My cases API. Both are for the owner of the case and the co-owners with the `Contributor` permission or higher:
+  - `GET /my/cases/{caseId}/actions` returns the actions that the workflow is waiting on and allows the owner to trigger. The response
+    is a `CaseActions`, the same type that the back-office gets: the actions are in `CustomActions`, which is empty when there is none,
+    also for a draft case. `HasAssignment` and `HasUnassignment` are always `false`.
+  - `POST /my/cases/{caseId}/trigger-action` takes an `ActionRequest` (`id`, optional `value`) and answers `204 No Content`. It answers
+    `400 Bad Request` when the action is not waiting, is not allowed to the owner, or the workflow did not accept it.
+- After the workflow accepts an action that the owner triggered, the latest data of the case is published (`PublicDataId = DataId`), so
+  the owner reads back what was sent. This also publishes a version that the back-office saved privately, if it is the latest one.
+- "Resubmit a returned case" needs no endpoint of its own: add an `Await Action` with "Allow Owner" at the checkpoint where the case
+  waits for the customer's corrections. For the corrections themselves the workflow gives the customer an `Await Edit` with
+  "Allow Owner" (see above): the customer edits the data (`POST /my/cases/{caseId}/edit`) and triggers the action.
+- Nothing changes for the existing workflows, and for the back-office on actions without the setting. A workflow definition without
+  the setting, and a workflow instance that was already waiting before the upgrade, give the owner no actions. The setting applies from
+  the next time the activity is reached.
+- The workflow host returns the setting with each custom action (`allowOwner`). When the cases server and the workflow host are deployed
+  separately, upgrade both: a workflow host of an older version gives the owner no actions.
+- The `my` OpenAPI document has two new operations. Regenerate the client of a customer portal to use them. The list operation has the
+  `MyCases` tag. The trigger operation has a new tag, `MyWorkflowInvoker`, as the back-office one has `AdminWorkflowInvoker`: a client
+  that is generated with one class per tag gets a new class for it.
+
+### Added attachment scan status and antivirus gating
+- Every case attachment has a scan status, `AttachmentScanStatus`: `Pending`, `Safe`, `Unsafe` or `ScanFailed`. It is stored with the time
+  of the scan and a description from the scanner (the name of the threat, why the scan failed).
+- The feature is off by default and nothing changes while it is off. Turn it on with `AttachmentScanning`, in `AddCaseServer` or `AddCasesCore`:
+
+  | Option | Default | Effect |
+  |---|---|---|
+  | `Enabled` | `false` | Only attachments marked `Safe` can be downloaded or inlined. |
+  | `RequiredScope` | `cases:scan` | The scope a scanner needs to call the scan status endpoint. |
+
+- A new attachment is always stored as `Pending`, whether scanning is enabled or not, until a scanner sets its status. While scanning is
+  disabled the status is recorded but never checked.
+- With scanning enabled:
+  - Every download of an attachment that is not `Safe` answers `409 Conflict` with problem details, in the My cases API, the Manage cases API
+    (the back-office included) and the workflow integration API.
+  - The case details never inline the content of an attachment that is not `Safe`. Its metadata and status are still returned.
+- Workflows (`Indice.Features.Cases.Workflows`), with scanning enabled:
+  - `ICasesManager.GetAttachment` throws an `ApiException` with status code 409 for an attachment that is not `Safe`. An activity that
+    does not handle it faults.
+  - The `Get Case Details` activity with "Include attachment binary data" returns the attachments that are not `Safe` without their
+    content and without an error. Check the `ScanStatus` of each attachment.
+  - The files a workflow adds (`ICasesManager.AttachFile`, a message with a file) are scanned like any other upload. They are `Pending`
+    until a scanner reports.
+- The back-office UI has its own switch, `CasesUIOptions.AttachmentScanningEnabled` in `UseCasesUI`. Set it together with `Enabled`:
+  it makes the UI mark the files that are not `Safe` and disable their download buttons.
+- The scanner is wired by the host. Nothing scans an attachment by default. A scanner reports the status in either of two ways:
+  - Over HTTP: `PUT /attachments/{attachmentId}/scan-status` with `{ "status": "Safe", "description": "..." }`. The caller must be a
+    system client with the `cases:scan` scope.
+  - From code: `ICaseAttachmentScanService.SetStatus`, for example from a handler of the `CaseAttachmentAddedEvent`.
+- New events, handled with `AddCaseEventHandler`:
+  - `CaseAttachmentAddedEvent` is published after a new attachment is stored, whether scanning is enabled or not. It carries the ids of
+    the case and the attachment, the file name, the content type and the size, not the content.
+  - `CaseAttachmentScannedEvent` is published every time a scanner reports the status of an attachment, also when the status is the same
+    as before. It carries the previous and reported status, the description and the scanner (the client id of the caller, or the
+    scanner id given to `SetStatus`). The report is also logged. The attachment keeps the time and description of the latest report.
+- The scan status is returned with the attachments of a case (`scanStatus`), with the attachment of a comment in both timelines (`scanStatus`),
+  and with its description in the back-office attachment list (`scanDescription`).
+- Before deploying to an existing database, run the matching one-time script below, even when scanning is disabled.
+  Replace the `case` schema if necessary. It adds the columns and marks the existing attachments `Safe` (`1`), with a description
+  that says they predate scanning.
+
+```sql
+-- SQL Server
+ALTER TABLE [case].[Attachment] ADD
+    [ScanStatus] int NOT NULL CONSTRAINT [DF_Attachment_ScanStatus] DEFAULT 0,
+    [ScannedAt] datetimeoffset NULL,
+    [ScanDescription] nvarchar(max) NULL;
+GO
+UPDATE [case].[Attachment] SET [ScanStatus] = 1, [ScanDescription] = N'Uploaded before attachment scanning.';
+```
+
+```sql
+-- PostgreSQL
+ALTER TABLE "case"."Attachment"
+    ADD COLUMN "ScanStatus" integer NOT NULL DEFAULT 0,
+    ADD COLUMN "ScannedAt" timestamp with time zone NULL,
+    ADD COLUMN "ScanDescription" text NULL;
+UPDATE "case"."Attachment" SET "ScanStatus" = 1, "ScanDescription" = 'Uploaded before attachment scanning.';
+```
+
+- A host that owns its EF migrations does not run the script. It generates a migration (`dotnet ef migrations add`), which adds the three
+  columns with the status defaulting to `0` (`Pending`). Add the line of your database at the end of the generated `Up` method, after
+  the `AddColumn` calls, so that the existing attachments become `Safe` instead of staying `Pending`. `Down` needs nothing extra.
+
+```csharp
+// SQL Server
+migrationBuilder.Sql("UPDATE [case].[Attachment] SET [ScanStatus] = 1, [ScanDescription] = N'Uploaded before attachment scanning.'");
+// PostgreSQL
+migrationBuilder.Sql("UPDATE \"case\".\"Attachment\" SET \"ScanStatus\" = 1, \"ScanDescription\" = 'Uploaded before attachment scanning.'");
+```
+
+- When `Enabled` is turned on later, the attachments that were uploaded in the meantime are `Pending` and are refused until they are
+  scanned. To accept them as they are, run the update above once more, limited to `WHERE [ScanStatus] = 0`.
+
+### Added the timeline, comments and attachments of a case to the My cases API
+- New endpoints. The customer must be the owner or a co-owner of the case; the permission each one needs is in the table of the
+  co-owners section below.
+  - `GET /my/cases/{caseId}/timeline` returns the public timeline of the case, newest first: the public checkpoints and the public
+    comments, each comment with the comment it replies to and its attachment. `filter` limits it to `Comments` or `Checkpoints`.
+    A draft has an empty timeline.
+  - `POST /my/cases/{caseId}/comments` adds a comment, with `{ "comment": "...", "replyToCommentId": "..." }`. The `replyToCommentId`
+    is optional and must be a public comment of the same case. The comment has up to `CustomerCommentMaxLength` characters, 4000 by
+    default.
+  - `GET /my/cases/{caseId}/attachments` lists the attachments of the case without their content, whatever their scan status.
+  - `GET /my/cases/{caseId}/attachments/{attachmentId}` downloads an attachment.
+  - `DELETE /my/cases/{caseId}` discards a draft. A submitted case cannot be deleted.
+- What a customer adds is always public and is marked as the customer's (`isCustomer`) in both timelines: a comment, and the timeline
+  entry of an uploaded attachment. What the back-office adds is as before: a comment is private unless the request says otherwise, and
+  the timeline entry of an upload is private.
+- The customer timeline does not name the back-office. Its entries show the `CustomerTimelineStaffDisplayName` (`Case team` by default)
+  as their author, without a user id or an email. The entries of a customer keep their author. To translate the display name, add a
+  resource with that value as its name to the `CaseSharedResource` resources of the host.
+- `GET /my/cases/{caseId}` takes `includeAttachmentData`, `true` by default; `false` leaves out the content of the attachments. It returns
+  the `coOwners` of the case with their user id, names and permission only.
+- Changes that can affect existing code:
+  - `POST /my/cases/{caseId}/attachments` now applies the upload limits of `ConfigureLimitUpload`, like the upload of the back-office.
+    A file that it used to accept can be refused.
+  - The timeline entry of a customer upload used to be private. It is now public, so the other customers of the case see it.
+  - `POST /my/cases` refuses the `Managed` channel, and its legacy name `Agent`, with a validation problem. A customer cannot reach a case
+    of that channel.
+  - `GET /my/cases/{caseId}/download` answers `404` when there is no such case.
+  - `IMyCaseService` has the new members `GetTimeline`, `GetAttachments`, `GetAttachment` and `DeleteDraft`, and a `GetCaseById`
+    overload that takes `includeAttachmentData`.
+
+### Added co-owners and contact permissions for cases
+- A case can have co-owners: other customers that work on the same case next to its owner. The back-office adds and removes them;
+  customers cannot do that themselves.
+- Every co-owner has a permission on the case, `ContactPermission`, that decides what the co-owner can do through the My cases API:
+
+  | Permission | Allows |
+  |---|---|
+  | `Reader` | View the case, its attachments, timeline, PDF and co-owners. |
+  | `Contributor` | Everything a reader can, plus comment, edit the data, upload attachments and submit. |
+  | `Owner` | Everything a contributor can, plus discard the case while it is a draft. |
+
+  The owner of a case can always do everything and has no permission to set. A co-owner gets `Reader` unless the request says otherwise.
+  Only the owner and the co-owners take part in a case. Having created it gives no permission on its own.
+- The customer's list of cases (`GET /my/cases`) now includes the cases that the customer co-owns.
+- New and changed endpoints in the Manage cases API. The first three need the administrator access level (`CasesAdministrator` role, admin or system client):
+  - `POST /manage/cases/{caseId}/co-owners` adds a co-owner. The request carries the contact as `coOwner` and the `permission` next to it.
+    A user that already is a co-owner of the case is refused.
+  - `PUT /manage/cases/{caseId}/co-owners` changes the permission of a co-owner. The request carries the `userId` of the co-owner and
+    the `permission`; the contact details stay as they were when the co-owner was added.
+  - `DELETE /manage/cases/{caseId}/co-owners/{userId}` removes a co-owner.
+  - `GET /manage/cases/{caseId}/co-owners` lists the co-owners with their contact details, permission and who added them.
+  - `GET /manage/cases/{caseId}` now returns the `coOwners` of the case.
+- New endpoint in the My cases API: `GET /my/cases/{caseId}/co-owners` lists the co-owners with their names and permission.
+- A co-owner cannot be the owner of the case.
+- The `CaseCoOwnerAddedEvent` and `CaseCoOwnerRemovedEvent` are published when a co-owner is added and removed, and the
+  `CaseCoOwnerPermissionChangedEvent` when the back-office changes the permission of a co-owner. They carry the case id,
+  the user id of the customer and who made the change. Handle them with `AddCaseEventHandler`.
+- `CasesAccessOwnerHandler` caches whether a customer may call an endpoint of a case, in the registered `IDistributedCache`, for five
+  minutes. Using the answer does not extend it. The case server handles the three events above to remove what is cached for that customer,
+  so a change of the back-office takes effect on the next request. That holds while the events are handled as part of the request, which
+  the default `IPlatformEventService` does, and while the instances of the host share the cache. With the in-memory cache and more than
+  one instance, the other instances keep their answer until it expires. Register a shared distributed cache to avoid that. A request that
+  is being authorized at the moment of the change can still cache the previous answer, for five minutes at most.
+- Changes that can affect existing code:
+  - The owner of a case that someone else created can now edit its data and upload attachments. That used to work for the creator only.
+  - The user that created a case no longer reaches it through the My cases API unless that user is also its owner or a co-owner.
+  - `IAdminCaseService` has the new members `GetCoOwners`, `AddCoOwner`, `UpdateCoOwner` and `RemoveCoOwner`, and `IMyCaseService` has `GetCoOwners`.
+- Before deploying to an existing database, run the matching one-time script below. Replace the `case` schema if necessary.
+
+```sql
+-- SQL Server
+BEGIN TRANSACTION;
+CREATE TABLE [case].[CaseCoOwner] (
+    [CaseId] uniqueidentifier NOT NULL,
+    [UserId] nvarchar(64) NOT NULL,
+    [Reference] nvarchar(128) NULL,
+    [FirstName] nvarchar(128) NULL,
+    [LastName] nvarchar(128) NULL,
+    [Tin] nvarchar(32) NULL,
+    [Permission] int NOT NULL,
+    [AddedById] nvarchar(64) NOT NULL,
+    [AddedByName] nvarchar(128) NOT NULL,
+    [AddedByEmail] nvarchar(128) NOT NULL,
+    [AddedByWhen] datetimeoffset NOT NULL,
+    CONSTRAINT [PK_CaseCoOwner] PRIMARY KEY ([UserId], [CaseId]),
+    CONSTRAINT [FK_CaseCoOwner_Case_CaseId] FOREIGN KEY ([CaseId]) REFERENCES [case].[Case] ([Id]) ON DELETE CASCADE
+);
+CREATE INDEX [IX_CaseCoOwner_CaseId] ON [case].[CaseCoOwner] ([CaseId]);
+COMMIT;
+```
+
+```sql
+-- PostgreSQL
+BEGIN;
+CREATE TABLE "case"."CaseCoOwner" (
+    "CaseId" uuid NOT NULL,
+    "UserId" character varying(64) NOT NULL,
+    "Reference" character varying(128) NULL,
+    "FirstName" character varying(128) NULL,
+    "LastName" character varying(128) NULL,
+    "Tin" character varying(32) NULL,
+    "Permission" integer NOT NULL,
+    "AddedById" character varying(64) NOT NULL,
+    "AddedByName" character varying(128) NOT NULL,
+    "AddedByEmail" character varying(128) NOT NULL,
+    "AddedByWhen" timestamp with time zone NOT NULL,
+    CONSTRAINT "PK_CaseCoOwner" PRIMARY KEY ("UserId", "CaseId"),
+    CONSTRAINT "FK_CaseCoOwner_Case_CaseId" FOREIGN KEY ("CaseId") REFERENCES "case"."Case" ("Id") ON DELETE CASCADE
+);
+CREATE INDEX "IX_CaseCoOwner_CaseId" ON "case"."CaseCoOwner" ("CaseId");
+COMMIT;
+```
+
+### Changed the access rules of a case to be deleted with the case
+- Discarding a draft now deletes its access rules too. Until now the database refused to delete a case that had an access rule, and
+  the request failed.
+- Before deploying to an existing database, run the matching one-time script below. Replace the `case` schema if necessary. A host that
+  owns its EF migrations generates a migration instead.
+
+```sql
+-- SQL Server
+BEGIN TRANSACTION;
+ALTER TABLE [case].[AccessRule] DROP CONSTRAINT [FK_AccessRule_Case_R_CaseId];
+ALTER TABLE [case].[AccessRule] ADD CONSTRAINT [FK_AccessRule_Case_R_CaseId]
+    FOREIGN KEY ([R_CaseId]) REFERENCES [case].[Case] ([Id]) ON DELETE CASCADE;
+COMMIT;
+```
+
+```sql
+-- PostgreSQL
+BEGIN;
+ALTER TABLE "case"."AccessRule" DROP CONSTRAINT "FK_AccessRule_Case_R_CaseId";
+ALTER TABLE "case"."AccessRule" ADD CONSTRAINT "FK_AccessRule_Case_R_CaseId"
+    FOREIGN KEY ("R_CaseId") REFERENCES "case"."Case" ("Id") ON DELETE CASCADE;
+COMMIT;
+```
+
 ## [8.64.0]
 ### Added Azure Storage / file system support for the case attachments.
 - The binary data of the case attachments can now be stored to a file service instead of the database. Only the attachment metadata

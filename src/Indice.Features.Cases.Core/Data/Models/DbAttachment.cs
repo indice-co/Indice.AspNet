@@ -1,4 +1,5 @@
 ﻿using Indice.Extensions;
+using Indice.Features.Cases.Core.Models;
 
 namespace Indice.Features.Cases.Core.Data.Models;
 
@@ -18,6 +19,12 @@ public class DbAttachment
     public string FileExtension { get; set; } = null!;
     public string ContentType { get; set; } = null!;
     public long ContentLength { get; set; }
+    /// <summary>The scan status. New attachments are pending, whether attachment scanning is enabled or not.</summary>
+    public AttachmentScanStatus ScanStatus { get; set; } = AttachmentScanStatus.Pending;
+    /// <summary>When the scanner last reported a status. Null for an attachment that was never scanned.</summary>
+    public DateTimeOffset? ScannedAt { get; set; }
+    /// <summary>What the scanner reported with the status, for example the name of the threat or why the scan failed.</summary>
+    public string? ScanDescription { get; set; }
     /// <summary>The binary data of the attachment. Left empty (null) when the binary is persisted to a file service.</summary>
     public byte[]? Data { get; set; }
     public virtual DbCase Case { get; set; } = null!;

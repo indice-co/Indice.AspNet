@@ -4,13 +4,15 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { finalize } from 'rxjs/operators';
 import { LucideDownload, LucideExternalLink, LucideFileText, LucidePaperclip, LucideTriangleAlert } from '@lucide/angular';
 import { Case, CaseAttachment, CasesApiService } from 'src/app/core/services/cases-api.service';
+import { ScanBadgeComponent } from 'src/app/shared/components/scan-badge/scan-badge.component';
 import { canPreview, previewBlob, saveBlob } from 'src/app/shared/services/attachment-preview';
+import { scanBlock } from 'src/app/shared/services/attachment-scan';
 import { EmptyStateComponent } from 'src/app/ui/list/empty-state.component';
 
 /** Flat list of every file attached to the case, through the form or the comments. Reloads whenever the case is refreshed. */
 @Component({
   selector: 'app-case-attachments',
-  imports: [TranslatePipe, EmptyStateComponent, LucideDownload, LucideExternalLink, LucideFileText, LucidePaperclip, LucideTriangleAlert],
+  imports: [TranslatePipe, EmptyStateComponent, ScanBadgeComponent, LucideDownload, LucideExternalLink, LucideFileText, LucidePaperclip, LucideTriangleAlert],
   host: { class: 'block' },
   template: `
     @if (attachments.error()) {
@@ -37,11 +39,13 @@ import { EmptyStateComponent } from 'src/app/ui/list/empty-state.component';
           <tbody>
             @for (attachment of items(); track attachment.id) {
               @let busy = pending() === attachment.id;
+              @let blocked = notSafe(attachment);
               <tr class="hover:bg-base-200">
                 <td class="max-w-0 w-full">
                   <span class="flex items-center gap-2">
                     <svg lucideFileText class="size-4 shrink-0 text-base-content/60"></svg>
                     <span class="truncate" [title]="attachment.fileName ?? ''">{{ attachment.fileName || '-' }}</span>
+                    <app-scan-badge [status]="attachment.scanStatus" [description]="attachment.scanDescription" />
                   </span>
                 </td>
                 <td class="whitespace-nowrap">
@@ -50,12 +54,12 @@ import { EmptyStateComponent } from 'src/app/ui/list/empty-state.component';
                 <td class="whitespace-nowrap text-right">
                   <div class="join">
                     @if (previewable(attachment)) {
-                      <button type="button" class="btn btn-ghost btn-xs join-item" [disabled]="busy" (click)="open(attachment)"
+                      <button type="button" class="btn btn-ghost btn-xs join-item" [disabled]="busy || blocked" (click)="open(attachment)"
                         [title]="'common.open' | translate" [attr.aria-label]="('common.open' | translate) + ' ' + attachment.fileName">
                         <svg lucideExternalLink class="size-4"></svg>
                       </button>
                     }
-                    <button type="button" class="btn btn-ghost btn-xs join-item" [disabled]="busy" (click)="download(attachment)"
+                    <button type="button" class="btn btn-ghost btn-xs join-item" [disabled]="busy || blocked" (click)="download(attachment)"
                       [title]="'common.download' | translate" [attr.aria-label]="('common.download' | translate) + ' ' + attachment.fileName">
                       @if (busy) { <span class="loading loading-spinner loading-xs"></span> } @else { <svg lucideDownload class="size-4"></svg> }
                     </button>
@@ -87,6 +91,11 @@ export class CaseAttachmentsComponent {
 
   protected extension(attachment: CaseAttachment): string {
     return (attachment.fileExtension ?? '').replace(/^\./, '').toUpperCase() || '-';
+  }
+
+  /** Whether the antivirus scan keeps the file from being opened. */
+  protected notSafe(attachment: CaseAttachment): boolean {
+    return !!scanBlock(attachment.scanStatus);
   }
 
   protected previewable(attachment: CaseAttachment): boolean {

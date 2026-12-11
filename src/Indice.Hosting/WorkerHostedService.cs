@@ -131,8 +131,8 @@ internal class WorkerHostedService : IHostedService, IDisposable
                 // Independent of Quartz capacity, including while application jobs drain on shutdown.
                 await _serverRegistry.Heartbeat(cancellationToken);
             }
-        } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
-            // The scheduler has finished shutting down.
+        } catch (Exception) when (cancellationToken.IsCancellationRequested) {
+            // The scheduler has finished shutting down; a heartbeat failing while cancelled must not fail the shutdown.
         }
     }
 

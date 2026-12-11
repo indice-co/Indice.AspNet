@@ -70,6 +70,10 @@ A case's history is its list of checkpoints; its status is whatever the current 
   128 characters; legacy `Customer` / `Agent` values count as `External` / `Managed` **(next release)**.
 - **Comments, attachments, timeline** — private or public comments with replies; attachments stored with the case;
   a timeline that merges checkpoints and comments; related cases that share an `ExternalCorrelationKey` metadata value.
+- **Antivirus gating** **(next release)** — every attachment has a scan status (`Pending`, `Safe`, `Unsafe`, `ScanFailed`).
+  With `AttachmentScanning.Enabled`, only `Safe` files are downloaded or inlined, by customers and staff alike. Off by default.
+- **Co-owners** **(next release)** — other customers that work on a case next to its owner, each with a permission
+  (`Reader`, `Contributor`, `Owner`). The back office adds and removes them.
 
 ### 🔄 Workflows — Elsa 2
 
@@ -98,6 +102,13 @@ Each case type's process is an Elsa workflow, tagged with the case type's code a
 - **Rendered as-is** — the SPA shows exactly those: assign-to-me, the edit form, approve / reject with reject reasons,
   one button per custom action.
 - **Resumed by the API** — `manage/cases/{id}/assign | edit | approve | trigger-action` resumes the matching bookmark.
+- **Given to the customer, when the workflow says so** — an *Await Action* with *Allow Owner* is listed by
+  `GET my/cases/{id}/actions` and triggered by `POST my/cases/{id}/trigger-action`, for the owner and the co-owners that can
+  contribute. The back office does not see or trigger it. Triggering it publishes the latest data of the case. A customer
+  resubmitting a returned case is such an action.
+- **Edited by the customer, when the workflow says so** — an *Await Edit* with *Allow Owner* sets `HasEdit` in
+  `GET my/cases/{id}/actions` and is resumed by `POST my/cases/{id}/edit`, which publishes what was saved. The back office does
+  not see or do that edit. Outside it a submitted case takes no data and no files from the customer; a draft takes both freely.
 
 > The buttons a user sees are a function of the case's live position in its workflow and the user's role — no UI code per process.
 
@@ -109,15 +120,21 @@ Three layers: what your role allows, which records you were granted, and what yo
   (case types, checkpoint types, access rules); admins and system clients pass.
 - **Access rules → record access** — a rule grants a member (a user, a group or a role) an access level on a case,
   a case type, a checkpoint type, or a case at a given checkpoint. Managed through `manage/access-rules` and in the SPA.
-- **Ownership** — customer endpoints serve only the caller's own cases, and a customer cannot open a `Managed` case.
+- **Ownership** — customer endpoints serve only the cases the caller owns or co-owns **(next release)**, and a customer
+  cannot open a `Managed` case.
 - **Elevated bypass** — `ByPassAccessRulesForElevatedUsers` (default `true`) lets administrators see every case without rules.
 
 ### 🧾 Customer surface — the `my` API
 
 - **`my/case-types`** — the case types a customer can open, with translated schema and layout.
 - **`my/cases`** — create a draft, update it, upload attachments, submit, list, get, download the PDF.
+- **Timeline & comments** **(next release)** — read the public timeline, comment and reply, list and download the
+  attachments, discard a draft. What a customer adds is always public.
+- **Remove an attachment** **(next release)** — `DELETE my/cases/{caseId}/attachments/{attachmentId}`, on a draft or while
+  the workflow gives the edit to the owner. Only for a file that a customer uploaded and the published data do not use.
 - **Public view only** — the customer sees the public checkpoint, the published data and, on rejection, the reason;
-  never internal steps or back-office comments.
+  never internal steps or back-office comments. In the customer timeline the back office appears as "Case team"
+  (`CustomerTimelineStaffDisplayName`), not by name **(next release)**.
 - **Same pipeline** — a customer-submitted case starts the same workflow as a staff-created one.
 
 ### 👥 Back-office surface — the `manage` API
@@ -125,7 +142,8 @@ Three layers: what your role allows, which records you were granted, and what yo
 - **Case list** — filters (reference number, customer id / name, TIN, group, date range, case types, checkpoint types)
   and configurable columns; per-case-type lists for menu-item case types.
 - **Saved queries** — each user saves their own filters (`manage/queries`).
-- **Case detail** — data form, timeline, related cases, comments, attachments, PDF and the available actions.
+- **Case detail** — data form, timeline, related cases, comments, attachments, PDF and the available actions;
+  the co-owners of the case, managed by administrators **(next release)**.
 - **Cases on behalf of a customer** — contact search through `IContactProvider` (Identity Server-backed or your own),
   data prefill through `ICaseDataInitializer`.
 - **Lookups** — named `ILookupService` implementations feed form dropdowns from your systems (`manage/lookups/{name}`).
@@ -339,7 +357,8 @@ app.MapCases();           // my + manage + workflow-integration + translation en
 ### 🔐 Access control
 
 - **Pluggable** — `AddCaseAuthorizationService<T>()` adds your own `ICaseAuthorizationService` to filter lists and decide membership.
-- **Cached** — per-user, per-case access decisions are cached for five minutes (sliding).
+- **Cached** — per-user, per-case access decisions are cached for five minutes. A customer's cached answer is removed
+  when the back office changes their co-ownership **(next release)**.
 
 ### 🖨️ PDF output
 
@@ -353,8 +372,13 @@ app.MapCases();           // my + manage + workflow-integration + translation en
 
 ### 🧩 Events & integration
 
-- **Platform events** — `CaseSubmittedEvent`, `CaseMessageCreatedEvent`, `CaseMessageSentEvent`, `CaseDownloadedEvent`;
-  subscribe with `AddCaseEventHandler<TEvent, THandler>()`.
+- **Platform events** — `CaseSubmittedEvent`, `CaseMessageCreatedEvent`, `CaseMessageSentEvent`, `CaseDownloadedEvent`,
+  `CaseAttachmentAddedEvent`, `CaseAttachmentScannedEvent` and the co-owner events (`CaseCoOwnerAddedEvent`,
+  `CaseCoOwnerRemovedEvent`, `CaseCoOwnerPermissionChangedEvent`) **(next release)**; subscribe with
+  `AddCaseEventHandler<TEvent, THandler>()`.
+- **Scanner integration** **(next release)** — a scanner reports the status of an attachment with
+  `PUT attachments/{attachmentId}/scan-status`, as a system client with the `cases:scan` scope, or from code with
+  `ICaseAttachmentScanService.SetStatus`, for example in a handler of the `CaseAttachmentAddedEvent`.
 - **Workflow integration API** — `manage/workflow-integration/*`: get a case, patch data (merge or JSON Patch) and metadata,
   attach files, add or roll back approvals, assign, send messages, publish data, list subscribers.
 - **`ICasesManager`** — the workflow-side client of that API, for your own activities.
@@ -398,12 +422,17 @@ builder.AddCaseServer(options => {
 - **Reference numbers** give staff and customers something to say on the phone instead of a GUID.
 - **Group claim** ties a back-office user to a branch or team, which access rules and filters use.
 - **Upload limits** — size, extension allow-list and magic-byte checks on back-office attachment uploads
-  (`POST {prefix}/manage/cases/{caseId}/attachments`). The customer route `POST {prefix}/my/cases/{caseId}/attachments` does
-  not apply the `LimitUpload` filter, so these options do not protect it — validate customer uploads separately.
+  (`POST {prefix}/manage/cases/{caseId}/attachments`). The customer route `POST {prefix}/my/cases/{caseId}/attachments`
+  applies them from the next release; until then these options do not protect it — validate customer uploads separately.
+- **Customer timeline** **(next release)** — `options.CustomerTimelineStaffDisplayName` (`Case team`) is the author
+  customers see on back-office entries; `options.CustomerCommentMaxLength` (4000) limits a customer comment.
 - **Attachment storage** — by default the attachment binaries are stored in the `Data` column of the `Attachment` table.
   Call `options.UseFileServiceAzure()` (Azure Blob Storage, container `{environment}-cases`, connection string `StorageConnection`)
   or `options.UseFileServiceLocal()` (local file system) to store them in a file service instead; only the metadata stay in the
   database. Attachments already stored in the database keep being served from there.
+- **Attachment scanning** **(next release)** — `options.AttachmentScanning.Enabled = true` serves only the attachments a scanner
+  marked `Safe` (anything else answers `409`). Needs a scanner: see *Events & integration*. For the back-office, also set
+  `AttachmentScanningEnabled = true` in `UseCasesUI`: it marks those files and disables their download buttons.
 
 ### 🔀 Workflows
 
@@ -445,6 +474,8 @@ app.UseCasesUI(o => {
   `openid`, `profile`, `email`, `role`, plus `cases` and `offline_access`.
 - **Roles** — `CasesUser`, `CasesManager`, `CasesAdministrator`; `Admin` passes everything.
 - **Loopback client** — a client-credentials client with the `cases` scope (`General:Api:Secrets:ClientId` / `ClientSecret`).
+- **Scanner client** **(next release)** — only for an out-of-process antivirus scanner: a system client-credentials client
+  with the `cases:scan` scope.
 
 ### 🗄️ Databases & migrations
 
@@ -463,6 +494,7 @@ ICaseDataInitializer          prefill a new case's data from your systems
 ILookupService                named dropdown sources (AddLookupService<T>("name"))
 ICaseAuthorizationService     extra list filtering and membership (AddCaseAuthorizationService<T>())
 ICasePdfService               your HTML-to-PDF engine
+ICaseAttachmentScanService    report the scan status of an attachment from your scanner (next release)
 ICaseTemplateService          your PDF template rendering (default: Razor view per case type)
 IPlatformEventHandler<TEvent> react to submitted / message / downloaded events (AddCaseEventHandler)
 CasesMessageDescriber         override the product's messages (AddCasesMessageDescriber<T>())

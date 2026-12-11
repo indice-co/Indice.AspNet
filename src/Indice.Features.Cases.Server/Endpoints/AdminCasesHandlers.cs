@@ -5,6 +5,7 @@ using Indice.Events;
 using Indice.Features.Cases.Core;
 using Indice.Features.Cases.Core.Data;
 using Indice.Features.Cases.Core.Events;
+using Indice.Features.Cases.Core.Exceptions;
 using Indice.Features.Cases.Core.Models;
 using Indice.Features.Cases.Core.Models.Requests;
 using Indice.Features.Cases.Core.Models.Responses;
@@ -125,13 +126,22 @@ internal static class AdminCasesHandlers
 
     public static async Task<Results<Ok<Case>, NotFound>> GetCaseById(Guid caseId, IAdminCaseService adminCareService, bool fetchPublicData = false) {
         var @case = await adminCareService.GetCaseById(caseId, fetchPublicData, false);
-        return @case is not null ? TypedResults.Ok(@case) : TypedResults.NotFound();
+        if (@case is null) {
+            return TypedResults.NotFound();
+        }
+        return TypedResults.Ok(@case);
     }
 
-    public static async Task<Results<NoContent, NotFound>> DeleteDraftCase(Guid caseId, IAdminCaseService adminCaseService, ClaimsPrincipal currentUser,
+    public static async Task<Results<NoContent, NotFound, ProblemHttpResult>> DeleteDraftCase(Guid caseId, IAdminCaseService adminCaseService, ClaimsPrincipal currentUser,
         IOptions<CasesOptions> casesOptions) {
-        await adminCaseService.DeleteDraft(currentUser.UserToActor(casesOptions.Value), caseId);
-        return TypedResults.NoContent();
+        try {
+            await adminCaseService.DeleteDraft(currentUser.UserToActor(casesOptions.Value), caseId);
+            return TypedResults.NoContent();
+        } catch (CaseNotFoundException) {
+            return TypedResults.NotFound();
+        } catch (ResourceUnauthorizedException) {
+            return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, detail: "Only the user that created the draft can delete it.");
+        }
     }
 
     public static async Task<Ok<List<TimelineEntry>>> GetCaseTimeline(Guid caseId, IAdminCaseService adminCaseService) {
@@ -195,15 +205,21 @@ internal static class AdminCasesHandlers
 
         var assignedToId = @case!.AssignedToId;
         var caseIsAssigned = !string.IsNullOrWhiteSpace(assignedToId);
+        // The custom actions that the workflow gives to the owner of the case are not for the back-office, also for an admin.
+        var customActions = actions.CustomActions?.Where(x => !x.AllowOwner).ToList();
+        // The same goes for the edit that the workflow gives to the owner of the case.
+        var editBookmarks = actions.EditBookmarks?.Where(x => !x.AllowOwner).ToList();
+        // And for the approval that the workflow gives to the owner of the case.
+        var approvalBookmarks = actions.ApprovalBookmarks?.Where(x => !x.AllowOwner).ToList();
 
         // If user is Admin, they can do everything except assign an already assigned case
         if (currentUser.IsAdmin() || currentUser.IsSystemClient()) {
             return TypedResults.Ok(new CaseActions {
                 HasAssignment = (actions.AssignmentBookmarks?.Count > 0) && !caseIsAssigned,
-                HasApproval = actions.ApprovalBookmarks?.Count > 0,
+                HasApproval = approvalBookmarks?.Count > 0,
                 HasUnassignment = caseIsAssigned,
-                HasEdit = actions.EditBookmarks?.Count > 0,
-                CustomActions = actions.CustomActions?.Select(x => x.CreateFromWorkflowAction()).ToList()!
+                HasEdit = editBookmarks?.Count > 0,
+                CustomActions = customActions?.Select(x => x.CreateFromWorkflowAction()).ToList()!
             });
         }
 
@@ -224,8 +240,8 @@ internal static class AdminCasesHandlers
         }
 
         // For Approval Action:
-        if (actions.ApprovalBookmarks is { Count: > 0 }) {
-            var authorizationResult = await authorizationService.AuthorizeAsync(currentUser, caseId, new CasesRolesRequirement([actions.ApprovalBookmarks.FirstOrDefault()?.Role]));
+        if (approvalBookmarks is { Count: > 0 }) {
+            var authorizationResult = await authorizationService.AuthorizeAsync(currentUser, caseId, new CasesRolesRequirement([approvalBookmarks.FirstOrDefault()?.Role]));
             // 1. User must have the specified role
             if (authorizationResult.Succeeded) {
                 hasApproval = true;
@@ -237,7 +253,7 @@ internal static class AdminCasesHandlers
             }
 
             // 3. If BlockPreviousApprover is set, they must not be the previous approver
-            if (actions.ApprovalBookmarks.First().BlockPreviousApprover) {
+            if (approvalBookmarks.First().BlockPreviousApprover) {
                 var lastApproval = await caseApprovalService.GetLastApproval(caseId);
                 if (currentUser.FindSubjectId() == lastApproval?.CreatedBy.Id) {
                     hasApproval = false;
@@ -248,8 +264,8 @@ internal static class AdminCasesHandlers
         // For Edit Action:
         // 1. User must have the specified role
         // 2. Case must be assigned to them
-        if (actions.EditBookmarks is { Count: > 0 }) {
-            var authorizationResult = await authorizationService.AuthorizeAsync(currentUser, caseId, new CasesRolesRequirement([actions.EditBookmarks.FirstOrDefault()?.Role]));
+        if (editBookmarks is { Count: > 0 }) {
+            var authorizationResult = await authorizationService.AuthorizeAsync(currentUser, caseId, new CasesRolesRequirement([editBookmarks.FirstOrDefault()?.Role]));
             if (authorizationResult.Succeeded && isAssignedToCurrentUser) {
                 hasEdit = true;
             }
@@ -258,8 +274,8 @@ internal static class AdminCasesHandlers
 
         // For Custom Action:
         // User must have the specified role
-        if (actions.CustomActions is { Count: > 0 }) {
-            var authorizationResult = await authorizationService.AuthorizeAsync(currentUser, caseId, new CasesRolesRequirement([actions.CustomActions.FirstOrDefault()?.AllowedRole]));
+        if (customActions is { Count: > 0 }) {
+            var authorizationResult = await authorizationService.AuthorizeAsync(currentUser, caseId, new CasesRolesRequirement([customActions.FirstOrDefault()?.AllowedRole]));
             if (authorizationResult.Succeeded) {
                 hasCustom = true;
             }
@@ -269,7 +285,7 @@ internal static class AdminCasesHandlers
             HasApproval = hasApproval,
             HasAssignment = hasAssignment,
             HasEdit = hasEdit,
-            CustomActions = hasCustom ? actions.CustomActions!.Select(x => x.CreateFromWorkflowAction()).ToList() : []
+            CustomActions = hasCustom ? customActions!.Select(x => x.CreateFromWorkflowAction()).ToList() : []
         });
     }
 
@@ -330,4 +346,37 @@ internal static class AdminCasesHandlers
             ? TypedResults.Ok(JsonNode.Parse("{}"))
             : TypedResults.Ok(data);
     }
+
+    /// <summary>Adds a co-owner to the case.</summary>
+    /// <param name="caseId">The Id of the case.</param>
+    /// <param name="request">The co-owner and the permission to give.</param>
+    /// <param name="currentUser"></param>
+    /// <param name="casesOptions"></param>
+    /// <param name="adminCaseService"></param>
+    public static async Task<Results<NoContent, NotFound>> AddCoOwner(Guid caseId, AddCoOwnerRequest request, ClaimsPrincipal currentUser, IOptions<CasesOptions> casesOptions, IAdminCaseService adminCaseService) =>
+        await adminCaseService.AddCoOwner(currentUser.UserToActor(casesOptions.Value), caseId, request.CoOwner, request.Permission) ? TypedResults.NoContent() : TypedResults.NotFound();
+
+    /// <summary>Changes the permission of a co-owner of the case.</summary>
+    /// <param name="caseId">The Id of the case.</param>
+    /// <param name="request">The user id of the co-owner and the permission to give.</param>
+    /// <param name="currentUser"></param>
+    /// <param name="casesOptions"></param>
+    /// <param name="adminCaseService"></param>
+    public static async Task<Results<NoContent, NotFound>> UpdateCoOwner(Guid caseId, UpdateCoOwnerRequest request, ClaimsPrincipal currentUser, IOptions<CasesOptions> casesOptions, IAdminCaseService adminCaseService) =>
+        await adminCaseService.UpdateCoOwner(currentUser.UserToActor(casesOptions.Value), caseId, request.UserId, request.Permission) ? TypedResults.NoContent() : TypedResults.NotFound();
+
+    /// <summary>Removes a co-owner from the case.</summary>
+    /// <param name="caseId">The Id of the case.</param>
+    /// <param name="userId">The user id of the co-owner.</param>
+    /// <param name="currentUser"></param>
+    /// <param name="casesOptions"></param>
+    /// <param name="adminCaseService"></param>
+    public static async Task<Results<NoContent, NotFound>> RemoveCoOwnerFromCase(Guid caseId, string userId, ClaimsPrincipal currentUser, IOptions<CasesOptions> casesOptions, IAdminCaseService adminCaseService) =>
+        await adminCaseService.RemoveCoOwner(currentUser.UserToActor(casesOptions.Value), caseId, userId) ? TypedResults.NoContent() : TypedResults.NotFound();
+
+    /// <summary>Gets the co-owners of the case.</summary>
+    /// <param name="caseId">The Id of the case.</param>
+    /// <param name="adminCaseService"></param>
+    public static async Task<Ok<ResultSet<CaseCoOwner>>> GetCaseCoOwners(Guid caseId, IAdminCaseService adminCaseService) =>
+        TypedResults.Ok(await adminCaseService.GetCoOwners(caseId));
 }

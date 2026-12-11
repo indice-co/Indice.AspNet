@@ -85,6 +85,11 @@ internal static class MyCasesApi
             .LimitUpload(uploadlimit.DefaultMaxFileSizeBytes, string.Join(',', uploadlimit.DefaultAllowedFileExtensions))
             .RequireAuthorization(policy => policy.RequireCasesOwnershipAccess(ContactPermission.Contributor));
 
+        group.MapDelete("{caseId}/attachments/{attachmentId:guid}", MyCasesHandlers.DeleteMyCaseAttachment)
+            .WithName(nameof(MyCasesHandlers.DeleteMyCaseAttachment))
+            .WithSummary("Remove an attachment that a customer uploaded and the published data do not use, from a draft case or from a submitted case while the workflow gives the edit to the owner of the case.")
+            .RequireAuthorization(policy => policy.RequireCasesOwnershipAccess(ContactPermission.Contributor));
+
         group.MapPut("{caseId}", MyCasesHandlers.UpdateCase)
             .WithName(nameof(MyCasesHandlers.UpdateCase))
             .WithSummary("Update a draft case with the business data as defined at the specific case type. A submitted case is edited through the workflow.")

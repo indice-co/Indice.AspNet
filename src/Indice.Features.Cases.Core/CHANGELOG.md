@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added removal of an attachment by the customer
+- New endpoint in the My cases API, for the owner of the case and the co-owners with the `Contributor` permission or higher:
+  `DELETE /my/cases/{caseId}/attachments/{attachmentId}` answers `204 No Content`, or `404 Not Found` when the case has no such
+  attachment.
+- It answers `400 Bad Request` when:
+  - the case is submitted and the workflow does not wait on an edit for the owner (an `Await Edit` with "Allow Owner"). A draft
+    always takes it. This is the rule of the upload, `POST /my/cases/{caseId}/attachments`;
+  - the attachment was not uploaded by a customer. The owner and the co-owners remove each other's files; a file that the
+    back-office, the integration API or a workflow added stays;
+  - the published data of the case (`PublicDataId`) mention the id of the attachment. Only the version that is published now is
+    checked: a file that an older version mentions can be removed, and that version then points to a file that is gone.
+- The attachment is removed with the comment of its upload, so the entry leaves both timelines, and with its file when a file
+  service stores the attachments. A file that could not be deleted is logged and left behind, as when a draft is discarded.
+- The data of the case are not changed. A draft that still names the removed file in a field keeps the id until the customer
+  saves the form again.
+- No event is published.
+- New service method `IMyCaseService.DeleteAttachment(caseId, attachmentId)`. It has the last two checks, not the first: the caller
+  checks that the case can be edited at this point.
+- The `my` OpenAPI document has one new operation, with the `MyCases` tag. Regenerate the client of a customer portal to use it.
+
 ### Added owner approval of a case
 - A workflow decides when the owner of a case approves or rejects it. The `Await Approval` activity
   (`Indice.Features.Cases.Workflows`) has a new checkbox, "Allow Owner" (`AllowOwner`), off by default.

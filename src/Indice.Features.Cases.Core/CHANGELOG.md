@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [8.68.0]
 ### Added removal of an attachment by the customer
 - New endpoint in the My cases API, for the owner of the case and the co-owners with the `Contributor` permission or higher:
   `DELETE /my/cases/{caseId}/attachments/{attachmentId}` answers `204 No Content`, or `404 Not Found` when the case has no such

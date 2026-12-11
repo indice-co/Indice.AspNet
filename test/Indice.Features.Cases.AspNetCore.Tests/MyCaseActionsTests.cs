@@ -282,7 +282,7 @@ public class MyCaseActionsTests
             }
             """, Saved);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Owner, HttpMethod.Post, url, new { data = new { iban = "new", riskScore = 0, unknown = "x" } })).StatusCode);
-        JsonObject data = sent!.Data;
+        var data = sent!.Data.AsObject();
         // the fields of the owner are what the owner sent: a field that was not sent is removed
         Assert.Equal("new", data["iban"]!.GetValue<string>());
         Assert.False(data.ContainsKey("address"));
@@ -300,7 +300,7 @@ public class MyCaseActionsTests
         // a case type with one schema for both: what the schema does not name stays as it was
         await SetSchemaAndLatestData(host, """{ "type": "object", "properties": { "iban": { "type": "string" } } }""", Saved);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Owner, HttpMethod.Post, url, new { data = new { iban = "newer", riskScore = 0 } })).StatusCode);
-        data = sent!.Data;
+        data = sent!.Data.AsObject();
         Assert.Equal("newer", data["iban"]!.GetValue<string>());
         Assert.Equal("Athens", data["address"]!["city"]!.GetValue<string>());
         Assert.Equal(7, data["riskScore"]!.GetValue<int>());
@@ -308,7 +308,7 @@ public class MyCaseActionsTests
         // a schema that names no properties cannot tell the fields apart: the request replaces the data
         await SetSchemaAndLatestData(host, "{}", Saved);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, Owner, HttpMethod.Post, url, new { data = new { iban = "newest" } })).StatusCode);
-        data = sent!.Data;
+        data = sent!.Data.AsObject();
         Assert.Equal("newest", data["iban"]!.GetValue<string>());
         Assert.False(data.ContainsKey("riskScore"));
     }

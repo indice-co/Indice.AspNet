@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Indice.Features.Cases.Core;
 using Indice.Features.Cases.Core.Data;
@@ -78,7 +77,6 @@ internal static class MyWorkflowInvokerHandlers
     public static async Task<Results<NoContent, ProblemHttpResult>> EditMyCase(Guid caseId, EditCaseRequest request, ClaimsPrincipal user,
         IOptions<CasesOptions> casesOptions, ICasesWorkflowManager workflowManager, IAdminCaseService adminCaseService, CasesMessageDescriber casesMessageDescriber,
         CasesDbContext dbContext) {
-        request.Data = JsonSerializer.SerializeToNode(request.Data);
 
         var actions = await workflowManager.GetActionsByCaseId(caseId) as AvailableActions;
         var allowed = actions?.EditBookmarks?.Any(x => x.AllowOwner) == true;
@@ -95,8 +93,7 @@ internal static class MyWorkflowInvokerHandlers
             if (request.Data is not JsonObject edited) {
                 return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "The data of the case must be an object.");
             }
-            object? savedData = saved!.Data;
-            var data = JsonSerializer.SerializeToNode(savedData) as JsonObject ?? [];
+            var data = saved!.Data as JsonObject ?? [];
             foreach (var name in properties.Select(x => x.Key)) {
                 data.Remove(name);
                 if (edited.TryGetPropertyValue(name, out var value)) {
